@@ -60,6 +60,7 @@ test('loads live channels from Player API when get.php is unavailable', async ({
   await seedAccount(page, server);
 
   await page.goto('/');
+  await liveLoaded(page);
 
   const channels = page.locator('.channel-main .channel-item');
   await expect(channels).toHaveCount(2);
@@ -83,6 +84,7 @@ test('constructs an HLS live URL when categories are unsupported', async ({ page
   await seedAccount(page, server, 'm3u8');
 
   await page.goto('/');
+  await liveLoaded(page);
 
   const channel = page.locator('.channel-main .channel-item').first();
   await expect(channel).toContainText('Alpha');

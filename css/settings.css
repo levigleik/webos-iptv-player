@@ -132,8 +132,6 @@
   stroke-linejoin: round;
 }
 
-/* The action bar is a sibling of the scroller, not a sticky child of it:
-   `position: sticky` is Chromium 56, so on webOS 4 it would scroll away. */
 .settings-main {
   display: flex;
   flex-direction: column;
@@ -392,6 +390,54 @@
   flex: none;
 }
 
+.tab-order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.tab-order-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tab-order-index {
+  flex: none;
+  width: 32px;
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.tab-order-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 24px;
+  color: var(--text-primary);
+}
+
+.tab-order-row .tab-order-move {
+  flex: none;
+  width: 54px;
+  min-width: 54px;
+  padding-right: 12px;
+  padding-left: 12px;
+}
+
+.tab-order-row .tab-order-move svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+
+.tab-order-row .tab-order-move:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+
 .manual-epg-scope {
   display: flex;
   align-items: flex-start;
@@ -574,14 +620,38 @@
   color: var(--text-muted);
 }
 
-.settings-actions {
-  flex: 0 0 auto;
+/* Save and Cancel sit under the categories, a few presses from anywhere;
+   the Green button saves from anywhere. */
+/* Zero width plus a full min-width keeps a long translated label from
+   widening the sidebar; the label wraps instead. */
+.settings-sidebar-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 16px;
-  padding: 20px 12px 8px;
-  background: var(--bg-primary);
+  flex-direction: column;
+  gap: 10px;
+  width: 0;
+  min-width: 100%;
+  margin-top: 20px;
+  padding: 20px 2px 0;
   border-top: 1px solid var(--border);
+}
+
+.settings-sidebar-actions .btn {
+  width: 100%;
+  min-height: 54px;
+  text-align: center;
+}
+
+.settings-sidebar-actions .menu-dot {
+  margin-right: 10px;
+}
+
+/* From 120% the longest locales no longer fit the key hints under Save and
+   Cancel; the buttons keep the room. */
+html[data-text-size="120"] .settings-nav-help,
+html[data-text-size="130"] .settings-nav-help,
+html[data-text-size="140"] .settings-nav-help,
+html[data-text-size="150"] .settings-nav-help {
+  display: none;
 }
 
 .settings-about {

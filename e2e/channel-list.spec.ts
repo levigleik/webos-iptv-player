@@ -1373,6 +1373,10 @@ test('Back from the Guide lands on a channel tuned elsewhere, not the row you le
   await expect(page.locator('.osd-channel-number')).toHaveText('40');
   await page.evaluate(() =>
     document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 403, bubbles: true })));
+  // Red over playback asks first; confirm it.
+  await expect(page.locator('.confirmation-prompt:not(.hidden)')).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
   await expect(page.locator('#view-epg')).toBeVisible();
   await page.evaluate(() =>
     document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
@@ -1398,6 +1402,7 @@ async function hoverCenter(page: Page, selector: string): Promise<void> {
 test('a control hovered while the account menu held the keys lights once it hands them back', async ({ page }) => {
   await seedXtream(page);
   await page.goto('/');
+  await liveLoaded(page);
   await expect(page.locator('#view-channels .group-item').first()).toBeVisible();
 
   await page.locator('.account-avatar').click();

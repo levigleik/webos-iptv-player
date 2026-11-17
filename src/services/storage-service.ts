@@ -1096,6 +1096,21 @@ export const StorageService = {
     set('live_preview', val);
   },
 
+  getShowGuideTab(): boolean {
+    return get<unknown>('show_guide_tab', true) !== false;
+  },
+  setShowGuideTab(val: boolean): void {
+    set('show_guide_tab', val);
+  },
+  // The top bar's tab ids in the viewer's order; the tab bar repairs it.
+  getTabOrder(): string[] {
+    const order = get<unknown>('tab_order', []);
+    return Array.isArray(order) ? order.filter((id): id is string => typeof id === 'string') : [];
+  },
+  setTabOrder(order: readonly string[]): void {
+    set('tab_order', order.slice());
+  },
+
   getAnimationMode(): AnimationMode {
     const mode = get<unknown>('animation_mode', DEFAULT_ANIMATION_MODE);
     return isAnimationMode(mode) ? mode : DEFAULT_ANIMATION_MODE;

@@ -46,6 +46,18 @@ describe('ConfirmationPrompt', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it('runs its own Back action instead of Cancel when one is given', () => {
+    const onBack = vi.fn<NonNullable<Options['onBack']>>();
+    prompt.show({
+      title: 'Save changes?', message: 'Unsaved.', confirmLabel: 'Leave', cancelLabel: 'Save',
+      onConfirm, onCancel, onBack,
+    });
+    prompt.handleAction('back');
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(prompt.visible).toBe(false);
+  });
+
   it('supports pointer activation', () => {
     document.querySelector<HTMLElement>('[data-confirm-action="cancel"]')!
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));

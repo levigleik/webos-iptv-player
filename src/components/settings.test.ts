@@ -35,6 +35,8 @@ const {
     manualEpgSources: [] as ManualEpgSource[],
     autoPlay: false,
     livePreview: false,
+    guideTab: true,
+    tabOrder: [] as string[],
     animationMode: 'reduced' as AnimationMode,
     theme: 'midnight' as string,
     overlayStyle: 'dark' as string,
@@ -90,6 +92,8 @@ const {
       }))),
       getAutoPlay: vi.fn(() => state.autoPlay),
       getLivePreview: vi.fn(() => state.livePreview),
+  getShowGuideTab: vi.fn(() => state.guideTab),
+      getTabOrder: vi.fn(() => state.tabOrder),
       getAnimationMode: vi.fn(() => state.animationMode),
       getTheme: vi.fn(() => state.theme),
       getOverlayStyle: vi.fn(() => state.overlayStyle),
@@ -127,6 +131,8 @@ const {
       }),
       setAutoPlay: vi.fn(),
       setLivePreview: vi.fn((value: boolean) => { state.livePreview = value; }),
+  setShowGuideTab: vi.fn((value: boolean) => { state.guideTab = value; }),
+      setTabOrder: vi.fn((order: readonly string[]) => { state.tabOrder = order.slice(); }),
       setAnimationMode: vi.fn((value: AnimationMode) => { state.animationMode = value; }),
       setTheme: vi.fn((id: string) => { state.theme = id; }),
       setOverlayStyle: vi.fn((s: string) => { state.overlayStyle = s; }),
@@ -263,6 +269,8 @@ beforeEach(() => {
   state.manualEpgSources = [];
   state.autoPlay = false;
   state.livePreview = false;
+  state.guideTab = true;
+  state.tabOrder = [];
   state.animationMode = 'reduced';
   state.theme = 'midnight';
   state.overlayStyle = 'dark';
@@ -439,6 +447,41 @@ describe('Settings.render', () => {
       .toBe('Manage Reminders (0)');
     click('#manage-reminders');
     expect(onManageReminders).toHaveBeenCalledOnce();
+  });
+
+  it('reorders the top-bar tabs and saves the new order', () => {
+    settings.render();
+    const names = () => Array.from(container.querySelectorAll('.tab-order-name')).map(el => el.textContent);
+    expect(names()).toEqual(['Home', 'Live', 'Guide', 'Movies', 'Series', 'Settings']);
+
+    const rows = container.querySelectorAll<HTMLElement>('.tab-order-row');
+    expect(rows[0].querySelector<HTMLButtonElement>('[data-move="-1"]')?.disabled).toBe(true);
+    const moveUp = rows[1].querySelector<HTMLElement>('[data-move="-1"]')!;
+    moveUp.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    moveUp.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(names()).toEqual(['Live', 'Home', 'Guide', 'Movies', 'Series', 'Settings']);
+
+    click('#save-settings');
+    expect(storageMock.setTabOrder).toHaveBeenCalledWith(
+      ['live', 'home', 'epg', 'movies', 'series', 'settings'],
+    );
+  });
+
+  it('leaves a hidden Guide tab out of the tab order, keeping its place', () => {
+    state.guideTab = false;
+    settings.render();
+    const names = () => Array.from(container.querySelectorAll('.tab-order-name')).map(el => el.textContent);
+    expect(names()).toEqual(['Home', 'Live', 'Movies', 'Series', 'Settings']);
+
+    // Movies steps above Live, past the hidden Guide, which stays after Live.
+    const moveUp = container.querySelectorAll<HTMLElement>('.tab-order-row')[2]
+      .querySelector<HTMLElement>('[data-move="-1"]')!;
+    moveUp.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    moveUp.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(names()).toEqual(['Home', 'Movies', 'Live', 'Series', 'Settings']);
+
+    click('#guide-tab [data-value="on"]');
+    expect(names()).toEqual(['Home', 'Movies', 'Live', 'Guide', 'Series', 'Settings']);
   });
 
   it('shows an empty hint when there are no playlists', () => {
@@ -1038,10 +1081,10 @@ describe('Settings theme picker', () => {
     expect(container.querySelector('#overlay-style .toggle-option.active')!.getAttribute('data-value')).toBe('frosted');
   });
 
-  it('labels the theme swatches as a child setting', () => {
+  it('labels the theme swatches as a child setting, last in Appearance', () => {
     settings.render();
-    expect(container.querySelector('#settings-appearance .settings-item-title')?.textContent)
-      .toBe('Theme');
+    const titles = container.querySelectorAll('#settings-appearance .settings-item-title');
+    expect(titles[titles.length - 1]?.textContent).toBe('Theme');
   });
 
   it('renders preferred subtitles as a child setting', () => {
@@ -1516,6 +1559,66 @@ describe('Settings.save', () => {
     expect(storageMock.setLivePreview).not.toHaveBeenCalled();
   });
 
+  it('lets Back close at once when nothing changed', () => {
+    state.playlists = [];
+    settings.render();
+    expect(settings.handleBack()).toBe(false);
+    expect(document.querySelector('.confirmation-prompt:not(.hidden)')).toBeNull();
+  });
+
+  it('asks before Back drops a change: Back keeps editing, Save saves, Don\'t save discards', () => {
+    state.playlists = [];
+    settings.render();
+    click('#auto-play [data-value="on"]');
+
+    expect(settings.handleBack()).toBe(true);
+    expect(document.querySelector('.confirmation-title')?.textContent).toBe('Save changes?');
+    settings.handleAction('back');
+    expect(onSave).not.toHaveBeenCalled();
+    expect(document.querySelector('.confirmation-prompt:not(.hidden)')).toBeNull();
+
+    expect(settings.handleBack()).toBe(true);
+    settings.handleAction('select'); // focus starts on Save
+    expect(storageMock.setAutoPlay).toHaveBeenCalledExactlyOnceWith(true);
+    expect(onSave).toHaveBeenCalledWith('apply');
+  });
+
+  it('discards with Don\'t save', () => {
+    state.playlists = [];
+    settings.render();
+    click('#auto-play [data-value="on"]');
+    settings.handleBack();
+    settings.handleAction('left');
+    settings.handleAction('select');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith('cancel');
+    expect(storageMock.setAutoPlay).not.toHaveBeenCalled();
+  });
+
+  it('saves with the Green button from anywhere', () => {
+    state.playlists = [];
+    settings.render();
+    click('#auto-play [data-value="on"]');
+    settings.handleAction('green');
+    expect(storageMock.setAutoPlay).toHaveBeenCalledExactlyOnceWith(true);
+    expect(onSave).toHaveBeenCalledWith('apply');
+  });
+
+  it('saves the Guide tab toggle from Appearance without reloading sources', () => {
+    state.playlists = [];
+    settings.render();
+    const item = container.querySelector('#guide-tab')!.closest('.settings-item')!;
+    expect(item.closest('[data-settings-category]')?.getAttribute('data-settings-category'))
+      .toBe('appearance');
+    expect(item.querySelector('.settings-item-title')?.textContent).toBe('Guide tab');
+    expect(item.querySelector('.toggle-option.active')?.getAttribute('data-value')).toBe('on');
+
+    click('#guide-tab [data-value="off"]');
+    expect(state.guideTab).toBe(true);
+    click('#save-settings');
+    expect(storageMock.setShowGuideTab).toHaveBeenCalledExactlyOnceWith(false);
+    expect(onSave).toHaveBeenCalledWith('apply');
+  });
+
   it.each([false, true])('saves live preview from %s without reloading sources', (enabled) => {
     state.playlists = [];
     state.livePreview = enabled;
@@ -1974,7 +2077,7 @@ describe('Settings.handleAction', () => {
     appearance
       .dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
     settings.handleAction('right');
-    expect(container.querySelector('.theme-swatch.focused')).not.toBeNull();
+    expect(container.querySelector('#overlay-style .toggle-option.focused')).not.toBeNull();
     container.querySelector('.settings-scroll')!
       .dispatchEvent(new Event('scroll', { bubbles: true }));
     expect(appearance.classList.contains('active')).toBe(true);

@@ -10,6 +10,8 @@ interface ConfirmationOptions {
   cancelLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
+  // Back runs onCancel unless the prompt gives Back a meaning of its own.
+  onBack?: () => void;
 }
 
 export class ConfirmationPrompt {
@@ -69,9 +71,16 @@ export class ConfirmationPrompt {
       case 'select':
         this.focus === 'confirm' ? this.confirm() : this.cancel();
         break;
-      case 'back':
-        this.cancel();
+      case 'back': {
+        const onBack = this.options?.onBack;
+        if (!onBack) {
+          this.cancel();
+          break;
+        }
+        this.hide();
+        onBack();
         break;
+      }
     }
   }
 

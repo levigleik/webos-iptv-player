@@ -114,19 +114,20 @@ test.describe('Settings navigation', () => {
     await page.goto('/');
     await expect(page.locator('#view-settings')).toBeVisible();
 
-    const swatches = page.locator('#settings-appearance .theme-swatch');
-    const names = await swatches.evaluateAll(els => els.map(el => el.getAttribute('data-theme')));
+    // Appearance opens on the player overlay style toggle.
+    const options = page.locator('#settings-appearance #overlay-style .toggle-option');
+    const names = await options.evaluateAll(els => els.map(el => el.getAttribute('data-value')));
     expect(names.length).toBeGreaterThan(1);
 
     await page.addStyleTag({
-      content: `#settings-appearance [data-theme="${names[0]}"] { display: none; }`,
+      content: `#overlay-style [data-value="${names[0]}"] { display: none; }`,
     });
 
     await page.locator('[data-settings-target="appearance"]').click();
     await page.keyboard.press('ArrowRight');
 
     const focused = await page.evaluate(() =>
-      document.querySelector('#view-settings .focused')?.getAttribute('data-theme') ?? null);
+      document.querySelector('#view-settings .focused')?.getAttribute('data-value') ?? null);
     expect(focused).toBe(names[1]);
   });
 
@@ -443,32 +444,27 @@ test.describe('Settings navigation', () => {
     }
   });
 
-  test('the action bar sits below the scroll viewport and stays put while scrolling', async ({ page }) => {
+  test('Save sits under the categories: Down from the last one reaches it, and Back asks before dropping a change', async ({ page }) => {
     await page.goto('/');
-    const main = page.locator('.settings-main');
-    const scroll = page.locator('.settings-scroll');
-    const actions = page.locator('.settings-actions');
+    await expect(page.locator('#view-settings')).toBeVisible();
+    const save = page.locator('.settings-sidebar #save-settings');
+    await expect(save).toBeVisible();
 
-    const [mainBox, scrollBox, actionBox] = await Promise.all([
-      main.boundingBox(),
-      scroll.boundingBox(),
-      actions.boundingBox(),
-    ]);
-    expect(mainBox).not.toBeNull();
-    expect(scrollBox).not.toBeNull();
-    expect(actionBox).not.toBeNull();
-    expect(actionBox!.x).toBeLessThanOrEqual(mainBox!.x);
-    expect(actionBox!.y).toBeGreaterThanOrEqual(scrollBox!.y + scrollBox!.height - 1);
-    expect(actionBox!.y + actionBox!.height).toBeLessThanOrEqual(mainBox!.y + mainBox!.height + 1);
+    // Back onto the categories, then Down past the last one lands on Save.
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.settings-nav-item.focused')).toHaveCount(1);
+    for (let i = 0; i < 12 && !(await save.evaluate((el) => el.classList.contains('focused'))); i++) {
+      await page.keyboard.press('ArrowDown');
+    }
+    await expect(save).toHaveClass(/focused/);
 
-    // `position: sticky` is Chromium 56, so the bar must hold its place
-    // through the layout itself rather than through the scroll position.
-    await scroll.evaluate((el) => {
-      el.style.scrollBehavior = 'auto';
-      el.scrollTop = el.scrollHeight;
-    });
-    const scrolled = await actions.boundingBox();
-    expect(scrolled!.y).toBeCloseTo(actionBox!.y, 0);
+    // A pending change: Back asks, and Back again keeps editing.
+    await page.locator('#auto-play [data-value="on"]').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.confirmation-prompt:not(.hidden) .confirmation-title')).toHaveText('Save changes?');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.confirmation-prompt:not(.hidden)')).toHaveCount(0);
+    await expect(page.locator('#view-settings')).toBeVisible();
   });
 
   test('clicking Cancel in settings (opened via the tab bar) returns to the channel list, not the player', async ({ page }) => {
@@ -1634,6 +1630,8 @@ test.describe('Settings Xtream live categories', () => {
 
     count = 3;
     await page.reload();
+    // The notice waits for Live, past the Home the app starts on.
+    await liveLoaded(page);
     await expect(channels(page)).toHaveCount(1);
     await expect(page.locator('.toast.visible')).toContainText('Account 1: 1 new live category', { timeout: 10000 });
 

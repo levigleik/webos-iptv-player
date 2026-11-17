@@ -26,6 +26,8 @@ import { Settings, type SaveAction } from './components/settings';
 import { Sidebar } from './components/sidebar';
 import { PlayerMenu } from './components/player-menu';
 import { TabBar, type Section, sectionForView } from './components/tab-bar';
+import { Home } from './components/home';
+import { ConfirmationPrompt } from './components/confirmation-prompt';
 import { Movies } from './components/movies';
 import { Series } from './components/series';
 import { Search } from './components/search';
@@ -66,7 +68,7 @@ import { getLocale, initLocale, resolveLocale, setLocale, t, tp } from './i18n';
 const log = createLogger('App');
 
 type ViewName = 'channels' | 'player' | 'epg' | 'settings' | 'parental-controls' | 'reminders'
-  | 'movies' | 'series' | 'search';
+  | 'home' | 'movies' | 'series' | 'search';
 
 class App {
   private views!: Record<ViewName, HTMLElement>;
@@ -86,11 +88,15 @@ class App {
   private sidebar!: Sidebar;
   private menu!: PlayerMenu;
   private reminderPrompt = new ReminderPrompt();
+  private guidePrompt = new ConfirmationPrompt('prompt.open_guide');
+  // A section the tab bar's focus moved to, loading once it rests there.
+  private pendingSectionTimer: ReturnType<typeof setTimeout> | null = null;
   private reminderManager!: ReminderManager;
   private reminderManagerOrigin: 'settings' | 'epg' = 'settings';
   private tabBar!: TabBar;
   private search!: Search;
   private historyDropdown!: SearchHistoryDropdown;
+  private home!: Home;
   private movies!: Movies;
   private series!: Series;
   private lastSearchQuery = '';
@@ -135,6 +141,7 @@ class App {
       settings: $('#view-settings')!,
       'parental-controls': $('#view-parental-controls')!,
       reminders: $('#view-reminders')!,
+      home: $('#view-home')!,
       movies: $('#view-movies')!,
       series: $('#view-series')!,
       search: $('#view-search')!,
@@ -304,6 +311,31 @@ class App {
         });
       },
     });
+    this.home = new Home(this.views.home, {
+      onRevealTabBar: () => this.leaveUp(),
+      onBack: () => this.goLive(),
+      // A title opens its detail in its own section; Back from it comes home.
+      onOpenMovie: (account, vod) => {
+        this.showView('movies');
+        this.movies.openItem(account, vod, () => this.returnHome())
+          .catch((err) => log.error(
+            'Open movie failed',
+            'event=xtream.view.open.failed',
+            'operation=home_movie_detail',
+            err,
+          ));
+      },
+      onOpenSeries: (account, series) => {
+        this.showView('series');
+        this.series.openItem(account, series, () => this.returnHome())
+          .catch((err) => log.error(
+            'Open series failed',
+            'event=xtream.view.open.failed',
+            'operation=home_series_detail',
+            err,
+          ));
+      },
+    });
     this.search = new Search(this.views.search, {
       onRevealTabBar: () => this.leaveUp(),
       onReleaseTabBar: () => this.tabBar.blur(),
@@ -350,7 +382,7 @@ class App {
       onDismiss: () => this.tabBar.closeSearch(),
     });
     this.tabBar = new TabBar({
-      onSwitch: (section) => this.switchSection(section),
+      onSwitch: (section) => this.scheduleSectionSwitch(section),
       onEnter: (section, via) => this.enterSection(section, via),
       onSearchQuery: (query) => this.handleSearchQuery(query),
       onSearchLeave: () => {
@@ -380,6 +412,8 @@ class App {
       },
       onLockNow: () => ParentalControlService.lock('lock-now'),
     });
+    this.tabBar.setGuideTab(StorageService.getShowGuideTab());
+    this.tabBar.setTabOrder(StorageService.getTabOrder());
     this.tabBar.init();
 
     KeyHandler.init();
@@ -408,7 +442,7 @@ class App {
     ReminderService.reschedulePending();
     // A "Watch now" launch tunes its own channel, so the last one must not
     // start first, early or once the list is in.
-    await this.loadData(false, !ReminderService.launchesChannel(this.coldLaunchParams()));
+    await this.loadData(false, !ReminderService.launchesChannel(this.coldLaunchParams()), true);
     // Cold launch from a "Watch now" alert: channels are loaded now, so tune.
     this.handleLaunchParams(this.coldLaunchParams());
     // Spawning the service process can synchronously stall Luna on a cold TV.
@@ -899,7 +933,7 @@ class App {
     }
   }
 
-  private async loadData(forceEpgRefresh = false, autoPlay = true): Promise<void> {
+  private async loadData(forceEpgRefresh = false, autoPlay = true, coldStart = false): Promise<void> {
     const done = log.time('loadData');
     const generation = ++this.loadGeneration;
     const superseded = (): boolean => generation !== this.loadGeneration;
@@ -956,7 +990,14 @@ class App {
       dockTabs();
       this.channelList.setLoading(true);
       this.epgGrid.setLoading(true);
-      this.showView('channels');
+      // An Xtream account starts on Home, which a resumed channel would cover.
+      const homeAccount = coldStart ? this.activeXtreamAccount() : null;
+      if (homeAccount) {
+        autoPlay = false;
+        this.openHome(homeAccount);
+      } else {
+        this.showView('channels');
+      }
       this.channelList.render();
       this.tabBar.setLoadProgress(loadFraction);
       let arrivalTimer: number | null = null;
@@ -1176,6 +1217,7 @@ class App {
   }
 
   private showView(name: ViewName, preserveChannelFocus = false, resumeChannelFocus = false): void {
+    this.cancelSectionSwitch();
     // Every way out of the manager (Back, color keys, tab bar, a reminder)
     // ends management so concealment returns; the manager never stays stacked.
     if (name !== 'parental-controls' && this.isCurrentView('parental-controls')) {
@@ -1200,6 +1242,7 @@ class App {
     this.search.dismissPrompt();
     this.settings.dismissPrompt();
     this.reminderManager.dismissPrompt();
+    this.guidePrompt.hide();
     for (const [key, el] of Object.entries(this.views)) {
       if (key === name) show(el);
       else hide(el);
@@ -1231,12 +1274,41 @@ class App {
     if (name === 'channels') this.showLiveCategoryNotices();
   }
 
+  // Left/Right along the bar: show a loading screen and load the section only
+  // once the focus rests on its tab, so tabs passed on the way never render.
+  private scheduleSectionSwitch(section: Section): void {
+    this.cancelSectionSwitch();
+    // The search box opens over the current view at once.
+    if (section === 'search') {
+      this.switchSection(section);
+      return;
+    }
+    // Back onto the section still shown: nothing to load.
+    if (section === sectionForView(this.viewStack[this.viewStack.length - 1])) return;
+    const loading = $('#section-loading')!;
+    loading.querySelector('.section-loading-label')!.textContent = t('common.loading');
+    show(loading);
+    this.pendingSectionTimer = setTimeout(() => {
+      this.pendingSectionTimer = null;
+      hide(loading);
+      this.switchSection(section);
+    }, CONFIG.NAVIGATION.SECTION_SWITCH_DELAY_MS);
+  }
+
+  private cancelSectionSwitch(): void {
+    if (this.pendingSectionTimer === null) return;
+    clearTimeout(this.pendingSectionTimer);
+    this.pendingSectionTimer = null;
+    hide($('#section-loading')!);
+  }
+
   // Map a tab-bar section to its view and show it (Live = the channels view).
   private switchSection(section: Section): void {
     if (section !== 'live' && this.channelList.isEditing) this.channelList.exitEditMode();
     if (section !== 'movies' && section !== 'search') this.movies.deactivate();
     if (section !== 'series' && section !== 'search') this.series.deactivate();
     if (section !== 'search') this.search.deactivate();
+    if (section !== 'home') this.home.deactivate();
     if (section === 'live') {
       if (!this.livePreview.returnFromFullscreen(false)) {
         this.player.stop();
@@ -1249,6 +1321,12 @@ class App {
     }
     this.player.stop();
     if (section === 'epg') { this.openEpg(); return; }
+    if (section === 'home') {
+      const homeAccount = this.activeXtreamAccount();
+      if (homeAccount) this.openHome(homeAccount);
+      else this.showView('home');
+      return;
+    }
     if (section === 'movies') {
       this.showView('movies');
       const account = this.activeXtreamAccount();
@@ -1375,6 +1453,24 @@ class App {
     this.viewBeforeSearch = null;
   }
 
+  private openGuideFromRed(): void {
+    this.sidebar.hide();
+    this.menu.hide();
+    this.player.stop();
+    this.openEpg();
+  }
+
+  private confirmOpenGuide(playing: boolean): void {
+    this.guidePrompt.show({
+      title: t('guide.confirmTitle'),
+      message: t(playing ? 'guide.confirmPlaying' : 'guide.confirmHidden'),
+      confirmLabel: t('guide.confirmOpen'),
+      cancelLabel: t('common.cancel'),
+      onConfirm: () => this.openGuideFromRed(),
+      onCancel: () => {},
+    });
+  }
+
   // Show the guide and refresh its data in the background (shared by the EPG
   // tab and the red-key shortcut).
   private openEpg(): void {
@@ -1443,6 +1539,8 @@ class App {
   // Down/Select/Back from the bar, or a click on a tab: switch to the section
   // and drop focus into content.
   private enterSection(section: Section, via: 'key' | 'pointer'): void {
+    // OK or Down on a tab loads it now, without waiting out the delay.
+    this.cancelSectionSwitch();
     this.tabBar.setActive(section);
     // Back into the shown section: re-opening it would drop unsaved edits and
     // the position the ring comes back to.
@@ -1455,6 +1553,10 @@ class App {
       // longer renders it; enter('resume') would fall back to the first.
       if (section === 'movies' || section === 'series') {
         (section === 'movies' ? this.movies : this.series).resumeFocus();
+        return;
+      }
+      if (section === 'home') {
+        this.home.resumeFocus();
         return;
       }
       // A view scope without keys of its own (a plain `view.*`) has nothing to resume.
@@ -1470,7 +1572,24 @@ class App {
     }
   }
 
+  private openHome(account: PlaylistEntry): void {
+    this.showView('home');
+    this.home.open(account)
+      .catch((err) => log.error(
+        'Home open failed',
+        'event=xtream.view.open.failed',
+        'operation=home',
+        err,
+      ));
+  }
+
+  private returnHome(): void {
+    this.showView('home');
+    this.home.refresh();
+  }
+
   private goLive(): void {
+    this.home.deactivate();
     this.movies.deactivate();
     this.series.deactivate();
     this.search.deactivate();
@@ -1526,7 +1645,15 @@ class App {
 
   private reopenAccountSection(account: PlaylistEntry): void {
     const current = this.viewStack[this.viewStack.length - 1];
-    if (current === 'movies') {
+    if (current === 'home') {
+      this.home.open(account)
+        .catch((err) => log.error(
+          'Home reopen failed',
+          'event=xtream.view.open.failed',
+          'operation=home_reopen',
+          err,
+        ));
+    } else if (current === 'movies') {
       this.movies.open(account)
         .catch((err) => log.error(
           'Movies reopen failed',
@@ -1575,6 +1702,10 @@ class App {
       else this.search.refreshLocks();
     }
     const account = this.activeXtreamAccount();
+    if (account && current === 'home') {
+      if (concealmentChanged) this.reopenAccountSection(account);
+      else this.home.refresh();
+    }
     if (account && (current === 'movies' || current === 'series')) {
       if (concealmentChanged) this.reopenAccountSection(account);
       else (current === 'movies' ? this.movies : this.series).refreshLocks();
@@ -1683,6 +1814,7 @@ class App {
       channels: this.channelList.focusScope,
       settings: this.settings.focusScope,
       'parental-controls': this.parentalControls.focusScope,
+      home: this.home.focusScope,
       movies: this.movies.focusScope,
       series: this.series.focusScope,
       search: this.search.focusScope,
@@ -1720,7 +1852,11 @@ class App {
     if (action === 'number') hideNumberEntry();
 
     // The scope that owns the keys (by tier, then latest push) takes them first.
-    if (owner?.handle(action, event)) return;
+    // The bar gives no color key a meaning, so its shortcuts work from it too.
+    const barShortcut = owner?.id === 'tabbar'
+      && (action === 'red' || action === 'green' || action === 'blue');
+    if (barShortcut && action !== 'green') this.tabBar.blur();
+    if (!barShortcut && owner?.handle(action, event)) return;
 
     // Direct channel entry: echo the digits while KeyHandler buffers them, in
     // the two views that act on them (the guide and prompts ignore numbers).
@@ -1741,10 +1877,15 @@ class App {
     // While the channel list is in edit mode the color keys belong to the editor.
     const editingChannels = currentView === 'channels' && this.channelList.isEditing;
     if (action === 'red' && currentView !== 'epg' && !editingChannels) {
-      this.sidebar.hide();
-      this.menu.hide();
-      this.player.stop();
-      this.openEpg();
+      // Leaving playback, or a Guide the bar doesn't show, asks first.
+      const playing = currentView === 'player' || (currentView === 'channels' && this.livePreview.isShowing);
+      if (playing || !this.tabBar.hasGuideTab) this.confirmOpenGuide(playing);
+      else this.openGuideFromRed();
+      return;
+    }
+    // Green opens Search where the view gives Green no meaning of its own.
+    if (action === 'green' && (currentView === 'home' || currentView === 'movies' || currentView === 'series')) {
+      this.tabBar.openSearch();
       return;
     }
     if (action === 'blue' && currentView !== 'settings' && !editingChannels) {
@@ -1779,6 +1920,7 @@ class App {
         }
         return;
       }
+      if (currentView === 'home') { this.home.handleAction('back'); return; }
       if (currentView === 'movies') { this.movies.handleAction('back'); return; }
       if (currentView === 'series') { this.series.handleAction('back'); return; }
       if (currentView === 'search') { this.search.handleAction('back'); return; }
@@ -1795,6 +1937,7 @@ class App {
       }
       if (currentView === 'settings') {
         if (this.settings.dismissDropdown()) return;
+        if (this.settings.handleBack()) return;
         this.tabBar.setActive('live');
         this.channelList.render();
         this.showView('channels');
@@ -1830,6 +1973,9 @@ class App {
         if (action === 'up' && !moved) this.leaveUp();
         break;
       }
+      case 'home':
+        this.home.handleAction(action);
+        break;
       case 'movies':
         this.movies.handleAction(action);
         break;
@@ -2012,6 +2158,8 @@ class App {
         this.tabBar.refresh();
         ReminderService.reschedulePending();
       }
+      this.tabBar.setGuideTab(StorageService.getShowGuideTab());
+      this.tabBar.setTabOrder(StorageService.getTabOrder());
       // Republish on 'apply' too: subtitle credentials and other display-only
       // settings never reach the phone page otherwise. Advisory, so it never
       // holds up closing Settings.

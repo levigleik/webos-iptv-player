@@ -15,6 +15,19 @@ async function seedXtream(page: import('@playwright/test').Page): Promise<void> 
   });
 }
 
+test('an Xtream account starts on Home, not on Live or a resumed channel', async ({ page }) => {
+  await seedXtream(page);
+  await routeLiveManifest(page);
+  // Auto-play would otherwise resume this channel full screen.
+  await page.addInitScript(() => localStorage.setItem('iptv_last_channel', JSON.stringify({ index: 0 })));
+  await page.goto('/');
+
+  await expect(page.locator('#view-home')).toBeVisible();
+  await expect(page.locator('.tab-bar-item[data-section="home"].active')).toHaveCount(1);
+  await expect(page.locator('.tab-bar-progress.active')).toHaveCount(0);
+  await expect(page.locator('#view-player')).toBeHidden();
+});
+
 test('the tab bar is docked (always visible) and offsets the content below it', async ({ page }) => {
   await seedXtream(page);
   await routeLiveManifest(page);
@@ -23,7 +36,7 @@ test('the tab bar is docked (always visible) and offsets the content below it', 
 
   // Always visible on the channels view — no pointer reveal needed.
   await expect(page.locator('.tab-bar')).toBeVisible();
-  await expect(page.locator('.tab-bar-item')).toHaveText(['Live', 'Guide', 'Movies', 'Series', 'Settings', '']);
+  await expect(page.locator('.tab-bar-item')).toHaveText(['Home', 'Live', 'Guide', 'Movies', 'Series', 'Settings', '']);
   // Search is the far-right magnifier icon (no text label).
   await expect(page.locator('.tab-bar-item[data-section="search"] svg')).toBeVisible();
   // Docked → the view sits below the bar (top offset applied via the body class).
@@ -269,15 +282,104 @@ test('a hovered text tab brightens to the active tab color', async ({ page }) =>
   await seedXtream(page);
   await routeLiveManifest(page);
   await page.goto('/');
-  await liveLoaded(page);
+  // Home is the active tab the app starts on.
+  await expect(page.locator('#view-home')).toBeVisible();
+  await expect(page.locator('.tab-bar-progress.active')).toHaveCount(0);
 
   const color = (section: string) => page.locator(`.tab-bar-item[data-section="${section}"]`)
     .evaluate((el) => getComputedStyle(el).color);
-  const active = await color('live');
+  const active = await color('home');
   expect(await color('movies')).not.toBe(active);
   const box = (await page.locator('.tab-bar-item[data-section="movies"]').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await expect.poll(() => color('movies')).toBe(active);
+});
+
+test('with the Guide tab turned off, the bar skips the Guide and the Red button still opens it', async ({ page }) => {
+  await seedXtream(page);
+  await routeLiveManifest(page);
+  await page.addInitScript(() => localStorage.setItem('iptv_show_guide_tab', 'false'));
+  await page.goto('/');
+  await liveLoaded(page);
+
+  await expect(page.locator('.tab-bar-item')).toHaveText(['Home', 'Live', 'Movies', 'Series', 'Settings', '']);
+  const red = () => page.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 403, bubbles: true }));
+  });
+  // With no Guide tab, the Red button asks before leaving the current view,
+  // even from the tab bar.
+  for (let i = 0; i < 4 && !(await page.locator('.tab-bar-item.focused').count()); i++) {
+    await page.keyboard.press('ArrowUp');
+  }
+  await expect(page.locator('.tab-bar-item.focused')).toHaveCount(1);
+  await red();
+  await expect(page.locator('.confirmation-prompt:not(.hidden)')).toContainText('Guide');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#view-epg')).toBeVisible();
+  await expect(page.locator('.tab-bar-item.active')).toHaveCount(0);
+});
+
+test('Green opens Search from Home, Movies and Series', async ({ page }) => {
+  await seedXtream(page);
+  await routeLiveManifest(page);
+  await page.goto('/');
+  await expect(page.locator('#view-home')).toBeVisible();
+  await expect(page.locator('.tab-bar-progress.active')).toHaveCount(0);
+
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 404, bubbles: true })));
+  await expect(page.locator('.tab-bar-search.expanded')).toHaveCount(1);
+});
+
+test('the Red button over a playing channel asks before opening the Guide', async ({ page }) => {
+  await seedXtream(page);
+  await routeLiveManifest(page);
+  await page.goto('/');
+  await liveLoaded(page);
+
+  await page.keyboard.press('Enter'); // play the focused channel
+  await expect(page.locator('#view-player')).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 403, bubbles: true })));
+  // It does not jump straight to the Guide; it confirms first.
+  await expect(page.locator('.confirmation-prompt:not(.hidden)')).toContainText('Guide');
+  await expect(page.locator('#view-epg')).toBeHidden();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#view-epg')).toBeVisible();
+});
+
+test('only the focused target draws the ring: the selected group and active tab use other cues', async ({ page }) => {
+  await seedXtream(page);
+  await routeLiveManifest(page);
+  await page.goto('/');
+  await liveLoaded(page);
+
+  const ring = await tokenColor(page, '--focus-ring');
+  const look = (selector: string) => page.locator(selector).evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { border: s.borderTopColor, shadow: s.boxShadow, underline: getComputedStyle(el, '::after').content };
+  });
+  const live = '.tab-bar-item[data-section="live"]';
+  const group = '#view-channels .group-item.active';
+
+  // The keys sit in the channel list: the selected group shows its left bar,
+  // not a border, and the active tab only its underline.
+  const selected = await look(group);
+  expect(selected.border).toBe('rgba(0, 0, 0, 0)');
+  expect(selected.shadow).toMatch(/inset/);
+  const rest = await look(live);
+  expect(rest.border).toBe('rgba(0, 0, 0, 0)');
+  expect(rest.shadow).toBe('none');
+  expect(rest.underline).not.toBe('none');
+
+  for (let i = 0; i < 4 && !(await page.locator(`${live}.focused`).count()); i++) {
+    await page.keyboard.press('ArrowUp');
+  }
+  await expect(page.locator(live)).toHaveClass(/focused/);
+  await expect.poll(async () => (await look(live)).border).toBe(ring);
+  const focused = await look(live);
+  expect(focused.shadow).not.toBe('none');
+  expect(focused.underline).toBe('none');
 });
 
 test('the open Search shows the text tabs\' accent underline under the magnifier', async ({ page }) => {
@@ -360,6 +462,7 @@ test.describe('a pointer click on a section tab', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     const rows = page.locator('#view-channels .channel-main [data-channel-index]');
     await expect(rows.nth(1)).toBeVisible();
     await pointAt(page, rows.nth(1));
@@ -395,6 +498,7 @@ test.describe('a pointer click on a section tab', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     const rows = page.locator('#view-channels .channel-main [data-channel-index]');
     const edit = page.locator('#view-channels .channel-edit-btn');
     await expect(rows.first()).toBeVisible();
@@ -412,6 +516,7 @@ test.describe('a pointer click on a section tab', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     await expect(page.locator('#view-channels .channel-item').first()).toBeVisible();
 
     await enterTab(page, 'epg');
@@ -427,6 +532,7 @@ test.describe('a pointer click on a section tab', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     await expect(page.locator('#view-channels .channel-item').first()).toBeVisible();
 
     await enterTab(page, 'settings');
@@ -443,6 +549,7 @@ test.describe('a pointer click on a section tab', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     const rows = page.locator('#view-channels .channel-main [data-channel-index]');
     await expect(rows.first()).toBeVisible();
 
@@ -479,6 +586,7 @@ test.describe('hovering content after D-pad Up onto the tab bar', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     const rows = page.locator('#view-channels .channel-main [data-channel-index]');
     await expect(rows.first()).toHaveClass(/\bfocused\b/);
 
@@ -506,6 +614,7 @@ test.describe('hovering content after D-pad Up onto the tab bar', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     await expect(page.locator('#view-channels .channel-item').first()).toBeVisible();
 
     // Up onto Live, then Right along the bar to Settings.
@@ -533,6 +642,7 @@ test.describe('D-pad Up in Settings', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     await expect(page.locator('#view-channels .channel-item').first()).toBeVisible();
     await enterTab(page, 'settings');
     const first = page.locator('#view-settings .settings-nav-item').first();
@@ -587,6 +697,7 @@ test.describe('the Guide channel column under the pointer', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     await expect(page.locator('#view-channels .channel-item').first()).toBeVisible();
 
     await enterTab(page, 'epg');
@@ -606,6 +717,7 @@ test.describe('the Guide channel column under the pointer', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     await expect(page.locator('#view-channels .channel-item').first()).toHaveClass(/\bfocused\b/);
 
     await page.keyboard.press('ArrowUp');
@@ -634,6 +746,7 @@ test('Up to the tab bar and back keeps unsaved Settings and their position', asy
   await seedXtream(page);
   await routeLiveManifest(page);
   await page.goto('/');
+  await liveLoaded(page);
   await expect(page.locator('#view-channels .channel-item').first()).toBeVisible();
   await enterTab(page, 'settings');
 
@@ -667,6 +780,7 @@ test('a channel number that lands while the bar owns the keys still clears its r
   await seedXtream(page);
   await routeLiveManifest(page);
   await page.goto('/');
+  await liveLoaded(page);
   await expect(page.locator('#view-channels .channel-main [data-channel-index]').first()).toBeVisible();
   const committed = page.waitForEvent('console', (m) => m.text().includes('event=key.number '));
   await page.keyboard.press('2');
@@ -683,6 +797,7 @@ test.describe('switching sections from the bar with the D-pad', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     const rows = page.locator('#view-channels .channel-main [data-channel-index]');
     await expect(rows.first()).toBeVisible();
     await page.keyboard.press('ArrowDown');
@@ -711,6 +826,7 @@ test.describe('switching sections from the bar with the D-pad', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     const rows = page.locator('#view-channels .channel-main [data-channel-index]');
     await expect(rows.first()).toBeVisible();
     await page.keyboard.press('ArrowUp');
@@ -730,6 +846,7 @@ test.describe('switching sections from the bar with the D-pad', () => {
     await seedXtream(page);
     await routeLiveManifest(page);
     await page.goto('/');
+    await liveLoaded(page);
     await expect(page.locator('#view-channels .channel-item').first()).toBeVisible();
     await page.keyboard.press('ArrowUp');
     for (let i = 0; i < 6 && !(await page.locator('.tab-bar-item[data-section="search"].focused').count()); i++) {

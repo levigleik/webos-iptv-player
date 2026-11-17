@@ -29,6 +29,7 @@ import {
 import { createXtreamClient } from '../services/xtream-client';
 import { newLiveCategoryIds, normalizeLiveCategoryFilter } from '../utils/xtream-category-filter';
 import { LiveCategoryPicker } from './live-category-picker';
+import { ORDERABLE_SECTIONS, orderSections, type Section } from './tab-bar';
 import { normalizeXtreamBaseUrl, normalizeXtreamLiveOutputPreference } from '../utils/xtream-url';
 import { genPlaylistId, isSourceEnabled } from '../utils/playlist';
 import { channelKey, legacyChannelKey } from '../utils/channel';
@@ -503,6 +504,9 @@ export class Settings {
   private currentRow: Element | null = null;
   // Pending theme selection (persisted on Save; live-previewed while browsing).
   private selectedTheme = '';
+  private tabOrder: Section[] = orderSections([]);
+  // The Guide tab toggle as staged, which decides whether the order lists it.
+  private guideTabShown = true;
   private themeHoverToken = 0;
   private epgOffsets: Record<string, number> = {};
   private storedEpgOffsets: Record<string, number> = {};
@@ -510,6 +514,8 @@ export class Settings {
   private liveCategoryPicker = new LiveCategoryPicker();
   // Picker results waiting for Save, per card id; `account` ties each to the
   // server and username it was chosen for.
+  // The controls' state as Settings opened, so Back knows whether to ask.
+  private savedForm = '';
   private pendingLiveCategories = new Map<string, {
     filter: XtreamLiveCategoryFilter | undefined;
     account: string;
@@ -734,6 +740,9 @@ export class Settings {
     const epgSources = this.epgSources(manualEpgSources, allPlaylists);
     const autoPlay = StorageService.getAutoPlay();
     const livePreview = StorageService.getLivePreview();
+    const guideTab = StorageService.getShowGuideTab();
+    this.tabOrder = orderSections(StorageService.getTabOrder());
+    this.guideTabShown = guideTab;
     const channelCycleMode = StorageService.getChannelCycleMode();
     const showHidden = StorageService.getShowHiddenChannels();
     const feedTime = StorageService.getTzMode() === 'feed';
@@ -771,6 +780,13 @@ export class Settings {
           <h2 class="settings-title">${t('common.settings')}</h2>
           <div class="settings-nav-list">
             ${SETTINGS_CATEGORIES.map((category, index) => settingsNavItem(category, index === 0))}
+          </div>
+          <div class="settings-sidebar-actions">
+            <button class="btn btn-primary" data-focusable id="save-settings">
+              <span class="menu-dot green" aria-hidden="true"></span>
+              <span>${t('settings.saveApply')}</span>
+            </button>
+            <button class="btn btn-secondary" data-focusable id="cancel-settings">${t('common.cancel')}</button>
           </div>
           <div class="settings-nav-help">
             <div class="settings-nav-help-row">
@@ -955,12 +971,6 @@ export class Settings {
               <div class="settings-section">
                 <h3 class="settings-section-title">${t('settings.appearance')}</h3>
                 <div class="settings-item">
-                  <div class="settings-item-title">${t('settings.theme')}</div>
-                  <div class="theme-swatch-grid">
-                    ${THEMES.map(t => themeSwatch(t, theme))}
-                  </div>
-                </div>
-                <div class="settings-item">
                   <div class="settings-item-title">${t('settings.overlayGlass')}</div>
                   ${toggleGroup('overlay-style', overlayStyles, overlayStyle)}
                   <div class="settings-item-hint">${t('settings.overlayHint')}</div>
@@ -968,6 +978,22 @@ export class Settings {
                 <div class="settings-item">
                   <div class="settings-item-title">${t('settings.textSize')}</div>
                   ${dropdown('text-size', textSizes, textSize)}
+                </div>
+                <div class="settings-item">
+                  <div class="settings-item-title">${t('settings.guideTab')}</div>
+                  ${toggleGroup('guide-tab', [{ value: 'on', label: t('settings.on') }, { value: 'off', label: t('settings.off') }], guideTab ? 'on' : 'off')}
+                  <div class="settings-item-hint">${t('settings.guideTabHint')}</div>
+                </div>
+                <div class="settings-item">
+                  <div class="settings-item-title">${t('settings.tabOrder')}</div>
+                  <div class="tab-order-list" id="tab-order">${this.tabOrderRows()}</div>
+                  <div class="settings-item-hint">${t('settings.tabOrderHint')}</div>
+                </div>
+                <div class="settings-item">
+                  <div class="settings-item-title">${t('settings.theme')}</div>
+                  <div class="theme-swatch-grid">
+                    ${THEMES.map(t => themeSwatch(t, theme))}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1225,15 +1251,11 @@ export class Settings {
               ${CONFIG.APP_NAME} v${CONFIG.VERSION}
             </div>
           </div>
-
-          <div class="settings-actions" data-nav-container>
-            <button class="btn btn-secondary btn-large" data-focusable id="cancel-settings">${t('common.cancel')}</button>
-            <button class="btn btn-primary btn-large" data-focusable id="save-settings">${t('settings.saveApply')}</button>
-          </div>
         </div>
       </div>
     `);
 
+    this.savedForm = this.formState();
     this.enter();
     void this.refreshSetupInfo();
     // Sync uploads from the local service on every Settings open. Subsequent
@@ -1390,12 +1412,12 @@ export class Settings {
   // An open dropdown menu is absolutely positioned over the settings pane, so an
   // untrapped move scores items behind it. The restriction is released straight
   // after: the pane is re-morphed on every render, so a held element goes stale.
-  // Up walks the category column on its own, so Up from the first
-  // category leaves for the tab bar rather than the pane beside it.
+  // Up and Down walk the sidebar column on their own, so Up from the first
+  // category leaves for the tab bar and Down from the last reaches Save,
+  // rather than the pane beside them.
   private moveFocus(action: NavDirection): boolean {
     const open = this.container.querySelector<HTMLElement>('.dropdown.open');
-    const column = action === 'up'
-      && this.nav.focused?.classList.contains('settings-nav-item')
+    const column = (action === 'up' || action === 'down') && this.inSidebar()
       ? this.container.querySelector<HTMLElement>('.settings-sidebar') : null;
     this.nav.setRestrict(open?.querySelector<HTMLElement>('.dropdown-menu') ?? column);
     this.via = 'key';
@@ -1443,7 +1465,7 @@ export class Settings {
         break;
 
       case 'left':
-        if (this.nav.focused?.classList.contains('settings-nav-item')) {
+        if (this.inSidebar()) {
           this.nav.move(action);
           break;
         }
@@ -1467,8 +1489,64 @@ export class Settings {
         this.activate(focused);
         break;
       }
+
+      case 'green':
+        this.save();
+        break;
     }
     return true;
+  }
+
+  private inSidebar(): boolean {
+    return !!this.nav.focused?.closest('.settings-sidebar');
+  }
+
+  // Back with unsaved changes asks first; false when Settings can just close.
+  handleBack(): boolean {
+    if (this.formState() === this.savedForm) return false;
+    this.confirmationPrompt.show({
+      title: t('settings.unsavedTitle'),
+      message: t('settings.unsavedMessage'),
+      confirmLabel: t('settings.dontSave'),
+      cancelLabel: t('settings.saveApply'),
+      onConfirm: () => this.onSave('cancel'),
+      onCancel: () => this.save(),
+      onBack: () => {},
+    });
+    return true;
+  }
+
+  // Everything Save writes, read from the controls. Uploads are compared with
+  // storage instead, since their list fills in after Settings opens.
+  private formState(): string {
+    const scroll = this.container.querySelector<HTMLElement>('.settings-scroll');
+    if (!scroll) return '';
+    const parts = [
+      JSON.stringify(this.epgOffsets), this.selectedTheme, String(this.pendingLiveCategories.size),
+      `tab-order:${this.tabOrder.join(',')}`,
+    ];
+    for (const el of scroll.querySelectorAll<HTMLElement>(
+      'input, .toggle-option.active, .dropdown[data-value], .source-toggle',
+    )) {
+      if (el.closest('#upload-entries, #epg-offset-source')) continue;
+      if (el instanceof HTMLInputElement) {
+        parts.push(`${el.id || el.classList[0] || ''}=${el.type === 'checkbox' ? String(el.checked) : el.value}`);
+      } else if (el.classList.contains('toggle-option')) {
+        parts.push(`${el.closest('.toggle-group')?.id ?? ''}:${el.dataset.value ?? ''}`);
+      } else if (el.classList.contains('dropdown')) {
+        parts.push(`${el.id}:${el.dataset.value ?? ''}`);
+      } else {
+        parts.push(`source:${el.dataset.enabled ?? ''}`);
+      }
+    }
+    const uploads = StorageService.getPlaylists().filter(pl => pl.source === 'upload');
+    for (const playlist of uploads) {
+      const toggle = this.container.querySelector<HTMLElement>(
+        `#upload-entries [data-id="${playlist.id}"] .source-toggle`,
+      );
+      if (toggle && (toggle.dataset.enabled !== 'false') !== isSourceEnabled(playlist)) parts.push(`upload:${playlist.id}`);
+    }
+    return parts.join('\n');
   }
 
   focusReminderEntry(): void {
@@ -1496,6 +1574,8 @@ export class Settings {
       this.addManualEpgSource();
     } else if (el.classList.contains('remove-epg-source')) {
       this.removeManualEpgSource(el);
+    } else if (el.classList.contains('tab-order-move')) {
+      this.moveTab(el);
     } else if (el.classList.contains('move-epg-earlier')) {
       this.moveManualEpgSource(el, -1);
     } else if (el.classList.contains('move-epg-later')) {
@@ -1526,6 +1606,10 @@ export class Settings {
       // Single-select toggle group: clear the siblings, activate the chosen option.
       el.parentElement?.querySelectorAll('.toggle-option').forEach(b => b.classList.remove('active'));
       el.classList.add('active');
+      if (el.closest('#guide-tab')) {
+        this.guideTabShown = el.dataset.value === 'on';
+        this.refreshTabOrder();
+      }
     } else if (el.classList.contains('epg-offset-step')) {
       this.adjustEpgOffset(Number(el.dataset.offsetDelta));
     } else if (el.classList.contains('epg-offset-value')) {
@@ -2163,7 +2247,7 @@ export class Settings {
   private leftPeer(el: HTMLElement | null): HTMLElement | null {
     if (!el) return null;
     const group = el.closest<HTMLElement>(
-      '.toggle-group, .theme-swatch-grid, .settings-row, .xtream-fields, .xtream-card-foot, .settings-actions, .epg-offset-controls',
+      '.toggle-group, .theme-swatch-grid, .settings-row, .xtream-fields, .xtream-card-foot, .epg-offset-controls',
     );
     if (!group) return null;
     const rect = el.getBoundingClientRect();
@@ -2457,6 +2541,57 @@ export class Settings {
       this.currentEpgOffsetSource(),
     );
     this.nav.focus($('#add-epg-source', this.container));
+  }
+
+  // A hidden Guide tab drops out of the list but keeps its place in the order.
+  private orderedTabs(): Section[] {
+    return this.guideTabShown ? this.tabOrder : this.tabOrder.filter(id => id !== 'epg');
+  }
+
+  private tabOrderRows(): Safe[] {
+    const tabs = this.orderedTabs();
+    return tabs.map((id, index) => {
+      const section = ORDERABLE_SECTIONS.find(s => s.id === id)!;
+      const name = t(section.labelKey);
+      return html`
+        <div class="tab-order-row" data-key="tab-order:${id}">
+          <span class="tab-order-index">${index + 1}</span>
+          <span class="tab-order-name">${name}</span>
+          <button class="btn btn-secondary tab-order-move" data-key="tab-order:${id}:earlier"
+                  data-tab="${id}" data-move="-1" ${raw(index > 0 ? 'data-focusable' : 'disabled')}
+                  aria-label="${t('settings.moveEarlier')} ${name}">${raw(CHEVRON_UP)}</button>
+          <button class="btn btn-secondary tab-order-move" data-key="tab-order:${id}:later"
+                  data-tab="${id}" data-move="1" ${raw(index < tabs.length - 1 ? 'data-focusable' : 'disabled')}
+                  aria-label="${t('settings.moveLater')} ${name}">${raw(CHEVRON_DOWN)}</button>
+        </div>
+      `;
+    });
+  }
+
+  private refreshTabOrder(): HTMLElement | null {
+    const list = this.container.querySelector<HTMLElement>('#tab-order');
+    if (list) morph(list, html`${this.tabOrderRows()}`);
+    return list;
+  }
+
+  // Staged like every other control: the bar takes the order on Save.
+  private moveTab(button: HTMLElement): void {
+    const id = button.dataset.tab as Section;
+    const up = button.dataset.move === '-1';
+    const shown = this.orderedTabs();
+    const neighbor = shown[shown.indexOf(id) + (up ? -1 : 1)];
+    if (neighbor === undefined) return;
+    // Steps past the listed neighbor, so a hidden tab between them stays put.
+    const order = this.tabOrder.filter(other => other !== id);
+    order.splice(order.indexOf(neighbor) + (up ? 0 : 1), 0, id);
+    this.tabOrder = order;
+    const list = this.refreshTabOrder();
+    if (!list) return;
+    // The moved tab keeps the ring, on the same arrow while it can go on.
+    const keys = button.dataset.move === '-1' ? ['earlier', 'later'] : ['later', 'earlier'];
+    const next = keys.map(side => Array.from(list.querySelectorAll<HTMLElement>('.tab-order-move[data-focusable]'))
+      .find(el => el.dataset.key === `tab-order:${id}:${side}`)).find(el => !!el);
+    if (next) this.nav.focus(next);
   }
 
   private moveManualEpgSource(button: HTMLElement, direction: -1 | 1): void {
@@ -2865,6 +3000,10 @@ export class Settings {
 
     const livePreviewBtn = $('#live-preview-setting .toggle-option.active', this.container);
     if (livePreviewBtn) StorageService.setLivePreview(livePreviewBtn.dataset.value === 'on');
+
+    const guideTabBtn = $('#guide-tab .toggle-option.active', this.container);
+    if (guideTabBtn) StorageService.setShowGuideTab(guideTabBtn.dataset.value === 'on');
+    StorageService.setTabOrder(this.tabOrder);
 
     const channelCycleBtn = $('#channel-cycle-mode .toggle-option.active', this.container);
     if (channelCycleBtn?.dataset.value) {

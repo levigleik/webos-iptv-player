@@ -173,6 +173,45 @@ html, body {
   height: 1080px;
 }
 
+/* Covers the section views below the docked tab bar while the bar's focus
+   passes over tabs; the section loads once the focus rests. */
+.section-loading {
+  position: absolute;
+  top: 96px;
+  left: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 1920px;
+  height: 984px;
+  background: var(--bg-primary);
+  animation: section-loading-in 150ms ease-out;
+}
+.section-loading-spinner {
+  width: 64px;
+  height: 64px;
+  border: 6px solid rgba(255, 255, 255, 0.15);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: section-loading-spin 800ms linear infinite;
+}
+.section-loading-label {
+  margin-top: 24px;
+  font-size: calc(28px * var(--font-scale));
+  color: var(--text-secondary);
+}
+@keyframes section-loading-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes section-loading-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+html[data-animation="essential"] .section-loading { animation: none; }
+
 .hidden {
   display: none !important;
 }

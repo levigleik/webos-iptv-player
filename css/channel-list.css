@@ -121,9 +121,15 @@
   gap: 12px;
 }
 
+/* The selected group takes the Guide's selection cue (tint plus a left bar),
+   never a border, so it can't read as a second focus ring. */
 .group-item.active {
-  background: var(--bg-tertiary);
-  border-color: var(--accent-dim);
+  background: rgb(var(--accent-rgb) / 0.12);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.group-item.active.focused {
+  box-shadow: inset 4px 0 0 var(--accent), 0 0 0 3px var(--accent-glow), 0 0 20px var(--accent-glow);
 }
 
 .group-icon {

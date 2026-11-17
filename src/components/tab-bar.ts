@@ -27,6 +27,7 @@ type SearchCollapseReason = 'toggle' | 'back' | 'escape' | 'dismiss' | 'hidden' 
 // The single source of truth for the sections: order, label, the view each maps
 // to, and whether it needs an Xtream account.
 export const SECTIONS = [
+  { id: 'home', labelKey: 'nav.home', view: 'home', xtreamOnly: true },
   { id: 'live', labelKey: 'nav.live', view: 'channels', xtreamOnly: false },
   { id: 'epg', labelKey: 'nav.epg', view: 'epg', xtreamOnly: false },
   { id: 'movies', labelKey: 'nav.movies', view: 'movies', xtreamOnly: true },
@@ -42,6 +43,22 @@ type SectionDef = typeof SECTIONS[number];
 // so they see Live, Guide, Settings and Search only.
 const FULL_SECTIONS: readonly SectionDef[] = SECTIONS;
 const LITE_SECTIONS: readonly SectionDef[] = SECTIONS.filter((s) => !s.xtreamOnly);
+
+// The tabs a viewer may reorder; the Search magnifier stays at the bar's end.
+export const ORDERABLE_SECTIONS: readonly SectionDef[] = SECTIONS.filter((s) => s.id !== 'search');
+
+// A stored order, repaired: unknown and repeated ids drop out, and a tab it
+// lacks (one added since it was saved) keeps its default place at the end.
+export function orderSections(order: readonly string[]): Section[] {
+  const ids = ORDERABLE_SECTIONS.map((s) => s.id);
+  const out: Section[] = [];
+  for (const id of order) {
+    const index = ids.indexOf(id as Section);
+    if (index >= 0 && out.indexOf(ids[index]) < 0) out.push(ids[index]);
+  }
+  for (const id of ids) if (out.indexOf(id) < 0) out.push(id);
+  return out;
+}
 
 // The section a view belongs to (null for the chromeless player / loading
 // views, which own no tab).
@@ -83,6 +100,8 @@ export class TabBar {
   private handlers: TabBarHandlers;
   private sections: readonly SectionDef[] = FULL_SECTIONS;
   private hasXtream = true;
+  private guideTab = true;
+  private order: Section[] = orderSections([]);
   private _shown = false;   // docked & visible on the current view
   private _focused = false; // holds input focus (ring + key capture)
   private active: Section = 'live';
@@ -160,8 +179,37 @@ export class TabBar {
 
   setSections(hasXtream: boolean): void {
     this.hasXtream = hasXtream;
-    this.sections = hasXtream ? FULL_SECTIONS : LITE_SECTIONS;
-    if (!this.sections.some((s) => s.id === this.active)) this.active = 'live';
+    this.applySections();
+  }
+
+  // The Red button still opens the Guide while its tab is hidden.
+  setGuideTab(shown: boolean): void {
+    if (shown === this.guideTab) return;
+    this.guideTab = shown;
+    this.applySections();
+  }
+
+  get hasGuideTab(): boolean { return this.guideTab; }
+
+  setTabOrder(order: readonly string[]): void {
+    const next = orderSections(order);
+    if (next.join() === this.order.join()) return;
+    this.order = next;
+    this.applySections();
+  }
+
+  // The Green button's shortcut: the same box the magnifier opens.
+  openSearch(): void {
+    if (!this._shown || this.searchExpanded) return;
+    this.expandSearch('key');
+  }
+
+  private applySections(): void {
+    const base = this.hasXtream ? FULL_SECTIONS : LITE_SECTIONS;
+    const rank = (s: SectionDef): number => s.id === 'search' ? this.order.length : this.order.indexOf(s.id);
+    this.sections = (this.guideTab ? base : base.filter((s) => s.id !== 'epg'))
+      .slice().sort((a, b) => rank(a) - rank(b));
+    if (!this.sections.some((s) => s.id === this.active) && this.active !== 'epg') this.active = 'live';
     this.focusIndex = Math.max(0, this.sections.findIndex((s) => s.id === this.active));
     if (this._shown) this.render();
   }
@@ -526,9 +574,11 @@ export class TabBar {
         <span class="tab-bar-title">${CONFIG.APP_NAME}</span>
         ${this.sections.filter((s) => s.id !== 'search').map((s) => {
           const activeCls = s.id === this.active ? 'active' : '';
+          // The Red button opens the Guide from anywhere.
           return html`
-          <button class="tab-bar-item ${activeCls}"
-                  data-key="${s.id}" data-section="${s.id}" aria-label="${t(s.labelKey)}">${t(s.labelKey)}</button>
+          <button class="tab-bar-item tab-bar-tab ${activeCls}"
+                  data-key="${s.id}" data-section="${s.id}" aria-label="${t(s.labelKey)}">${t(s.labelKey)}${
+            s.id === 'epg' ? html`<span class="tab-bar-key-dot tab-bar-key-dot--red" aria-hidden="true"></span>` : ''}</button>
         `;
         })}
         <div class="tab-bar-search ${this.searchExpanded ? 'expanded' : ''}" data-key="search-slot" data-morph-preserve></div>
@@ -565,7 +615,8 @@ export class TabBar {
       btn.dataset.key = 'search';
       btn.dataset.section = 'search';
       btn.setAttribute('aria-label', t('common.search'));
-      btn.innerHTML = SEARCH_ICON; // trusted constant
+      // Trusted constants; the dot marks the Green button's shortcut.
+      btn.innerHTML = `${SEARCH_ICON}<span class="tab-bar-key-dot tab-bar-key-dot--green" aria-hidden="true"></span>`;
       wrap.appendChild(input);
       wrap.appendChild(btn);
       if (!this.searchBound) { this.bindSearchInput(input); this.searchBound = true; }

@@ -33,6 +33,7 @@
  * replaces the gap instead of adding to it. Restate the sums.
  */
 html.q-no-flex-gap .tab-bar-inner > .tab-bar-account { margin-left: 52px; }
+html.q-no-flex-gap .tab-bar-inner > .tab-bar-lock { margin-left: 32px; }
 html.q-no-flex-gap .epg-prog-title > .epg-bell-glyph { margin-left: 18px; }
 html.q-no-flex-gap .settings-field > .settings-item-hint { margin-top: 14px; }
 html.q-no-flex-gap .live-preview-favorite { margin-right: 20px; }

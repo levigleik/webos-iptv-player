@@ -296,6 +296,7 @@
 
 /* An unlock session is a state the parent must notice and can end early. */
 .tab-bar-item.tab-bar-lock {
+  margin-left: 24px;
   display: inline-flex;
   align-items: center;
   padding: 6px 18px;

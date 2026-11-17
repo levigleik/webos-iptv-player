@@ -216,6 +216,16 @@ describe('StorageService', () => {
     expect(localStorage.getItem('iptv_live_preview')).toBeNull();
   });
 
+  it('shows the Guide tab by default and persists turning it off', () => {
+    expect(StorageService.getShowGuideTab()).toBe(true);
+    expect(localStorage.getItem('iptv_show_guide_tab')).toBeNull();
+    StorageService.setShowGuideTab(false);
+    expect(localStorage.getItem('iptv_show_guide_tab')).toBe('false');
+    expect(StorageService.getShowGuideTab()).toBe(false);
+    StorageService.setShowGuideTab(true);
+    expect(StorageService.getShowGuideTab()).toBe(true);
+  });
+
   it('validates and persists the animation mode', () => {
     expect(StorageService.getAnimationMode()).toBe('reduced');
     StorageService.setAnimationMode('full');

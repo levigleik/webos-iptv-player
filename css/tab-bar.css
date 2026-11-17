@@ -48,6 +48,7 @@
    the full-screen player keeps top:0 / full height. */
 body.tabbar-docked #view-channels,
 body.tabbar-docked #view-epg,
+body.tabbar-docked #view-home,
 body.tabbar-docked #view-movies,
 body.tabbar-docked #view-series,
 body.tabbar-docked #view-search,
@@ -64,7 +65,9 @@ body.tabbar-docked #view-epg .epg-view {
 .tab-bar-inner {
   display: flex;
   align-items: center;
-  gap: 32px;
+  /* Tight, since the tabs' own padding spaces them; the other children add
+     margins to keep their 32px. */
+  gap: 8px;
   width: 100%;
 }
 
@@ -73,9 +76,9 @@ body.tabbar-docked #view-epg .epg-view {
   font-weight: 700;
   color: var(--accent);
   padding: 4px 2px;
-  border-bottom: 3px solid transparent;
+  border: 2px solid transparent;
   margin-left: -24px;
-  margin-right: 32px;
+  margin-right: 44px;
   white-space: nowrap;
   min-width: 0;
   overflow: hidden;
@@ -100,12 +103,43 @@ body.tabbar-docked #view-epg .epg-view {
 
 .tab-bar-item.active {
   color: var(--text-primary);
-  border-bottom-color: var(--accent);
 }
 
 .tab-bar-item.focused,
 html:not(.keyboard-nav) .tab-bar-item:hover {
   color: var(--text-primary);
+}
+
+/* Section tabs: the active one is underlined; focus and hover draw the
+   magnifier's ring as a box, so the keys' position is never just a text tint. */
+.tab-bar-tab {
+  position: relative;
+  padding: 4px 12px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  transition: border-color var(--transition), box-shadow var(--transition), background var(--transition);
+}
+
+/* Inside the padding box, so it never counts as overflow. */
+.tab-bar-tab.active:not(.focused)::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 3px;
+  background: var(--accent);
+}
+
+.tab-bar-tab.focused,
+html:not(.keyboard-nav) .tab-bar-tab:hover {
+  background: var(--bg-tertiary);
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--accent-glow), 0 0 20px var(--accent-glow);
+}
+
+html:not(.keyboard-nav) .tab-bar-tab:hover::after {
+  content: none;
 }
 
 /* No overflow clip: it would cut the magnifier's focus glow. */
@@ -192,3 +226,18 @@ html:not(.keyboard-nav) .search-icon:hover,
 html:not(.keyboard-nav) .search-icon:hover::after {
   content: none;
 }
+
+/* A remote color button opens this section: a small dot in its color. */
+.tab-bar-key-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  opacity: 0.8;
+  pointer-events: none;
+}
+.tab-bar-key-dot--red { background: var(--remote-key-red); }
+.tab-bar-key-dot--green { background: var(--remote-key-green); }
+.search-icon .tab-bar-key-dot { top: 4px; right: 4px; }

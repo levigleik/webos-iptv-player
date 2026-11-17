@@ -161,7 +161,7 @@ export async function seedPlaylist(page: Page, url = PLAYLIST_URL): Promise<void
  *  bar's coordinate hit-test. */
 export async function enterTab(
   page: Page,
-  section: 'live' | 'epg' | 'movies' | 'series' | 'settings' | 'search',
+  section: 'home' | 'live' | 'epg' | 'movies' | 'series' | 'settings' | 'search',
 ): Promise<void> {
   const tab = page.locator(`.tab-bar-item[data-section="${section}"]`);
   await expect(tab).toBeVisible();
@@ -345,7 +345,17 @@ function installRingAudit(recordNone: boolean): void {
 export const isChromium53 = (): boolean => test.info().project.name === 'chromium-53-simulation';
 
 // Live shows at once; its playlist has loaded when the progress bar ends.
+// An Xtream account starts on Home, which Back leaves for Live.
 export async function liveLoaded(page: Page): Promise<void> {
-  await expect(page.locator('#view-channels')).toBeVisible();
+  const shown = page.locator('#view-home:visible, #view-channels:visible');
+  await expect(shown).toHaveCount(1);
   await expect(page.locator('.tab-bar-progress.active')).toHaveCount(0);
+  if (await page.locator('#view-home').isVisible()) {
+    await page.keyboard.press('Escape');
+    // After a key, KeyHandler takes the first mousemove as a seed, not a move.
+    await page.mouse.move(0, 0);
+    // Live takes the keys on its entry point before a test presses on.
+    await expect(page.locator('#view-channels .focused').first()).toBeVisible();
+  }
+  await expect(page.locator('#view-channels')).toBeVisible();
 }

@@ -38,6 +38,9 @@ export const CONFIG = {
     FOCUS_REPEAT_WINDOW_MS: 180,
     // Longer than a native smooth reveal takes to bring its row in on a TV.
     REVEAL_SETTLE_MS: 800,
+    // Stepping along the tab bar loads a section only once the focus rests
+    // on its tab this long, so passing tabs never render on the way.
+    SECTION_SWITCH_DELAY_MS: 1000,
     EDGE_SCROLL_DWELL_MS: 400,
     EDGE_SCROLL_ZONE_PX: 64,
     // Edge scroll starts slow for precise stops and eases up to the top
