@@ -65,3 +65,15 @@ test('stepping along the tab bar shows a loading screen and loads only the tab i
   expect(shown).not.toContain('view-channels');
   expect(shown).not.toContain('view-epg');
 });
+
+test('Back from Home lands on a channel, not the Live edit button', async ({ page }) => {
+  await seedXtream(page);
+  await page.goto('/');
+  await expect(page.locator('#view-home')).toBeVisible();
+  // The channel list loads behind Home, while Live is hidden.
+  await expect(page.locator('.tab-bar-progress.active')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#view-channels')).toBeVisible();
+  await expect(page.locator('#view-channels .channel-main [data-channel-index].focused')).toHaveCount(1);
+  await expect(page.locator('#view-channels .channel-edit-btn.focused')).toHaveCount(0);
+});

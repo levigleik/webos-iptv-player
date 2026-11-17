@@ -1614,8 +1614,10 @@ class App {
     this.search.deactivate();
     this.player.stop();
     this.tabBar.setActive('live');
-    this.showView('channels');
+    // Rows first: a list that loaded behind Home has none drawn yet, and the
+    // entry point would fall back to the edit button.
     this.channelList.render();
+    this.showView('channels');
   }
 
   // Sources the next Search open will read; an open Search stores its own.
