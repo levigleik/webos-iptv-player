@@ -1,6 +1,6 @@
 import { CONFIG } from '../config';
 import { DEFAULT_THEME, DEFAULT_OVERLAY, DEFAULT_TEXT_SIZE, isValidTextSize, type OverlayStyle, type TextSize } from '../config/themes';
-import type { AudioPref, CatchupProgressEntry, Channel, ChannelCustomization, ChannelCycleMode, HeaderPlayback, LastChannel, ManualEpgSource, ParentalControlConfig, ParentalPinThrottle, PlaylistEntry, RecentlyWatchedLiveEntry, Reminder, ResumeEntry, ResumeKind, SubtitlePref, TzMode, WatchlistEntry, WatchlistKind, XtreamLiveCategorySnapshot } from '../types';
+import type { AudioPref, CatalogMark, CatalogMarkKind, CatchupProgressEntry, Channel, ChannelCustomization, ChannelCycleMode, HeaderPlayback, LastChannel, ManualEpgSource, ParentalControlConfig, ParentalPinThrottle, PlaylistEntry, RecentlyWatchedLiveEntry, Reminder, ResumeEntry, ResumeKind, SubtitlePref, TzMode, WatchlistEntry, WatchlistKind, XtreamLiveCategorySnapshot } from '../types';
 import type { OnlineSubtitleConfig, PickedOnlineSub } from './subtitle-search/types';
 import { channelKey, legacyChannelKey } from '../utils/channel';
 import { genPlaylistId } from '../utils/playlist';
@@ -8,6 +8,7 @@ import { isCatalogSort, isCatalogSortDirection, type CatalogSortPreference } fro
 import { normalizeXtreamBaseUrl } from '../utils/xtream-url';
 import { createLogger } from '../utils/logger';
 import { isLocalePreference, type LocalePreference } from '../i18n';
+import { isAspectRatio, type AspectRatio } from './aspect-ratio';
 import {
   DEFAULT_ANIMATION_MODE,
   isAnimationMode,
@@ -51,8 +52,10 @@ interface UserDataState {
   audioPrefs: Record<string, AudioPref>;
   subtitlePrefs: Record<string, SubtitlePref>;
   subtitleOffsets: Record<string, number>;
+  aspectRatios: Record<string, AspectRatio>;
   resume: Record<string, ResumeEntry>;
   watchlist: Record<string, WatchlistEntry>;
+  marks: Record<string, CatalogMark>;
   onlineSubPicks: Record<string, PickedOnlineSub>;
   catchupProgress: Record<string, StoredCatchup>;
   recentlyWatchedLive: RecentlyWatchedLiveEntry[];
@@ -205,6 +208,10 @@ function fallbackResume(): Record<string, ResumeEntry> {
   return all;
 }
 
+function markKey(entry: Pick<CatalogMark, 'accountId' | 'kind' | 'itemId'>): string {
+  return `mark:${entry.accountId}|${entry.kind}|${entry.itemId}`;
+}
+
 function watchlistKey(entry: Pick<WatchlistEntry, 'accountId' | 'kind' | 'itemId'>): string {
   return `watch:${entry.accountId}|${entry.kind}|${entry.itemId}`;
 }
@@ -249,6 +256,8 @@ function allUserRecords(data: UserDataState): Parameters<typeof replaceAllUserDa
         .map(key => record(`subtitle:${key}`, data.subtitlePrefs[key])),
       ...Object.keys(data.subtitleOffsets)
         .map(key => record(`offset:${key}`, data.subtitleOffsets[key])),
+      ...Object.keys(data.aspectRatios)
+        .map(key => record(`aspect:${key}`, data.aspectRatios[key])),
       ...Object.keys(data.liveCategorySnapshots).map(key =>
         record(LIVE_CATEGORY_KEY_PREFIX + key, data.liveCategorySnapshots[key])),
     ],
@@ -271,6 +280,8 @@ function allUserRecords(data: UserDataState): Parameters<typeof replaceAllUserDa
           expiresAt: entry.expiresAt,
         });
       }),
+      ...Object.keys(data.marks).map(key =>
+        record(markKey(data.marks[key]), data.marks[key], { updatedAt: data.marks[key].updatedAt })),
     ],
     'recently-watched': data.recentlyWatchedLive.map(entry =>
       record(`live:${entry.channelKey}`, entry, { updatedAt: entry.updatedAt })),
@@ -371,6 +382,13 @@ function legacyRecords(key: string, value: unknown): {
           .map(item => record(`offset:${item}`, (value as Record<string, number>)[item])),
         replacePrefix: 'offset:',
       };
+    case 'aspect_ratios':
+      return {
+        store: 'channel-state',
+        records: Object.keys(value as Record<string, AspectRatio>)
+          .map(item => record(`aspect:${item}`, (value as Record<string, AspectRatio>)[item])),
+        replacePrefix: 'aspect:',
+      };
     case 'resume':
       return {
         store: 'playback-progress',
@@ -414,6 +432,15 @@ function legacyRecords(key: string, value: unknown): {
         replacePrefix: 'catchup:',
       };
     }
+    case 'catalog_marks': {
+      const marks = value as Record<string, CatalogMark>;
+      return {
+        store: 'playback-progress',
+        records: Object.keys(marks).map(item =>
+          record(markKey(marks[item]), marks[item], { updatedAt: marks[item].updatedAt })),
+        replacePrefix: 'mark:',
+      };
+    }
     case 'recently_watched_live':
       return {
         store: 'recently-watched',
@@ -448,8 +475,10 @@ async function loadUserDataState(): Promise<UserDataState> {
     audioPrefs: {},
     subtitlePrefs: {},
     subtitleOffsets: {},
+    aspectRatios: {},
     resume: {},
     watchlist: {},
+    marks: {},
     onlineSubPicks: {},
     catchupProgress: {},
     recentlyWatchedLive: recentlyWatched.map(item => item.value),
@@ -476,6 +505,8 @@ async function loadUserDataState(): Promise<UserDataState> {
         item.value as XtreamLiveCategorySnapshot;
     } else if (item.key.startsWith('offset:')) {
       data.subtitleOffsets[item.key.slice(7)] = item.value as number;
+    } else if (item.key.startsWith('aspect:')) {
+      if (isAspectRatio(item.value)) data.aspectRatios[item.key.slice(7)] = item.value;
     } else if (item.key.startsWith('custom:channel:') && data.channelCustomization) {
       data.channelCustomization.overrides[item.key.slice(15)] =
         item.value as ChannelCustomization['overrides'][string];
@@ -495,6 +526,8 @@ async function loadUserDataState(): Promise<UserDataState> {
     } else if (item.key.startsWith('catchup:')) {
       const entry = item.value as StoredCatchup;
       data.catchupProgress[`${entry.channelKey}|${entry.progStart}`] = entry;
+    } else if (item.key.startsWith('mark:')) {
+      data.marks[item.key.slice(5)] = item.value as CatalogMark;
     }
   }
   for (const item of onlineSubPicks) {
@@ -513,11 +546,13 @@ async function initUserData(): Promise<void> {
     ['audio_prefs', {}],
     ['subtitle_prefs', {}],
     ['subtitle_offsets', {}],
+    ['aspect_ratios', {}],
     ['resume', {}],
     ['watchlist', {}],
     ['online_sub_picks', {}],
     ['catchup_progress', {}],
     ['recently_watched_live', []],
+    ['catalog_marks', {}],
   ];
   const pending = [];
   const migratedKeys = await loadMigrationMarkers();
@@ -664,8 +699,11 @@ export const StorageService = {
     await migrateLegacyStreamMimeCache();
   },
 
+  // Keeps the aspect flag: the TV keeps the ratio the app set through a reset.
   clearAll(): void {
+    const aspectDirty = this.getAspectDirty();
     localStorage.clear();
+    if (aspectDirty) this.setAspectDirty(true);
   },
 
   async clearUserData(): Promise<void> {
@@ -1232,6 +1270,42 @@ export const StorageService = {
     set('subtitle_offsets', all);
   },
 
+  // Per-stream picture aspect ratio (keyed by channelPrefKey, same as the
+  // subtitle pref). Absent = auto.
+  getAspectRatio(channelId: string): AspectRatio {
+    if (!channelId) return 'auto';
+    const all = userData
+      ? userData.aspectRatios
+      : get<Record<string, AspectRatio>>('aspect_ratios', {});
+    const mode = all[channelId];
+    return isAspectRatio(mode) ? mode : 'auto';
+  },
+  setAspectRatio(channelId: string, mode: AspectRatio): void {
+    if (!channelId) return;
+    if (userData) {
+      if (mode !== 'auto') {
+        userData.aspectRatios[channelId] = mode;
+        persistUserChanges('channel-state', [record(`aspect:${channelId}`, mode)]);
+      } else {
+        delete userData.aspectRatios[channelId];
+        persistUserChanges('channel-state', [], [`aspect:${channelId}`]);
+      }
+      return;
+    }
+    const all = get<Record<string, AspectRatio>>('aspect_ratios', {});
+    if (mode !== 'auto') all[channelId] = mode; else delete all[channelId];
+    set('aspect_ratios', all);
+  },
+
+  // The app left a non-original TV aspect ratio that it has not restored.
+  getAspectDirty(): boolean {
+    return get<boolean>('aspect_dirty', false) === true;
+  },
+  setAspectDirty(dirty: boolean): void {
+    if (dirty) set('aspect_dirty', true);
+    else remove('aspect_dirty');
+  },
+
   // 'device' = the device's timezone (default), 'feed' = the EPG feed's timezone.
   getTzMode(): TzMode {
     return get<TzMode>('tz_mode', 'device');
@@ -1264,6 +1338,8 @@ export const StorageService = {
       entry = { ...entry, position: 0 };
     }
     const tooEarly = !opts.keepStart && entry.position < CONFIG.XTREAM.RESUME_MIN_SECS;
+    // A duration within the pad of zero (a growing EVENT playlist) can't tell an end.
+    if (finished && entry.duration > 2 * CONFIG.XTREAM.RESUME_FINISH_PAD) StorageService.setCatalogMark(entry.accountId, entry.kind, entry.itemId, { watched: true });
     if (userData) {
       if (finished || tooEarly) {
         delete userData.resume[key];
@@ -1414,6 +1490,72 @@ export const StorageService = {
   },
   setOnlineSubtitleConfig(cfg: OnlineSubtitleConfig): boolean {
     return set('online_subtitles', cfg);
+  },
+
+  getCatalogMark(accountId: string, kind: CatalogMarkKind, itemId: string): CatalogMark | null {
+    const all = userData ? userData.marks : get<Record<string, CatalogMark>>('catalog_marks', {});
+    const mark = all[`${accountId}|${kind}|${itemId}`];
+    return mark ? cloneValue(mark) : null;
+  },
+  isWatched(accountId: string, kind: CatalogMarkKind, itemId: string): boolean {
+    return !!StorageService.getCatalogMark(accountId, kind, itemId)?.watched;
+  },
+  isHidden(accountId: string, kind: CatalogMarkKind, itemId: string): boolean {
+    return !!StorageService.getCatalogMark(accountId, kind, itemId)?.hidden;
+  },
+  /** Item ids of one account and kind carrying a mark, for filtering a whole list at once. */
+  catalogMarkIds(accountId: string, kind: CatalogMarkKind, flag: 'watched' | 'hidden'): Set<string> {
+    const all = userData ? userData.marks : get<Record<string, CatalogMark>>('catalog_marks', {});
+    const ids = new Set<string>();
+    for (const key of Object.keys(all)) {
+      const mark = all[key];
+      if (mark.accountId === accountId && mark.kind === kind && mark[flag]) ids.add(mark.itemId);
+    }
+    return ids;
+  },
+  // A mark with neither flag left is deleted, so the store holds only marked titles.
+  setCatalogMark(
+    accountId: string,
+    kind: CatalogMarkKind,
+    itemId: string,
+    flags: { watched?: boolean; hidden?: boolean },
+  ): void {
+    StorageService.setCatalogMarks(accountId, kind, [itemId], flags);
+  },
+  // One write for many titles, such as every episode of a season.
+  setCatalogMarks(
+    accountId: string,
+    kind: CatalogMarkKind,
+    itemIds: string[],
+    flags: { watched?: boolean; hidden?: boolean },
+  ): void {
+    const all = userData ? userData.marks : get<Record<string, CatalogMark>>('catalog_marks', {});
+    const puts: UserDataRecord[] = [];
+    const deletes: string[] = [];
+    const now = Date.now();
+    for (const itemId of itemIds) {
+      const key = `${accountId}|${kind}|${itemId}`;
+      const previous = all[key];
+      const next: CatalogMark = { accountId, kind, itemId, updatedAt: now };
+      const watched = flags.watched ?? previous?.watched;
+      const hidden = flags.hidden ?? previous?.hidden;
+      if (watched) next.watched = true;
+      if (hidden) next.hidden = true;
+      if (!!previous?.watched === !!watched && !!previous?.hidden === !!hidden) continue;
+      if (watched || hidden) {
+        all[key] = next;
+        puts.push(record(markKey(next), next, { updatedAt: now }));
+      } else {
+        delete all[key];
+        deletes.push(markKey(next));
+      }
+    }
+    if (!puts.length && !deletes.length) return;
+    if (userData) {
+      persistUserChanges('playback-progress', puts, deletes);
+      return;
+    }
+    set('catalog_marks', all);
   },
 
   getPickedOnlineSub(accountId: string, kind: ResumeKind, itemId: string): PickedOnlineSub | null {
