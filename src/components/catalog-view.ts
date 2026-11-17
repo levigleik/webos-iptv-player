@@ -21,6 +21,7 @@ import { showToast } from './toast';
 import { dropdown, toggleDropdown, closeDropdown, commitDropdownOption } from './dropdown';
 import { morph } from '../utils/morph';
 import { StorageService } from '../services/storage-service';
+import { hiddenAsArabic } from '../utils/arabic-script';
 import {
   catalogParentalRequest,
   isResumeConcealed,
@@ -843,7 +844,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     try {
       const categories = await this.loadCategories(account, signal);
       if (signal.aborted || this.account?.id !== account.id) return;
-      this.categories = categories.filter(category => !ParentalControlService.isCategoryConcealed({
+      this.categories = categories.filter(category => !hiddenAsArabic(category.name) && !ParentalControlService.isCategoryConcealed({
         kind: this.parentalKind === 'vod' ? 'vod-category' : 'series-category',
         accountId: account.id,
         categoryId: category.id,
@@ -1358,7 +1359,10 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     categoryId: string,
     signal: AbortSignal,
   ): Promise<I[]> {
-    const items = await this.loadItems(account, categoryId, signal);
+    const loaded = await this.loadItems(account, categoryId, signal);
+    const items = StorageService.getHideArabic()
+      ? loaded.filter(item => !hiddenAsArabic(this.itemName(item)))
+      : loaded;
     if (!ParentalControlService.concealing) return items;
     return items.filter(item => !ParentalControlService.isConcealed(
       catalogParentalRequest(this.parentalKind, {
@@ -1631,13 +1635,15 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
 
   private visibleResume(accountId: string): ResumeEntry[] {
     return StorageService.getResumeList(accountId)
-      .filter(entry => entry.kind === this.resumeKind && !isResumeConcealed(entry)
+      .filter(entry => entry.kind === this.resumeKind && !hiddenAsArabic(entry.name)
+        && !isResumeConcealed(entry)
         && !this.hiddenIds.has((this.resumeKind === 'vod' ? entry.itemId : entry.watchlistOwner?.itemId) ?? ''));
   }
 
   protected visibleWatchlist(kind: WatchlistKind): WatchlistEntry[] {
     return StorageService.getWatchlist(this.account!.id, kind)
-      .filter(entry => !isWatchlistConcealed(entry) && !this.hiddenIds.has(entry.itemId));
+      .filter(entry => !hiddenAsArabic(entry.name) && !isWatchlistConcealed(entry)
+        && !this.hiddenIds.has(entry.itemId));
   }
 
   protected findItem(categoryId: string, id: string): I | null {

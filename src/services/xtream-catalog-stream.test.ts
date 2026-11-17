@@ -1,3 +1,4 @@
+import { packCatalog, readCatalogData } from './catalog-cache-codec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelXtreamCatalogStream,
@@ -130,8 +131,10 @@ describe('streamXtreamCatalogInWorker', () => {
       async batch => { writes.push(...batch); },
     );
     expect(result).toBe('written');
-    expect(writes[0].value).toEqual({ data: items });
-    expect(response.held!.bytes).toBe(serializedBytes(items));
+    // Fork: held and written packed, to fit the TV's storage quota.
+    expect(writes[0].value).toEqual({ data: packCatalog(items) });
+    expect(readCatalogData((writes[0].value as { data: unknown }).data)).toEqual(items);
+    expect(response.held!.bytes).toBe(serializedBytes(packCatalog(items)));
   });
 
   it('keeps a detached list in the worker and sends no items', async () => {

@@ -33,6 +33,7 @@ import {
 } from './idb-schema';
 import { JSON_NULL_BYTES, serializedBytes } from '../utils/serialized-bytes';
 import { yieldToEventLoop } from '../utils/yield';
+import { packCatalog, readCatalogData } from './catalog-cache-codec';
 import {
   type EpgFilterLists,
   isPackedEpg,
@@ -53,7 +54,10 @@ import {
 const log = createLogger('CacheStorage');
 const CACHE_CATEGORIES = ['playlist', 'epg', 'catalog', 'subtitle', 'health', 'search'] as const;
 const MAX_BUDGET_BYTES = 1024 * 1024 * 1024;
-const STANDARD_QUOTA_SHARE = 0.5;
+// Record sizes are measured as JSON, about a third more than the engine
+// stores, so the whole quota still leaves the engine room. A 48 MB webOS 5
+// quota at half could not hold a large channel list and both search catalogs.
+const STANDARD_QUOTA_SHARE = 1;
 // The prefixed API reports no usage, so nothing checks the origin before a
 // write. On the webOS 4 emulator writes failed at about 60% of its quota, and
 // personal records need the rest.
@@ -976,13 +980,20 @@ async function removeExpiredRecord(store: CacheStore, key: IDBValidKey): Promise
   });
 }
 
+// Only a new channel list may evict a live one, even on a quota error: losing
+// it means downloading every channel again on the next start, which panels limit.
 async function pruneBytes(
   targetBytes: number,
   order: readonly CacheCategory[] = EVICTION_ORDER,
+  incoming?: CacheCategory,
 ): Promise<number> {
   if (targetBytes <= 0) return 0;
   const now = Date.now();
-  const candidates = (await collectCandidates()).filter((item) => order.includes(item.category));
+  const keep = (item: CacheCandidate) => incoming !== undefined && incoming !== 'playlist'
+    && item.category === 'playlist'
+    && (item.expiresAt === null || item.expiresAt > now);
+  const candidates = (await collectCandidates())
+    .filter((item) => !keep(item) && order.includes(item.category));
   const selected: CacheCandidate[] = [];
   const selectedKeys = new Set<string>();
   let bytes = 0;
@@ -1021,13 +1032,11 @@ async function ensureCapacity(deltaBytes: number): Promise<void> {
   // Without a quota, the engine's quota error is the only guard.
   if (budgetBytes === null || estimate.quota === null) return;
   // A record the budget can't hold even alone would only flush the rest.
-  const cacheOver = deltaBytes <= budgetBytes
+  // The origin's usage lags a deletion until the engine compacts, so it would
+  // evict a catalog for space already freed; the engine's quota error guards it.
+  const required = deltaBytes <= budgetBytes
     ? metadata.total.bytes + deltaBytes - budgetBytes
     : 0;
-  const originOver = estimate.usage !== null
-    ? estimate.usage + deltaBytes - Math.floor(estimate.quota * 0.8)
-    : 0;
-  const required = Math.max(cacheOver, originOver);
   if (required > 0) {
     log.info(
       'Cache budget exceeded; pruning',
@@ -1209,7 +1218,7 @@ async function putRawNow(
         `category=${categoryForStore(store)}`,
         `recordBytes=${record.byteSize}`,
       );
-      await pruneBytes(record.byteSize + CLEANUP_MARGIN_BYTES);
+      await pruneBytes(record.byteSize + CLEANUP_MARGIN_BYTES, EVICTION_ORDER, categoryForStore(store));
       try {
         await commitWithFallback(store, key, record, target);
         return true;
@@ -1464,11 +1473,13 @@ export async function getCachedCatalog<T = unknown>(
   const metadata = await readCatalogMetadata(key);
   const state = (metadata?.timestamp === timestamp ? catalogListState(metadata.state) : undefined)
     ?? catalogListState(raw.state);
-  rememberRecord(raw.data, { store: CATALOG_STORE, key, timestamp });
+  // Fork: stored by column to fit the quota.
+  const data = readCatalogData(raw.data);
+  rememberRecord(data, { store: CATALOG_STORE, key, timestamp });
   return {
     key,
     timestamp,
-    data: raw.data as T,
+    data: data as T,
     ...(state ? { state } : {}),
   };
 }
@@ -1512,7 +1523,8 @@ export async function setCachedCatalog(
     stored = await putRaw(CATALOG_STORE, {
       key,
       timestamp,
-      data,
+      // Fork: the worker packs its own copy; a page write packs this one.
+      data: held ? data : packCatalog(data),
       ...(state ? { state } : {}),
       expiresAt: ttlMs === null ? null : timestamp + ttlMs,
     }, true, held && { record: held, field: 'data' });

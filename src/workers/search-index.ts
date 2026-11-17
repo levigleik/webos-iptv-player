@@ -7,6 +7,7 @@ import {
   type PreparedSearchItem,
 } from '../utils/channel-search';
 import { CONFIG } from '../config';
+import { isPackedCatalog, unpackCatalog } from '../services/catalog-cache-codec';
 import { catalogConcealmentTest } from '../utils/catalog-concealment';
 import type { SeriesItem, VodItem } from '../types';
 import {
@@ -389,7 +390,7 @@ export class SearchWorkerIndex {
     const items: unknown[] = [];
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
-      if (concealed(String(item[idField]), String(item.categoryId ?? ''))) continue;
+      if (concealed(String(item[idField]), String(item.categoryId ?? ''), String(item.name ?? ''))) continue;
       names.push(sourceIndexValue(index, i, 0));
       items.push(item);
     }
@@ -420,8 +421,11 @@ export class SearchWorkerIndex {
   /** Keeps a catalog record the worker just wrote, so search need not read it back. */
   // Writes arrive in order, so the one just written wins even if a clock
   // moved backwards gave it an older timestamp.
-  retainCatalogRecord(store: string, record: CachedRecord): void {
-    if (store !== CATALOG_RECORD_STORE || !Array.isArray(record.data)) return;
+  retainCatalogRecord(store: string, written: CachedRecord): void {
+    if (store !== CATALOG_RECORD_STORE) return;
+    // Fork: the worker writes catalogs packed; search wants the items.
+    const record = isPackedCatalog(written.data) ? { ...written, data: unpackCatalog(written.data) } : written;
+    if (!Array.isArray(record.data)) return;
     const prefix = sourceIndexPrefix(store, String(record.key));
     this.catalogRecords.delete(prefix);
     this.keepCatalogRecord(prefix, record);

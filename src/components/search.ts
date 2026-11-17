@@ -15,11 +15,14 @@ import {
   getSearchCatalogExpiresAt,
   loadAllSeries,
   loadAllVodStreams,
+  loadSeriesCategories,
+  loadVodCategories,
   onCatalogListRefreshed,
   syncAllSeries,
   syncAllVodStreams,
 } from '../services/xtream-catalog';
-import { sameCatalogConcealment } from '../utils/catalog-concealment';
+import { sameCatalogConcealment, type CatalogConcealment } from '../utils/catalog-concealment';
+import { hasArabicScript } from '../utils/arabic-text';
 import {
   prepareNameSearchItems,
   prepareSearchItems,
@@ -166,6 +169,56 @@ async function loadCatalogSource<T>(
   return record ? { record, data: null } : { record: null, data: await load(account, signal) };
 }
 
+// "Hide Arabic titles" travels with the parental rules, so the worker drops
+// those titles before any result leaves it.
+interface ArabicCategories { vod: string[]; series: string[] }
+
+async function arabicCategories(account: PlaylistEntry, signal: AbortSignal): Promise<ArabicCategories> {
+  const ids = async (load: Promise<Array<{ id: string; name: string }>>): Promise<string[]> => {
+    try {
+      return (await load).filter(category => hasArabicScript(category.name)).map(category => category.id);
+    } catch {
+      return [];
+    }
+  };
+  const [vod, series] = await Promise.all([
+    ids(loadVodCategories(account, signal)),
+    ids(loadSeriesCategories(account, signal)),
+  ]);
+  return { vod, series };
+}
+
+function searchConcealment(
+  kind: 'vod' | 'series',
+  accountId: string,
+  arabic: ArabicCategories | null,
+): CatalogConcealment | null {
+  const rules = ParentalControlService.catalogConcealment(kind, accountId);
+  if (!arabic) return rules;
+  return {
+    ...(rules ?? {
+      sourceApproved: true,
+      lockedCategories: [],
+      allowedItems: [],
+      protectedItems: [],
+      uncategorizedLocked: false,
+    }),
+    hideArabicNames: true,
+    arabicCategories: arabic[kind],
+  };
+}
+
+// The page's own filter for a catalog it loaded without the worker.
+function pageConcealed<T extends { name: string; categoryId: string }>(
+  concealed: (item: T) => boolean,
+  concealing: boolean,
+  arabic: string[] | undefined,
+): (item: T) => boolean {
+  if (!arabic) return concealed;
+  const categories = new Set(arabic);
+  return item => hasArabicScript(item.name) || categories.has(item.categoryId) || (concealing && concealed(item));
+}
+
 // Record items the worker sent this epoch, by catalog index.
 interface DeliveredItems {
   epoch: number;
@@ -249,6 +302,7 @@ export class Search {
   private catalogController: AbortController | null = null;
   // The load that stands in for a catalog record the worker could not read.
   private recordFallback: AbortController | null = null;
+  private arabic: ArabicCategories | null = null;
   // The session that already synced each record again after a failed read.
   private readonly resynced = { movies: -1, series: -1 };
   // A second caller in the same session shares the first one's fallback.
@@ -697,23 +751,26 @@ export class Search {
   }
 
   private async fetchCatalog(account: PlaylistEntry, signal: AbortSignal): Promise<CatalogSources> {
-    const [vod, series] = await Promise.all([
+    const [vod, series, arabic] = await Promise.all([
       captureCatalogLoad(loadCatalogSource(account, signal, syncAllVodStreams, loadAllVodStreams)),
       captureCatalogLoad(loadCatalogSource(account, signal, syncAllSeries, loadAllSeries)),
+      StorageService.getHideArabic() ? arabicCategories(account, signal) : Promise.resolve(null),
     ]);
     if (signal.aborted || this.account?.id !== account.id
       || this.catalogController?.signal !== signal) return { movies: false, series: false };
+    this.arabic = arabic;
     const concealing = ParentalControlService.concealing;
     if (vod.ok && vod.data.record) {
       const record = {
         record: vod.data.record,
-        concealment: ParentalControlService.catalogConcealment('vod', account.id),
+        concealment: searchConcealment('vod', account.id, arabic),
       };
       if (!sameCatalogRecord(this.vodRecord, record)) this.allVod = recordList();
       this.vodRecord = record;
       this.vodCache = null;
     } else if (vod.ok && vod.data.data) {
-      const visible = selectCatalogItems(vod.data.data, concealing, isVodConcealed);
+      const visible = selectCatalogItems(vod.data.data, concealing || !!arabic,
+        pageConcealed(isVodConcealed, concealing, arabic?.vod));
       const cache = cachedNamesRequest(vod.data.data, visible.items, visible.selection);
       if (!sameCatalogSource(this.vodCache, cache)) this.allVod = visible.items;
       this.vodRecord = null;
@@ -729,13 +786,14 @@ export class Search {
     if (series.ok && series.data.record) {
       const record = {
         record: series.data.record,
-        concealment: ParentalControlService.catalogConcealment('series', account.id),
+        concealment: searchConcealment('series', account.id, arabic),
       };
       if (!sameCatalogRecord(this.seriesRecord, record)) this.allSeries = recordList();
       this.seriesRecord = record;
       this.seriesCache = null;
     } else if (series.ok && series.data.data) {
-      const visible = selectCatalogItems(series.data.data, concealing, isSeriesConcealed);
+      const visible = selectCatalogItems(series.data.data, concealing || !!arabic,
+        pageConcealed(isSeriesConcealed, concealing, arabic?.series));
       const cache = cachedNamesRequest(series.data.data, visible.items, visible.selection);
       if (!sameCatalogSource(this.seriesCache, cache)) this.allSeries = visible.items;
       this.seriesRecord = null;
@@ -1287,7 +1345,7 @@ export class Search {
         // The same reference would only fail the same way again.
         if (record && !(failed && sameCacheRef(failed.record, record))) {
           const kind = source === 'movies' ? 'vod' : 'series';
-          const catalog = { record, concealment: ParentalControlService.catalogConcealment(kind, account.id) };
+          const catalog = { record, concealment: searchConcealment(kind, account.id, this.arabic) };
           if (source === 'movies') this.vodRecord = catalog;
           else this.seriesRecord = catalog;
           return 'synced';
@@ -1296,13 +1354,15 @@ export class Search {
       if (source === 'movies') {
         const data = await loadAllVodStreams(account, signal);
         if (!current()) return 'replaced';
-        this.allVod = selectCatalogItems(data, concealing, isVodConcealed).items;
+        this.allVod = selectCatalogItems(data, concealing || !!this.arabic,
+          pageConcealed(isVodConcealed, concealing, this.arabic?.vod)).items;
         this.vodRecord = null;
         return this.allVod;
       }
       const data = await loadAllSeries(account, signal);
       if (!current()) return 'replaced';
-      this.allSeries = selectCatalogItems(data, concealing, isSeriesConcealed).items;
+      this.allSeries = selectCatalogItems(data, concealing || !!this.arabic,
+        pageConcealed(isSeriesConcealed, concealing, this.arabic?.series)).items;
       this.seriesRecord = null;
       return this.allSeries;
     } catch (error) {

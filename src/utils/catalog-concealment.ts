@@ -1,3 +1,5 @@
+import { hasArabicScript } from './arabic-text';
+
 // What hide mode conceals in one account's movie or series catalog, small
 // enough to send to the worker that filters the catalog for Search.
 export interface CatalogConcealment {
@@ -7,9 +9,13 @@ export interface CatalogConcealment {
   protectedItems: string[];
   /** Whether an item without a category is locked. */
   uncategorizedLocked: boolean;
+  /** "Hide Arabic titles": items named in Arabic script, whatever the locks. */
+  hideArabicNames?: boolean;
+  /** "Hide Arabic titles": categories named in Arabic script. */
+  arabicCategories?: string[];
 }
 
-export type CatalogConcealmentTest = (id: string, categoryId: string) => boolean;
+export type CatalogConcealmentTest = (id: string, categoryId: string, name?: string) => boolean;
 
 // Mirrors ParentalControlService.ruleDecision for a catalog item.
 export function catalogConcealmentTest(rules: CatalogConcealment | null): CatalogConcealmentTest {
@@ -17,7 +23,9 @@ export function catalogConcealmentTest(rules: CatalogConcealment | null): Catalo
   const locked = new Set(rules.lockedCategories);
   const allowed = new Set(rules.allowedItems);
   const protectedItems = new Set(rules.protectedItems);
-  return (id, categoryId) => {
+  const arabicCategories = new Set(rules.arabicCategories ?? []);
+  return (id, categoryId, name) => {
+    if (rules.hideArabicNames && (hasArabicScript(name) || arabicCategories.has(categoryId))) return true;
     if (allowed.has(id)) return false;
     if (protectedItems.has(id)) return true;
     if (!categoryId) return rules.uncategorizedLocked;
@@ -34,7 +42,9 @@ export function sameCatalogConcealment(
     && left.uncategorizedLocked === right.uncategorizedLocked
     && sameList(left.lockedCategories, right.lockedCategories)
     && sameList(left.allowedItems, right.allowedItems)
-    && sameList(left.protectedItems, right.protectedItems);
+    && sameList(left.protectedItems, right.protectedItems)
+    && !!left.hideArabicNames === !!right.hideArabicNames
+    && sameList(left.arabicCategories ?? [], right.arabicCategories ?? []);
 }
 
 function sameList(left: string[], right: string[]): boolean {

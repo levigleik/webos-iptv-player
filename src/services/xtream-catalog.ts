@@ -574,8 +574,9 @@ async function fetchWholeCatalog<T extends { categoryId: string }>(
 }
 
 // One streamed request instead of one per category: thousands of categories
-// otherwise take minutes. A panel that can't serve it falls back to
-// per-category loads until the catalog's next refresh.
+// otherwise take minutes. A failed or empty answer is retried after
+// WHOLE_CATALOG_RETRY_MS, never loaded per category instead: on a large panel
+// that is hundreds of requests, enough for a provider to block the account.
 type WholeCatalogFetch<T> = (
   categoryIds: string[],
   signal?: AbortSignal,
@@ -601,7 +602,9 @@ async function fetchCatalogInOneRequest<T extends { categoryId: string }>(
   const fallback = await getCachedCatalog<{ code: string; retryAt?: number }>(fallbackKey);
   ensureCatalogActive(generation, signal);
   if (fallback && fresh(fallback.timestamp)
-    && !(typeof fallback.data.retryAt === 'number' && Date.now() >= fallback.data.retryAt)) return null;
+    && !(typeof fallback.data.retryAt === 'number' && Date.now() >= fallback.data.retryAt)) {
+    throw new XtreamRequestError('request_failed', 'Catalog list failed recently');
+  }
   const controller = new AbortController();
   const cancel = (): void => controller.abort();
   signal?.addEventListener('abort', cancel);
@@ -623,7 +626,7 @@ async function fetchCatalogInOneRequest<T extends { categoryId: string }>(
       true,
     );
     ensureCatalogActive(generation, signal);
-    if (!categories.ok && !categories.available) return null;
+    if (!categories.ok && !categories.available) throw categories.error;
     const categoryIds = Array.from(new Set(categories.data.map(category => category.id)));
     const whole = await fetchAll(categoryIds, controller.signal, {
       keepUnknownCategories: !categories.ok,
@@ -651,18 +654,19 @@ async function fetchCatalogInOneRequest<T extends { categoryId: string }>(
     }
     if (code !== null) {
       log.warn(
-        'Whole catalog request failed; loading per category',
+        'Whole catalog request failed; it will be requested again later',
         'event=xtream.catalog.whole_failed',
         `resource=${resource}`,
         `code=${code}`,
+        `retryMs=${CONFIG.XTREAM.WHOLE_CATALOG_RETRY_MS}`,
       );
-      // A timeout or a lost worker may clear up; a bad answer won't.
-      const marker = code === 'timeout' || code === 'request_failed'
-        ? { code, retryAt: Date.now() + CONFIG.XTREAM.WHOLE_CATALOG_RETRY_MS }
-        : { code };
+      // Panels that answer empty or refuse often recover; asking again later
+      // costs one request, where per-category loads cost hundreds.
+      const marker = { code, retryAt: Date.now() + CONFIG.XTREAM.WHOLE_CATALOG_RETRY_MS };
       await setCachedCatalog(fallbackKey, marker, StorageService.getXtreamCatalogRefreshIntervalMs());
       ensureCatalogActive(generation, signal);
-      return null;
+      if (!whole.ok) throw whole.error;
+      throw new XtreamRequestError('request_failed', 'Catalog list was empty');
     }
     const list: WholeList<T> = whole.ok ? whole.list : { data: [], count: 0 };
     const result = list.data ?? [];
@@ -918,4 +922,23 @@ export function syncAllSeries(
         item => item.seriesId, cached?.data,
       )),
   );
+}
+
+/**
+ * Downloads the search catalogs into the worker shortly after startup, so
+ * Search finds them ready. They load one after the other, as Search would.
+ */
+export async function preloadSearchCatalog(account: PlaylistEntry): Promise<void> {
+  for (const sync of [syncAllVodStreams, syncAllSeries]) {
+    try {
+      await sync(account);
+    } catch (error) {
+      if (isXtreamRequestCancelled(error)) return;
+      log.info(
+        'Search catalog preload failed',
+        'event=xtream.catalog.preload.failed',
+        `reason=${error instanceof XtreamRequestError ? error.code : 'request_failed'}`,
+      );
+    }
+  }
 }

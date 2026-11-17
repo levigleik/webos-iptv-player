@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { packCatalog } from './catalog-cache-codec';
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import type { Channel, EpgSource } from '../types';
@@ -126,6 +127,18 @@ describe('idb-cache', () => {
   describe('storage quota', () => {
     const MiB = 1024 * 1024;
     const bigChannel = (bytes: number): Channel => ({ ...channel('ch1'), name: 'x'.repeat(bytes) });
+
+    it('keeps a channel list and both search catalogs in a 48 MB quota', async () => {
+      // webOS 5: the reported usage still counts records deleted before it.
+      stubNavigator('storage', { estimate: async () => ({ usage: 40 * MiB, quota: 48 * MiB }) });
+      await setCachedPlaylist([bigChannel(20 * MiB)]);
+      await setCachedCatalog('x1|vod_all', ['x'.repeat(20 * MiB)]);
+      await setCachedCatalog('x1|series_all', ['x'.repeat(5 * MiB)]);
+
+      expect(await getCachedPlaylist(null)).not.toBeNull();
+      expect(await getCachedCatalog('x1|vod_all')).not.toBeNull();
+      expect(await getCachedCatalog('x1|series_all')).not.toBeNull();
+    });
 
     it('takes only the quota from webkitTemporaryStorage', async () => {
       usePrefixedQuota((success) => success(1234, EMULATOR_QUOTA));
@@ -403,7 +416,8 @@ describe('idb-cache', () => {
 
   it('includes stream MIME records in the shared cache eviction pass', async () => {
     await setCachedStreamMime('http://host/live', 'video/mp2t');
-    await withQuota(100, 0, async () => {
+    // A budget the new record fits alone, but not beside the MIME record.
+    await withQuota((await getCacheUsage()).total.bytes + 1, 0, async () => {
       await setCachedCatalog('x1|vod_categories', ['a']);
     });
 
@@ -685,7 +699,8 @@ describe('idb-cache', () => {
     });
 
     it('removes a playlist\'s chunks when a full disk evicts it', async () => {
-      await setCachedPlaylist(many(PLAYLIST_FIRST_CHUNK_SIZE + 1), [], 1000, null);
+      // Expired, so the eviction may take it.
+      await setCachedPlaylist(many(PLAYLIST_FIRST_CHUNK_SIZE + 1), [], 1000, 1);
       const put = IDBObjectStore.prototype.put;
       let failed = false;
       const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
@@ -1043,7 +1058,7 @@ describe('idb-cache', () => {
       const used = (await getCacheUsage()).total.bytes;
       Object.defineProperty(navigator, 'storage', {
         configurable: true,
-        value: { estimate: async () => ({ usage: 0, quota: 2 * (used - 1024 * 1024) }) },
+        value: { estimate: async () => ({ usage: 0, quota: used - 1024 * 1024 }) },
       });
       clock.mockReturnValue(initial + 8 * hour);
       await setCachedCatalog('x1|vod_categories', [{ id: '1', name: 'Cat A' }]);
@@ -1260,7 +1275,7 @@ describe('idb-cache', () => {
     expect(usage.categories.epg.entries).toBe(1);
     expect(usage.categories.catalog.entries).toBe(1);
     expect(usage.categories.subtitle.entries).toBe(1);
-    expect(usage.budgetBytes).toBe(384 * 1024 * 1024);
+    expect(usage.budgetBytes).toBe(768 * 1024 * 1024);
 
     await clearAllCachedData();
     expect((await getCacheUsage()).total).toEqual({ bytes: 0, entries: 0 });
@@ -1361,7 +1376,8 @@ describe('idb-cache', () => {
     it('is written there, with no list sent back and the accounting of a page write', async () => {
       await setCachedCatalog('x1|page', list(), null);
       const items = list();
-      const held = holdInWorker(items);
+      // The worker holds the list packed, as the page writes it.
+      const held = holdInWorker(items, undefined, false, false, packCatalog(list()) as object);
 
       await setCachedCatalog('x1|held', items, null);
 
@@ -1727,6 +1743,46 @@ describe('idb-cache', () => {
     });
   });
 
+  // A whole movie list once evicted the channel list, so the next start
+  // downloaded every channel again and the panel refused part of it.
+  it('never evicts a live channel list when the engine refuses a write', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const put = IDBObjectStore.prototype.put;
+    let refuse = false;
+    const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore['put']>
+    ) {
+      if (refuse && this.name === CATALOG_STORE) {
+        refuse = false;
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      }
+      return put.apply(this, args);
+    });
+    try {
+      const channels = [channel('ch1')];
+      expect(await setCachedPlaylist(channels)).toBe(true);
+      await setCachedSubtitle('subdl:1', `WEBVTT
+
+${'x'.repeat(1024)}`);
+
+      refuse = true;
+      await setCachedCatalog('x1|vod_all', ['x'.repeat(4096)]);
+      expect(await getCachedPlaylist()).toMatchObject({ channels });
+      // Everything but the channel list still gives way to the retry.
+      expect(await getCachedSubtitle('subdl:1')).toBeNull();
+      expect(await getCachedCatalog('x1|vod_all')).not.toBeNull();
+
+      // A new channel list may still replace the old one.
+      const replacement = [channel('ch2'), channel('ch3')];
+      expect(await setCachedPlaylist(replacement)).toBe(true);
+      expect(await getCachedPlaylist()).toMatchObject({ channels: replacement });
+    } finally {
+      spy.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
   it('counts a catalog metadata read as a use of the catalog', async () => {
     const key = 'x1|metadata_touch';
     await setCachedCatalog(key, [{ name: 'Alpha' }]);
@@ -1806,16 +1862,14 @@ describe('idb-cache', () => {
     });
 
     it('skips an index larger than its share of the room left', async () => {
-      // The 384 MiB budget: 10% is 38.4 MiB.
+      // The index room is 80% of the 768 MiB quota: 10% of it is 61.4 MiB.
       const info = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-      expect(await reserveSearchIndex(candidate('x1|vod_all', 39 * MiB))).toBeNull();
+      expect(await reserveSearchIndex(candidate('x1|vod_all', 77 * MiB))).toBeNull();
       expect(info.mock.calls.map(call => call.join(' '))).toContainEqual(expect.stringContaining(
-        `event=search.index.persist.skipped reason=budget bytes=${String(39 * MiB)} roomBytes=${String(384 * MiB - sourceBytes)}`,
+        `event=search.index.persist.skipped reason=budget bytes=${String(77 * MiB)} roomBytes=${String(Math.floor(768 * MiB * 0.8))}`,
       ));
       info.mockRestore();
-      expect(await reserveSearchIndex(candidate('x1|vod_all', 38 * MiB))).not.toBeNull();
-      // Reserved bytes shrink the room for the next index.
-      expect(await reserveSearchIndex(candidate('x1|series_all', 35 * MiB))).toBeNull();
+      expect(await reserveSearchIndex(candidate('x1|vod_all', 60 * MiB))).not.toBeNull();
       expect((await getCacheUsage()).categories.search.entries).toBe(1);
     });
 
@@ -1840,7 +1894,7 @@ describe('idb-cache', () => {
 
       // The older index is gone even when the new one does not fit.
       const info = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-      expect(await reserveSearchIndex(candidate('x1|vod_all', 39 * MiB, 2))).toBeNull();
+      expect(await reserveSearchIndex(candidate('x1|vod_all', 77 * MiB, 2))).toBeNull();
       expect(info.mock.calls.map(call => call.join(' '))).toContainEqual(expect.stringMatching(
         /event=search\.index\.persist\.skipped reason=budget bytes=\d+ roomBytes=\d+ evicted=1$/,
       ));
@@ -1856,9 +1910,9 @@ describe('idb-cache', () => {
       await setCachedSubtitle('subdl:1', 'WEBVTT\n\nkept');
       const used = (await getCacheUsage()).total.bytes;
 
-      // A budget (half the quota) that fits everything but the index, with
+      // A budget (the whole quota) that fits everything but the index, with
       // room for the pruning margin.
-      await withQuota(2 * (used - 2 * MiB), 0, async () => {
+      await withQuota(used - 2 * MiB, 0, async () => {
         await setCachedCatalog('x1|vod_categories', ['a']);
       });
 

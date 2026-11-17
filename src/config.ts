@@ -165,6 +165,9 @@ export const CONFIG = {
     CATALOG_RETRY_DELAY_MS: 60 * 1000,
     CATALOG_LOAD_BUDGET_MS: 60 * 1000,
     CATALOG_LOAD_CONCURRENCY: 2,
+    // The search catalog downloads this long after startup, once the channel
+    // list and any resumed stream have settled, so Search finds it ready.
+    SEARCH_CATALOG_PRELOAD_DELAY_MS: 10 * 1000,
     ACCOUNT_MAX_BYTES: 1024 * 1024,      // account/server metadata response budget
     // How long a playlist load, once its headers arrive, still waits for the panel
     // clock before stamping catch-up without it.
@@ -175,9 +178,11 @@ export const CONFIG = {
     WHOLE_CATALOG_MAX_BYTES: 256 * 1024 * 1024,
     WHOLE_CATALOG_TIMEOUT_MS: 5 * 60 * 1000,
     WHOLE_CATALOG_HEADERS_TIMEOUT_MS: 2 * 60 * 1000,
-    // After a failure that may clear up, or with stale categories, try the
-    // whole request again this much later rather than every launch or never.
-    WHOLE_CATALOG_RETRY_MS: 30 * 60 * 1000,
+    // After any failed or empty whole request, or with stale categories, try
+    // it again this much later. It never falls back to one request per
+    // category: on a large panel that is hundreds of requests, enough for a
+    // provider to block the account.
+    WHOLE_CATALOG_RETRY_MS: 60 * 60 * 1000,
     // The worker's cache write of a whole catalog; a slow TV needs tens of seconds.
     HELD_WRITE_TIMEOUT_MS: 2 * 60 * 1000,
     // How long the worker keeps a list it sent, waiting for the page to cache it.

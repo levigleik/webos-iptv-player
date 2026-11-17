@@ -1,4 +1,5 @@
-import { DB_NAME, DB_VERSION, PLAYLIST_STORE } from '../services/idb-schema';
+import { CATALOG_STORE, DB_NAME, DB_VERSION, PLAYLIST_STORE } from '../services/idb-schema';
+import { isPackedCatalog, unpackCatalog } from '../services/catalog-cache-codec';
 import {
   chunkedPlaylistWrites,
   joinPlaylistRecord,
@@ -68,6 +69,10 @@ export class IdbSearchCacheReader implements SearchCacheReader {
     }, (result) => {
       if (!result || typeof result !== 'object') return null;
       const head = result as CachedRecord;
+      // Fork: catalogs are stored by column; readers get the item list.
+      if (record.store === CATALOG_STORE && isPackedCatalog(head.data)) {
+        return { ...head, data: unpackCatalog(head.data) };
+      }
       if (!chunked || !playlistChunkInfo(head.data)) return head;
       const parts = chunks as IDBRequest | null;
       return parts && !parts.error ? joinPlaylistRecord(head, parts.result as unknown[]) : null;

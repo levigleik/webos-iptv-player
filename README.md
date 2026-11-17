@@ -2,15 +2,114 @@
   <img src="assets/icon.svg" alt="webOS IPTV Player icon">
   <h1>webOS IPTV Player</h1>
   <p>An IPTV player for LG webOS TVs. Supports M3U playlists, Xtream Codes accounts, XMLTV program guides, and catch-up/timeshift playback.</p>
-  <p><strong>More webOS tools:</strong> <a href="https://github.com/lennylxx/lg-devmode-forever">DevMode Forever</a> · <a href="https://github.com/lennylxx/lg-geolock-bypass">GeoLock Bypass</a> · <a href="https://github.com/lennylxx/lg-ipk-download">IPK Download</a></p>
-  <p>English | <a href="README.zh-CN.md">简体中文</a></p>
+  <p>English</p>
   <p>
   <a href="#supported-webos-versions"><img src="https://img.shields.io/badge/webOS-4%2B-e6007e?logo=webos&logoColor=white" alt="webOS 4+"></a>
-  <a href="https://github.com/lennylxx/webos-iptv-player/releases/latest"><img src="https://img.shields.io/github/v/release/lennylxx/webos-iptv-player" alt="Latest release"></a>
-  <a href="https://github.com/lennylxx/webos-iptv-player/releases"><img src="https://img.shields.io/github/downloads/lennylxx/webos-iptv-player/total" alt="GitHub downloads"></a>
-  <a href="https://lennylxx.github.io/webos-iptv-player/"><img src="https://img.shields.io/badge/Website-222?logo=github" alt="Project website"></a>
   </p>
 </div>
+
+## About this fork
+
+This is a personal fork of [lennylxx/webos-iptv-player](https://github.com/lennylxx/webos-iptv-player).
+It changes how Xtream Search works so it stays fast and stable on TVs with
+little memory, and makes far fewer requests to the provider. Everything
+else works as in the original.
+
+Tested on an LG **NANO866NA** (webOS 5, Chromium 68). On this TV the app is
+killed at about 630–700 MB of memory, and its browser storage quota is only
+about 48 MB.
+
+### Search on low-memory TVs
+
+In the original, Search downloaded every movie and series category
+separately, two at a time with a 60-second budget. On a large panel that
+meant hundreds of requests per search. Search said "Preparing search…" for
+minutes and often lost series. The repeated requests could also get the
+account blocked (HTTP 403). In this fork:
+
+- **One request per catalog.** Search loads all movies with one unfiltered
+  `get_vod_streams` call and all series with one `get_series` call. The two
+  downloads run one after the other, never at the same time.
+- **No per-category fallback.** If a whole-catalog request fails, the app
+  does not retry it by category. It waits an hour before asking again, so a
+  provider that refuses is not hammered.
+- **Off the UI thread.** Upstream's huge-playlist engine is used: each
+  catalog downloads and is parsed in the app's background worker, keeping
+  only the fields the app uses, and Search queries run in that worker too.
+- **Compact saved catalogs.** Upstream saves one record per title, which
+  for 185,000 movies is about 50 MB, more than the TV's whole quota, so the
+  save always failed. This fork saves catalogs by column: field names and
+  the account id are stored once, and poster URLs share their start. The
+  movie catalog saves at about 20 MB.
+- **Preloaded in the background.** About 10 seconds after the app starts,
+  the catalogs download in the background. By the time you open Search it
+  is usually instant. Search and the preload share one download, and closing
+  Search does not cancel it.
+- **Kept until the refresh interval.** The catalogs stay in memory for the
+  session, and saved in the TV's browser storage across restarts, until the
+  **Xtream content catalog refresh interval** in Settings expires. On the
+  test panel that is about 20 MB of movies and 5 MB of series.
+- **Results appear early.** Queries run as soon as channels are indexed.
+  Movies and series join the results once their index is built.
+- **Storage sized for a 48 MB quota.** The original budgets half the quota,
+  which cannot hold a 20 MB channel list and both catalogs, so each launch
+  downloaded one again. This fork budgets the whole quota (record sizes are
+  measured as JSON, about a third more than the engine stores) and ignores
+  the origin's reported usage, which still counts deleted records until the
+  engine compacts. The engine's own quota error remains the hard limit.
+- **The channel list is never evicted.** When the engine refuses a write,
+  the app frees everything but the live channel list and retries, so
+  starting the app never re-downloads the playlist because of Search. A
+  channel list left under an older cache key is deleted, since nothing
+  reads it again.
+
+Measured on the NANO866NA with a large panel and the guide off:
+
+| | Memory | Notes |
+| --- | --- | --- |
+| App start | ~80 MB | |
+| Background preload done | ~250 MB | movies ~65 s, series ~95 s after launch, 2 requests |
+| Search peak | ~260 MB | no crash; catalogs read from storage, no requests |
+
+### Turn the guide off per account
+
+The program guide's search index can take over 300 MB for a large panel,
+enough to crash the TV with Search loaded. Each Xtream account in
+**Settings** now has a **Program Guide** switch. Turning it off stops downloading
+and indexing that account's guide. Changing it reloads only the guide, not
+the channels or catalogs.
+
+### Hide Arabic titles
+
+**Settings → Channels → Hide Arabic titles** hides everything whose name
+uses Arabic script:
+
+- **Live:** channels, and channel groups along with every channel in them.
+- **Movies and Series:** categories with everything in them, and individual
+  titles.
+- **Continue Watching and Watchlist:** titles with Arabic names.
+- **Search:** Arabic titles, and titles in an Arabic-named category.
+
+Only Arabic letters count, so Latin tags such as "AR |" are not matched. It
+is separate from parental controls: there is no PIN, and unlocking does not
+show these items. Switching it filters what is already loaded and downloads
+nothing.
+
+### Fix stretched widescreen video
+
+Some streams send a widescreen film at its real shape, for example
+1920×800, but carry a wrong pixel-shape flag (such as 20:27) that tells the
+TV to stretch it to 16:9. The TV obeys, so everyone looks too tall. CSS
+cannot fix this, because webOS draws native video on its own plane.
+
+**Settings → Playback → Fix stretched widescreen video** (on by default)
+watches the TV's video output (`com.webos.service.videooutput`). When an HD
+picture, 1280 pixels wide or more, is flagged with pixels taller than wide,
+the app asks the TV to draw it at its real shape, centered with black bars.
+It works in the Live preview too, and stops after 5 corrections in 10
+seconds if the TV keeps resetting the window. Standard-definition pictures,
+genuinely wide pixels such as 1440×1080 HD, and normal streams are left
+alone. Switching it off gives the picture back to the TV at once.
 
 ## Screenshots
 

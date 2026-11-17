@@ -374,6 +374,44 @@ describe('whole Xtream catalog in the app worker', () => {
     expect(runWorkerTaskMock).toHaveBeenLastCalledWith('xtream.catalog-stream.cancel', { token });
   });
 
+  it('downloads one whole catalog at a time', async () => {
+    const finishes: Array<() => void> = [];
+    runWorkerTaskMock.mockImplementation((task: string, _payload: unknown, onChunk?: (chunk: object) => void) => {
+      if (task !== 'xtream.catalog-stream') return Promise.resolve();
+      return new Promise((resolve) => {
+        finishes.push(() => {
+          onChunk?.({ kind: 'vod', items: [item] });
+          resolve({ items: 1, inputBytes: 1, elapsedMs: 1 });
+        });
+      });
+    });
+    const client = createXtreamClient(creds);
+    const movies = client.getAllVodStreams(['1']);
+    const series = client.getAllSeries(['1']);
+    await Promise.resolve();
+    expect(tasks()).toEqual(['xtream.catalog-stream']);
+    finishes[0]();
+    await movies;
+    await vi.waitFor(() => expect(tasks()).toEqual(['xtream.catalog-stream', 'xtream.catalog-stream']));
+    finishes[1]();
+    await series;
+  });
+
+  it('never starts a queued catalog that every caller left', async () => {
+    holdStream();
+    const client = createXtreamClient(creds);
+    const first = new AbortController();
+    const movies = client.getAllVodStreams(['1'], first.signal);
+    const left = new AbortController();
+    const series = client.getAllSeries(['1'], left.signal);
+    left.abort();
+    await expect(series).rejects.toMatchObject({ code: 'cancelled' });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(tasks().filter(task => task === 'xtream.catalog-stream')).toHaveLength(1);
+    first.abort();
+    await expect(movies).rejects.toMatchObject({ code: 'cancelled' });
+  });
+
   it('starts a new load after a canceled one', async () => {
     const stream = holdStream();
     const client = createXtreamClient(creds);

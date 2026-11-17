@@ -2,6 +2,7 @@ import { JsonArrayStream, JsonArrayStreamError } from '../parsers/json-array-str
 import { holdValue } from '../workers/held-values';
 import { sameCatalogItems } from '../utils/catalog-items';
 import { serializedBytes } from '../utils/serialized-bytes';
+import { packCatalog } from './catalog-cache-codec';
 import type { SeriesItem, VodItem } from '../types';
 import {
   seriesItemFrom,
@@ -193,11 +194,16 @@ export async function streamXtreamCatalogInWorker(
         emitChunk({ kind: request.kind, items: merged.slice(i, i + BATCH_SIZE) } as XtreamCatalogStreamChunk);
       }
     }
+    // Fork: held packed, as it is stored, so it fits the quota; the
+    // object list goes once the page has its batches.
+    const packed = packCatalog(merged);
+    const count = merged.length;
+    if (packed !== merged) merged.length = 0;
     return {
-      items: merged.length,
+      items: count,
       inputBytes,
       elapsedMs: Date.now() - started,
-      held: { token: holdValue(merged), bytes: serializedBytes(merged) },
+      held: { token: holdValue(packed), bytes: serializedBytes(packed) },
     };
   } catch (error) {
     if (abortReason) return fail(abortReason);

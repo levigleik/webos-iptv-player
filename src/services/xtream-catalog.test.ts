@@ -71,6 +71,7 @@ import {
   onCatalogListRefreshed,
   onCatalogListWritten,
   loadVodStreams,
+  preloadSearchCatalog,
   syncAllVodStreams,
 } from './xtream-catalog';
 import { getCachedCatalog, setCachedCatalog, setCachedCatalogState } from './idb-cache';
@@ -1178,29 +1179,62 @@ describe('xtream-catalog one-request catalog', () => {
     expect(cacheStore.get('x1|vod_all')).toMatchObject({ data: out, state: { complete: true } });
   });
 
+  // Per-category loads are hundreds of requests on a large panel, enough for
+  // a provider to block the account, so a failed whole request just waits.
   it.each([
     ['a failed request', () => Promise.reject(new XtreamRequestError('too_large', 'big')), 'too_large'],
     ['an empty list', () => Promise.resolve([]), 'empty'],
-  ])('falls back to per-category loads after %s until the next refresh', async (_name, whole, code) => {
+  ])('never loads per category after %s, and asks again an hour later', async (_name, whole, code) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     clientMock.getAllVodStreams.mockImplementation(whole);
-    const out = await loadAllVodStreams(account);
-    expect(out.map(item => item.streamId)).toEqual(['p2', 'p1']);
+    await expect(loadAllVodStreams(account)).rejects.toBeInstanceOf(XtreamRequestError);
     expect(warn.mock.calls.some(call => call.includes('event=xtream.catalog.whole_failed')
       && call.includes(`code=${code}`))).toBe(true);
     warn.mockRestore();
-    expect(cacheStore.get('x1|vod_all_whole')?.data).toEqual({ code });
+    const marker = cacheStore.get('x1|vod_all_whole')!;
+    expect(marker.data).toEqual({ code, retryAt: expect.any(Number) });
+    expect((marker.data as { retryAt: number }).retryAt)
+      .toBeGreaterThan(Date.now() + CONFIG.XTREAM.WHOLE_CATALOG_RETRY_MS - 60_000);
 
-    const stale = Date.now() - CONFIG.XTREAM.DEFAULT_CATALOG_REFRESH_INTERVAL_MS - 1;
-    cacheStore.set('x1|vod_all', {
-      ...cacheStore.get('x1|vod_all')!,
-      timestamp: stale,
-      state: { complete: true, refreshAfter: stale, freshSince: stale },
-    });
-    for (const id of ['1', '2']) cacheStore.delete(`x1|vod_streams-v3|${id}`);
-    await loadAllVodStreams(account);
-    await vi.waitFor(() => expect(clientMock.getVodStreams).toHaveBeenCalledTimes(4));
+    // Within the hour nothing is requested.
+    await expect(loadAllVodStreams(account)).rejects.toMatchObject({ code: 'request_failed' });
     expect(clientMock.getAllVodStreams).toHaveBeenCalledTimes(1);
+
+    cacheStore.set('x1|vod_all_whole', { ...marker, data: { code, retryAt: Date.now() - 1 } });
+    clientMock.getAllVodStreams.mockResolvedValue([movie('20', '2'), movie('10', '1')]);
+    expect((await loadAllVodStreams(account)).map(item => item.streamId)).toEqual(['20', '10']);
+    expect(clientMock.getAllVodStreams).toHaveBeenCalledTimes(2);
+    expect(clientMock.getVodStreams).not.toHaveBeenCalled();
+  });
+
+  it('preloads movies, then series, into the worker', async () => {
+    const order: string[] = [];
+    clientMock.getSeriesCategories.mockResolvedValue([{ id: '1', name: 'Cat A' }]);
+    clientMock.syncAllVodStreams.mockImplementation(async () => {
+      order.push('movies');
+      return { data: [], count: 1, unchanged: false };
+    });
+    clientMock.syncAllSeries.mockImplementation(async () => {
+      order.push('series');
+      return { data: [], count: 1, unchanged: false };
+    });
+    await preloadSearchCatalog(account);
+    expect(order).toEqual(['movies', 'series']);
+    expect(clientMock.getVodStreams).not.toHaveBeenCalled();
+  });
+
+  it('logs a failed preload and still preloads the other catalog', async () => {
+    const info = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    clientMock.getSeriesCategories.mockResolvedValue([{ id: '1', name: 'Cat A' }]);
+    clientMock.syncAllVodStreams.mockRejectedValue(new XtreamRequestError('timeout', 'slow'));
+    clientMock.syncAllSeries.mockResolvedValue({ data: [], count: 1, unchanged: false });
+    await preloadSearchCatalog(account);
+    expect(info.mock.calls.some(call => call.includes('event=xtream.catalog.preload.failed')
+      && call.includes('reason=timeout'))).toBe(true);
+    expect(clientMock.syncAllSeries).toHaveBeenCalled();
+    info.mockRestore();
+    warn.mockRestore();
   });
 
   it('syncs a cold catalog in the worker and returns only its record', async () => {
@@ -1246,29 +1280,30 @@ describe('xtream-catalog one-request catalog', () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it('syncs a panel without whole-catalog support per category', async () => {
+  it('never syncs per category when the whole request fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     clientMock.syncAllVodStreams.mockRejectedValue(new XtreamRequestError('too_large', 'big'));
-    const ref = await syncAllVodStreams(account);
+    await expect(syncAllVodStreams(account)).rejects.toMatchObject({ code: 'too_large' });
     warn.mockRestore();
-    expect(ref?.key).toBe('x1|vod_all');
-    expect((cacheStore.get('x1|vod_all')!.data as Array<{ streamId: string }>).map(item => item.streamId))
-      .toEqual(['p2', 'p1']);
+    expect(cacheStore.get('x1|vod_all')).toBeUndefined();
+    expect(clientMock.getVodStreams).not.toHaveBeenCalled();
     expect(clientMock.getAllVodStreams).not.toHaveBeenCalled();
   });
 
   it('tries the whole request again soon after a timeout', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     clientMock.getAllVodStreams.mockRejectedValueOnce(new XtreamRequestError('timeout', 'slow'));
-    await loadAllVodStreams(account);
+    await expect(loadAllVodStreams(account)).rejects.toMatchObject({ code: 'timeout' });
     warn.mockRestore();
     const marker = cacheStore.get('x1|vod_all_whole')!;
     expect((marker.data as { retryAt: number }).retryAt)
       .toBeLessThanOrEqual(Date.now() + CONFIG.XTREAM.WHOLE_CATALOG_RETRY_MS);
     cacheStore.set('x1|vod_all_whole', { ...marker, data: { code: 'timeout', retryAt: Date.now() - 1 } });
     const stale = Date.now() - CONFIG.XTREAM.DEFAULT_CATALOG_REFRESH_INTERVAL_MS - 1;
+    // A list cached before the failure, now due for its refresh.
     cacheStore.set('x1|vod_all', {
-      ...cacheStore.get('x1|vod_all')!,
+      key: 'x1|vod_all',
+      data: [movie('10', '1')],
       timestamp: stale,
       state: { complete: true, refreshAfter: stale, freshSince: stale },
     });

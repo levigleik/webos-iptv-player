@@ -332,12 +332,19 @@ interface SharedCatalogStream {
   batches: unknown[][];
   waiters: number;
   settled: boolean;
+  // Every caller left, so a queued stream never starts.
+  abandoned?: boolean;
+  // Lets the next whole catalog start.
+  releaseTurn: () => void;
   items?: unknown[];
 }
 
 // Callers asking for the same catalog at once share one download.
 const sharedCatalogStreams = new Map<string, SharedCatalogStream>();
 let nextCatalogStreamToken = 1;
+// Whole catalogs download one at a time, so a provider never serves two
+// lists of tens of megabytes to one account at once.
+let catalogStreamTail: Promise<void> | null = null;
 
 export interface WholeCatalogOptions {
   keepUnknownCategories?: boolean;
@@ -427,7 +434,14 @@ async function joinCatalogStream(
   if (!stream) {
     const token = `catalog-${String(nextCatalogStreamToken++)}`;
     const batches: unknown[][] = [];
-    const task = runAppWorkerTask('xtream.catalog-stream', {
+    let releaseTurn!: () => void;
+    const turn = new Promise<void>((resolve) => { releaseTurn = resolve; });
+    const waitFor = catalogStreamTail;
+    catalogStreamTail = turn;
+    void turn.then(() => {
+      if (catalogStreamTail === turn) catalogStreamTail = null;
+    });
+    const run = () => runAppWorkerTask('xtream.catalog-stream', {
       url, kind, accountId, categoryIds, keepUnknownCategories, token,
       headersTimeout: CONFIG.XTREAM.WHOLE_CATALOG_HEADERS_TIMEOUT_MS,
       idleTimeout: CATALOG_TIMEOUT, timeout, maxBytes,
@@ -436,7 +450,15 @@ async function joinCatalogStream(
     }, chunk => {
       batches.push(chunk.items);
     });
-    const started: SharedCatalogStream = { token, task, batches, waiters: 0, settled: false };
+    let started!: SharedCatalogStream;
+    const task = waitFor
+      ? waitFor.then(() => {
+        if (started.abandoned) throw cancelled();
+        return run();
+      })
+      : run();
+    task.then(releaseTurn, releaseTurn);
+    started = { token, task, batches, waiters: 0, settled: false, releaseTurn };
     const settle = (): void => {
       started.settled = true;
       if (sharedCatalogStreams.get(key) === started) sharedCatalogStreams.delete(key);
@@ -454,6 +476,9 @@ async function joinCatalogStream(
     joined.waiters--;
     if (joined.waiters > 0 || joined.settled) return;
     if (sharedCatalogStreams.get(key) === joined) sharedCatalogStreams.delete(key);
+    joined.abandoned = true;
+    // The cancel stops the download, so the next catalog need not wait for it.
+    joined.releaseTurn();
     runAppWorkerTask('xtream.catalog-stream.cancel', { token: joined.token }).catch(() => undefined);
     // A load that finished before the cancel landed holds a list nobody will cache.
     joined.task.then((late) => {

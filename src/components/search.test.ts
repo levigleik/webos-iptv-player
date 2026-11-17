@@ -20,6 +20,8 @@ const {
     getSearchCatalogExpiresAt: vi.fn(),
     loadAllVodStreams: vi.fn(),
     loadAllSeries: vi.fn(),
+    loadVodCategories: vi.fn(async () => [] as Array<{ id: string; name: string }>),
+    loadSeriesCategories: vi.fn(async () => [] as Array<{ id: string; name: string }>),
     onCatalogListRefreshed: vi.fn(),
     syncAllVodStreams: vi.fn(),
     syncAllSeries: vi.fn(),
@@ -49,6 +51,7 @@ const {
     getCatchupProgressList: vi.fn(() => [] as unknown[]),
     clearCatchupProgress: vi.fn(),
     addSearchHistory: vi.fn(),
+    getHideArabic: vi.fn(() => false),
   },
   archiveMock: {
     load: vi.fn(async () => null as Set<number> | null),
@@ -1490,6 +1493,21 @@ describe('Search', () => {
     expect(container.querySelector('.catalog-tile[data-channel-index="0"]')?.textContent).toContain('Channel One');
     expect(container.querySelector('.catalog-tile[data-stream-id="10"]')?.textContent).toContain('Movie One');
     expect(container.querySelector('.catalog-tile[data-series-id="s1"]')?.textContent).toContain('Series One');
+  });
+
+  it('leaves out Arabic titles and titles in Arabic categories while Hide Arabic is on', async () => {
+    storageMock.getHideArabic.mockReturnValue(true);
+    catalogMock.loadVodCategories.mockResolvedValue([{ id: '1', name: 'Cat A' }, { id: '2', name: 'أفلام' }]);
+    try {
+      const filed = { ...vod('12', 'Movie Three'), categoryId: '2' };
+      const { view } = await openWith({ vod: [vod('10', 'Movie One'), vod('11', 'Movie فيلم'), filed] });
+      await view.setQuery('movie');
+      expect(container.querySelector('.catalog-tile[data-stream-id="10"]')).not.toBeNull();
+      expect(container.querySelector('.catalog-tile[data-stream-id="11"]')).toBeNull();
+      expect(container.querySelector('.catalog-tile[data-stream-id="12"]')).toBeNull();
+    } finally {
+      storageMock.getHideArabic.mockReturnValue(false);
+    }
   });
 
   it('publishes a bounded first batch from 50,000 ranked results', async () => {
