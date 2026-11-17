@@ -1192,12 +1192,6 @@ export const StorageService = {
   setTabOrder(order: readonly string[]): void {
     set('tab_order', order.slice());
   },
-  getFixPictureShape(): boolean {
-    return get<unknown>('fix_picture_shape', true) !== false;
-  },
-  setFixPictureShape(fix: boolean): void {
-    set('fix_picture_shape', fix);
-  },
 
   getAnimationMode(): AnimationMode {
     const mode = get<unknown>('animation_mode', DEFAULT_ANIMATION_MODE);

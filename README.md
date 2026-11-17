@@ -2,9 +2,13 @@
   <img src="assets/icon.svg" alt="webOS IPTV Player icon">
   <h1>webOS IPTV Player</h1>
   <p>An IPTV player for LG webOS TVs. Supports M3U playlists, Xtream Codes accounts, XMLTV program guides, and catch-up/timeshift playback.</p>
-  <p>English</p>
+  <p><strong>More webOS tools:</strong> <a href="https://github.com/lennylxx/lg-devmode-forever">DevMode Forever</a> · <a href="https://github.com/lennylxx/lg-geolock-bypass">GeoLock Bypass</a> · <a href="https://github.com/lennylxx/lg-ipk-download">IPK Download</a></p>
+  <p>English | <a href="README.zh-CN.md">简体中文</a></p>
   <p>
   <a href="#supported-webos-versions"><img src="https://img.shields.io/badge/webOS-4%2B-e6007e?logo=webos&logoColor=white" alt="webOS 4+"></a>
+  <a href="https://github.com/lennylxx/webos-iptv-player/releases/latest"><img src="https://img.shields.io/github/v/release/lennylxx/webos-iptv-player" alt="Latest release"></a>
+  <a href="https://github.com/lennylxx/webos-iptv-player/releases"><img src="https://img.shields.io/github/downloads/lennylxx/webos-iptv-player/total" alt="GitHub downloads"></a>
+  <a href="https://lennylxx.github.io/webos-iptv-player/"><img src="https://img.shields.io/badge/Website-222?logo=github" alt="Project website"></a>
   </p>
 </div>
 
@@ -94,22 +98,6 @@ Only Arabic letters count, so Latin tags such as "AR |" are not matched. It
 is separate from parental controls: there is no PIN, and unlocking does not
 show these items. Switching it filters what is already loaded and downloads
 nothing.
-
-### Fix stretched widescreen video
-
-Some streams send a widescreen film at its real shape, for example
-1920×800, but carry a wrong pixel-shape flag (such as 20:27) that tells the
-TV to stretch it to 16:9. The TV obeys, so everyone looks too tall. CSS
-cannot fix this, because webOS draws native video on its own plane.
-
-**Settings → Playback → Fix stretched widescreen video** (on by default)
-watches the TV's video output (`com.webos.service.videooutput`). When an HD
-picture, 1280 pixels wide or more, is flagged with pixels taller than wide,
-the app asks the TV to draw it at its real shape, centered with black bars.
-It works in the Live preview too, and stops after 5 corrections in 10
-seconds if the TV keeps resetting the window. Standard-definition pictures,
-genuinely wide pixels such as 1440×1080 HD, and normal streams are left
-alone. Switching it off gives the picture back to the TV at once.
 
 ## Screenshots
 

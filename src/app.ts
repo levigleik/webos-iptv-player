@@ -56,7 +56,6 @@ import { withoutGuideOff } from './utils/guide-sources';
 import { preloadSearchCatalog } from './services/xtream-catalog';
 import { FocusRing } from './navigation/focus-ring';
 import { Focus, type FocusScope } from './navigation/focus-scope';
-import { PictureShapeFix } from './services/picture-shape';
 import type {
   Action,
   NumberEvent,
@@ -121,7 +120,6 @@ class App {
   private epgChannelReloadTimer: ReturnType<typeof setTimeout> | null = null;
   private searchCatalogPreloadTimer: ReturnType<typeof setTimeout> | null = null;
   private hideArabic = StorageService.getHideArabic();
-  private pictureShape: PictureShapeFix | null = null;
   // Bumped to abandon a startup guide restore still waiting for the first paint.
   private epgStartGeneration = 0;
   private readonly searchPrewarm = new SearchIndexPrewarmer(() => this.searchPrewarmSources());
@@ -236,8 +234,6 @@ class App {
     );
 
     this.player.init($('#video-player') as HTMLVideoElement);
-    this.pictureShape = new PictureShapeFix(() => this.player.getVideoElement(), StorageService.getFixPictureShape());
-    this.pictureShape.start();
     this.livePreview = new LivePreview($('#live-preview')!, {
       channelView: this.views.channels,
       player: this.player,
@@ -2205,7 +2201,6 @@ class App {
       return;
     }
     if (action === 'guide') this.reloadGuide();
-    if (action !== 'cancel') this.pictureShape?.setEnabled(StorageService.getFixPictureShape());
     if (action !== 'cancel' && StorageService.getHideArabic() !== this.hideArabic) {
       this.hideArabic = StorageService.getHideArabic();
       // Hidden titles leave every list the way concealed ones do.
