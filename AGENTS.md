@@ -76,6 +76,7 @@ npm run typecheck:all          # app + tests + service + benchmarks typecheck
 npm run lint                   # stylelint + eslint Chromium 53 compat gate
 npm run build                  # typecheck + esbuild bundle into dist/
 npm run preview                # build + serve dist/ at http://localhost:3000
+npm run dev                    # preview that rebuilds and reloads on save (no typecheck)
 npm test                       # vitest run (unit/integration)
 npm run test:watch             # vitest watch
 npm run test:e2e               # Playwright, 2 projects (see legacy-engine)
