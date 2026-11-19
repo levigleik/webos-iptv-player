@@ -683,7 +683,11 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       const top = box.top + n.clientTop;
       const bottom = top + n.clientHeight;
       let delta = 0;
-      if (r.top < top) delta = r.top - top;
+      // The first rail sits under the hero and the tools: showing it only
+      // whole would clip its head under them and leave Up nowhere to go.
+      if (n.classList.contains('catalog-rails')
+          && el.closest('[data-rail-key]') === n.querySelector('[data-rail-key]')) delta = -n.scrollTop;
+      else if (r.top < top) delta = r.top - top;
       else if (r.bottom > bottom) delta = Math.min(r.bottom - bottom, r.top - top);
       if (Math.abs(delta) < 1) continue;
       const target = n.scrollTop + delta;

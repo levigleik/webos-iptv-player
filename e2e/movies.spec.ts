@@ -955,6 +955,44 @@ test('Up into the tab bar takes the ring off the catalog tile', async ({ page })
   await expect(page.locator('#view-movies .focused')).toHaveCount(0);
 });
 
+test('Up back into Continue Watching scrolls the rails home and reaches the tools', async ({ page }) => {
+  await seedXtream(page, { catalog: 'large' });
+  await page.addInitScript(() => {
+    localStorage.setItem('iptv_resume', JSON.stringify({
+      'x1|vod|10': { accountId: 'x1', kind: 'vod', itemId: '10', name: 'Movie One', poster: '',
+        categoryId: '1', ext: 'mp4', position: 20, duration: 120, updatedAt: 1000 },
+    }));
+  });
+  await page.goto('/');
+  await liveLoaded(page);
+  await enterTab(page, 'movies');
+  const movies = page.locator('#view-movies');
+  const resumed = movies.locator('[data-rail-key="continue"] .catalog-tile[data-item-id="10"]');
+  await expect(resumed).toBeVisible();
+  // Off the category column the menu click left the pointer over, onto the hero.
+  await page.mouse.move(1000, 200);
+  await resumed.evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
+  await expect(resumed).toHaveClass(/\bfocused\b/);
+  const rails = movies.locator('.catalog-browse .catalog-rails');
+  const railFocus = (key: string) => movies.locator(`[data-rail-key="${key}"] .catalog-tile[data-item-id].focused`);
+  await page.keyboard.press('ArrowDown');
+  await expect(railFocus('cat:1')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await expect(railFocus('cat:2')).toHaveCount(1);
+  await expect.poll(() => rails.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(railFocus('cat:1')).toHaveCount(1);
+  await page.keyboard.press('ArrowUp');
+  await expect(resumed).toHaveClass(/\bfocused\b/);
+  // Its rail is the first: the rails come back to where they started.
+  await expect.poll(() => rails.evaluate((el) => el.scrollTop)).toBe(0);
+  await page.keyboard.press('ArrowUp');
+  await expect(movies.locator('[data-key="manage:continue"]')).toHaveClass(/\bfocused\b/);
+  await page.keyboard.press('ArrowUp');
+  await expect(movies.locator('[data-catalog-tool="filters"]')).toHaveClass(/\bfocused\b/);
+});
+
 test('Down from the tab bar rings the remembered control, and one Down reaches a tile', async ({ page }) => {
   await seedMovies(page, { streams: 30 });
   await page.goto('/');
