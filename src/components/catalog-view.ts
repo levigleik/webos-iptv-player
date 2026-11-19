@@ -195,6 +195,8 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   private managing = false;
   private readonly clearPrompt: ConfirmationPrompt;
   protected deepLinkBack: (() => void) | null = null;
+  // Back from a grid another section opened (Home's "See all") returns there.
+  private gridBack: (() => void) | null = null;
   private gridFocusIndex = 0;
   private gridReturnKey: string | null = null;
   // The browse tile that opened a grid or detail, refocused on Back.
@@ -889,6 +891,13 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     await this.openDetail(item);
   }
 
+  // Home's "See all": the whole category as a grid; Back returns to the caller.
+  async openCategory(account: PlaylistEntry, categoryId: string, onBack: () => void): Promise<void> {
+    if (this.account?.id !== account.id || this.browseStale || !this.categories.length) await this.open(account);
+    if (this.account?.id !== account.id) return;
+    await this.openGrid(categoryId, onBack);
+  }
+
   // A Search deep link opens over whatever this section last showed. Put that
   // back, so showing the section again never lands on an empty detail layer.
   // A detail the deep link replaced is not restored: Back skips to its grid or
@@ -1060,10 +1069,14 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
         this.setManaging(false);
         return;
       }
+      // Opened from another section: Back returns there.
+      const back = this.gridBack;
+      this.gridBack = null;
       this.gridCategory = null;
       this.collection = null;
       this.returnToBrowse();
       this.clearLayer('grid');
+      back?.();
       return;
     }
     this.handlers.onBack();
@@ -1136,6 +1149,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     const seeAll = el.dataset.collectionSeeAll;
     const kind = manage ?? seeAll;
     if (kind === 'continue' || kind === 'watchlist') {
+      this.gridBack = null;
       this.gridCategory = null;
       this.collection = kind;
       this.managing = manage !== undefined;
@@ -1651,8 +1665,9 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     return inCat.find((x) => this.itemId(x) === id) ?? this.fallbackItem(id);
   }
 
-  private async openGrid(categoryId: string): Promise<void> {
+  private async openGrid(categoryId: string, onBack: (() => void) | null = null): Promise<void> {
     if (!this.account) return;
+    this.gridBack = onBack;
     const account = this.account;
     const signal = this.requestSignal;
     if (!signal || signal.aborted) return;

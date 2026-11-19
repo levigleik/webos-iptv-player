@@ -132,6 +132,7 @@ html.q-no-flex-gap .search-list > * + * { margin-top: 8px; }
 html.q-no-flex-gap .search-channel-row > * + * { margin-left: 24px; }
 html.q-no-flex-gap .search-program-list > * + * { margin-top: 8px; }
 html.q-no-flex-gap .search-program-row > * + * { margin-left: 24px; }
+html.q-no-flex-gap .home-kind-tabs > * + * { margin-left: 24px; }
 html.q-no-flex-gap .catalog-rail-track > * + * { margin-left: 20px; }
 html.q-no-flex-gap .catalog-sort { margin-bottom: 8px; }
 html.q-no-flex-gap .catalog-sort > * { margin-bottom: 16px; margin-right: 16px; }

@@ -50,6 +50,7 @@
   max-width: 960px;
   z-index: 1;
 }
+.catalog-hero-kicker:empty { display: none; }
 .catalog-hero-kicker {
   font-size: 22px; letter-spacing: 4px; font-weight: 700;
   color: var(--accent); text-transform: uppercase;
@@ -66,7 +67,9 @@
   overflow-anchor: none;
   z-index: 2;
 }
-.catalog-rails-spacer { height: 45%; }
+/* Holds the hero's text, which scrolls away with the rails instead of
+   showing through their fade. */
+.catalog-rails-spacer { position: relative; height: 45%; }
 .catalog-rails-body {
   min-height: 55%;
   padding: 8px 12px 60px 80px;
@@ -75,11 +78,49 @@
 
 .catalog-rail { margin-bottom: 28px; }
 .catalog-rail-title { margin: 0 0 12px; font-size: 30px; font-weight: 600; color: var(--text-primary); }
-/* Home mixes Movies and Series rails; a small label names each one's section. */
-.home-rail-kind {
-  margin-right: 14px;
-  font-size: 20px; letter-spacing: 2px; font-weight: 700;
-  color: var(--accent); text-transform: uppercase;
+/* Home shows one content type at a time: plain text tabs over the hero, the
+   shown one underlined; focus draws the shared ring as a box. */
+.home-kind-tabs {
+  position: absolute;
+  top: 40px;
+  left: 68px;
+  display: flex;
+  gap: 24px;
+}
+.home-kind-tab {
+  position: relative;
+  padding: 4px 12px 8px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  outline: none;
+}
+.home-kind-tab.active { color: var(--text-primary); font-weight: 600; }
+.home-kind-tab.active:not(.focused)::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 3px;
+  background: var(--accent);
+}
+.home-kind-tab.focused {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+/* How many titles the whole category holds, past the rail's first few. */
+.home-rail-count {
+  margin-left: 14px;
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--text-muted);
 }
 .catalog-rail-track { display: flex; gap: 20px; overflow-x: auto; padding: 12px 12px 20px; margin: 0 -12px; }
 .catalog-rails-body .catalog-rail-track { margin-left: -80px; padding-left: 80px; }

@@ -14,14 +14,17 @@ import {
 } from '../services/parental-control';
 import { sortCatalogItems } from '../utils/catalog-sort';
 import { lockBadge } from './parental-badge';
+import { SEE_ALL_ICON } from './icons';
 import { CONFIG } from '../config';
-import { getLocale, t } from '../i18n';
+import { getLocale, t, tp } from '../i18n';
 import { createLogger } from '../utils/logger';
 
 const log = createLogger('Home');
 
 // Category rails loaded ahead of the focused one.
 const RAILS_AHEAD = 3;
+// Rails drawn before the focus reaches them; more appear as it moves down.
+const RAILS_DRAWN_MIN = 4;
 // Matches the rail track's padding in catalog-view.css.
 const RAIL_EDGE_GUTTER = 12;
 const PLACEHOLDER_TILES = 8;
@@ -45,6 +48,8 @@ interface HomeRail {
   categoryId: string | null;
   state: RailState;
   tiles: HomeTile[];
+  // Every title in the category, of which the rail shows the first few.
+  total: number;
 }
 
 export interface HomeHandlers {
@@ -52,16 +57,22 @@ export interface HomeHandlers {
   onBack: () => void;
   onOpenMovie: (account: PlaylistEntry, vod: VodItem) => void;
   onOpenSeries: (account: PlaylistEntry, series: SeriesItem) => void;
+  // "See all" at a rail's end: the whole category in its own section.
+  onOpenCategory: (account: PlaylistEntry, kind: HomeKind, categoryId: string) => void;
 }
 
-// The Home section: Continue Watching movies, then series, then the Movies
-// and Series category rails taken in turn. A title opens its detail in the
-// Movies or Series section, as a Search result does.
+export type { HomeKind };
+
+// The Home section, one content type at a time: Movies and Series tabs over
+// the hero, then that type's Continue Watching and every category as a rail
+// ending in "See all". A title opens its detail in the Movies or Series
+// section, as a Search result does.
 export class Home {
   readonly focusScope: FocusScope;
   private readonly nav: SpatialNav;
   private account: PlaylistEntry | null = null;
-  private rails: HomeRail[] = [];
+  private kind: HomeKind = 'vod';
+  private railsByKind: Record<HomeKind, HomeRail[]> = { vod: [], series: [] };
   private categoriesLoaded = false;
   private controller: AbortController | null = null;
   private generation = 0;
@@ -97,7 +108,7 @@ export class Home {
     this.account = account;
     this.categoriesLoaded = false;
     this.hero = null;
-    this.rails = this.continueRails(account);
+    this.railsByKind = { vod: this.continueRails(account, 'vod'), series: this.continueRails(account, 'series') };
     this.nav.resetRecovery();
     this.focusScope.track(null);
     this.render();
@@ -110,12 +121,11 @@ export class Home {
     const visible = (kind: HomeKind) => (c: { id: string }) => !ParentalControlService.isCategoryConcealed({
       kind: kind === 'vod' ? 'vod-category' : 'series-category', accountId: account.id, categoryId: c.id,
     });
-    const movies = vodCategories.filter(visible('vod')).slice(0, CONFIG.XTREAM.RAIL_CATEGORIES);
-    const series = seriesCategories.filter(visible('series')).slice(0, CONFIG.XTREAM.RAIL_CATEGORIES);
-    for (let i = 0; i < Math.max(movies.length, series.length); i++) {
-      if (movies[i]) this.rails.push(this.categoryRail('vod', movies[i]));
-      if (series[i]) this.rails.push(this.categoryRail('series', series[i]));
-    }
+    vodCategories.filter(visible('vod')).forEach(c => this.railsByKind.vod.push(this.categoryRail('vod', c)));
+    seriesCategories.filter(visible('series'))
+      .forEach(c => this.railsByKind.series.push(this.categoryRail('series', c)));
+    // An account with no movies opens on its series.
+    if (!this.railsByKind[this.kind].length && this.railsByKind[this.other()].length) this.kind = this.other();
     this.categoriesLoaded = true;
     this.loadNearRails();
     this.render();
@@ -126,8 +136,10 @@ export class Home {
   refresh(): void {
     const account = this.account;
     if (!account) return;
-    const categories = this.rails.filter(rail => rail.categoryId !== null);
-    this.rails = [...this.continueRails(account), ...categories];
+    (['vod', 'series'] as HomeKind[]).forEach((kind) => {
+      const categories = this.railsByKind[kind].filter(rail => rail.categoryId !== null);
+      this.railsByKind[kind] = [...this.continueRails(account, kind), ...categories];
+    });
     this.render();
     this.settleFocus();
   }
@@ -137,7 +149,7 @@ export class Home {
     this.controller?.abort();
     this.controller = null;
     this.generation++;
-    this.rails = [];
+    this.railsByKind = { vod: [], series: [] };
     this.hero = null;
     this.focusScope.track(null);
     morph(this.container, html``);
@@ -173,15 +185,26 @@ export class Home {
       case 'left':
       case 'right': {
         // A rail's ends stop the focus rather than jump to another rail.
-        const track = current?.closest<HTMLElement>('.catalog-rail-track') ?? null;
-        this.nav.setRestrict(track);
+        const row = current?.closest<HTMLElement>('.catalog-rail-track, .home-kind-tabs') ?? null;
+        this.nav.setRestrict(row);
         this.nav.move(action);
         this.nav.setRestrict(null);
         return;
       }
-      case 'select':
-        if (current) this.tileFor(current)?.open();
+      case 'select': {
+        if (!current) return;
+        if (current.dataset.homeKindTab) {
+          this.nav.move('down');
+          return;
+        }
+        const rail = this.rails[this.railIndexOf(current)];
+        if (current.hasAttribute('data-see-all') && rail?.categoryId && this.account) {
+          this.handlers.onOpenCategory(this.account, rail.kind, rail.categoryId);
+          return;
+        }
+        this.tileFor(current)?.open();
         return;
+      }
       case 'back':
         this.handlers.onBack();
         return;
@@ -190,23 +213,39 @@ export class Home {
     }
   }
 
-  private continueRails(account: PlaylistEntry): HomeRail[] {
+  private continueRails(account: PlaylistEntry, kind: HomeKind): HomeRail[] {
     const resume = StorageService.getResumeList(account.id).filter(entry => !isResumeConcealed(entry));
-    const movies = resume.filter(entry => entry.kind === 'vod').map(entry => this.resumeMovie(account, entry));
-    const seen: Record<string, true> = {};
-    const series: HomeTile[] = [];
-    for (const entry of resume) {
-      const owner = entry.kind === 'episode' ? entry.watchlistOwner : undefined;
-      if (!owner || seen[owner.itemId]) continue;
-      seen[owner.itemId] = true;
-      series.push(this.resumeSeries(account, entry));
+    const tiles: HomeTile[] = [];
+    if (kind === 'vod') {
+      resume.filter(entry => entry.kind === 'vod').forEach(entry => tiles.push(this.resumeMovie(account, entry)));
+    } else {
+      const seen: Record<string, true> = {};
+      for (const entry of resume) {
+        const owner = entry.kind === 'episode' ? entry.watchlistOwner : undefined;
+        if (!owner || seen[owner.itemId]) continue;
+        seen[owner.itemId] = true;
+        tiles.push(this.resumeSeries(account, entry));
+      }
     }
-    const rail = (key: string, kind: HomeKind, title: string, tiles: HomeTile[]): HomeRail =>
-      ({ key, kind, title, categoryId: null, state: 'loaded', tiles: tiles.slice(0, CONFIG.XTREAM.RAIL_ITEMS) });
-    return [
-      rail('continue:vod', 'vod', t('home.continueMovies'), movies),
-      rail('continue:series', 'series', t('home.continueSeries'), series),
-    ].filter(r => r.tiles.length > 0);
+    if (!tiles.length) return [];
+    return [{
+      key: `continue:${kind}`, kind, title: t(kind === 'vod' ? 'home.continueMovies' : 'home.continueSeries'),
+      categoryId: null, state: 'loaded', tiles: tiles.slice(0, CONFIG.XTREAM.RAIL_ITEMS), total: tiles.length,
+    }];
+  }
+
+  private get rails(): HomeRail[] { return this.railsByKind[this.kind]; }
+
+  private other(): HomeKind { return this.kind === 'vod' ? 'series' : 'vod'; }
+
+  // A tab takes effect as the focus lands on it, as the section menu does.
+  private switchKind(kind: HomeKind): void {
+    if (kind === this.kind) return;
+    log.debug('Home type switched', 'event=home.kind', `kind=${kind}`);
+    this.kind = kind;
+    this.hero = null;
+    this.render();
+    this.loadNearRails();
   }
 
   private resumeMovie(account: PlaylistEntry, entry: ResumeEntry): HomeTile {
@@ -247,7 +286,10 @@ export class Home {
   }
 
   private categoryRail(kind: HomeKind, category: { id: string; name: string }): HomeRail {
-    return { key: `${kind}:${category.id}`, kind, title: category.name, categoryId: category.id, state: 'pending', tiles: [] };
+    return {
+      key: `${kind}:${category.id}`, kind, title: category.name, categoryId: category.id,
+      state: 'pending', tiles: [], total: 0,
+    };
   }
 
   private failed(operation: string, err: unknown, signal: AbortSignal): never[] {
@@ -283,6 +325,7 @@ export class Home {
     tiles.then((loaded) => {
       if (generation !== this.generation) return;
       rail.tiles = loaded.slice(0, CONFIG.XTREAM.RAIL_ITEMS);
+      rail.total = loaded.length;
       rail.state = 'loaded';
       this.railSettled();
     }, (err: unknown) => {
@@ -317,25 +360,35 @@ export class Home {
   // --- rendering ---
 
   private render(): void {
-    const shown = this.rails.filter(rail => rail.state !== 'failed' && !(rail.state === 'loaded' && !rail.tiles.length));
+    const shown = this.drawnRails();
     const hero = this.hero ?? shown.find(rail => rail.tiles.length)?.tiles[0] ?? null;
     const heroBg = hero ? hero.poster.replace(/["'()\\\s]/g, encodeURIComponent) : '';
-    const empty = this.categoriesLoaded && !shown.length;
+    const empty = this.categoriesLoaded && !this.railsByKind.vod.length && !this.railsByKind.series.length;
     morph(this.container, html`
       <div class="catalog-view catalog-browse home-browse" data-nav-container>
         ${empty ? html`<p class="catalog-hint catalog-empty">${t('home.empty')}</p>` : html`
           <div class="catalog-hero" style="background-image: url('${heroBg}')">
             <div class="catalog-hero-scrim"></div>
           </div>
-          <div class="catalog-hero-body">
-            <div class="catalog-hero-kicker">${t('nav.home')}</div>
-            <h1 class="catalog-hero-title">${hero ? hero.name : t('nav.home')}</h1>
-          </div>
           <div class="catalog-rails">
-            <div class="catalog-rails-spacer"></div>
+            <div class="catalog-rails-spacer">
+              <div class="home-kind-tabs" role="tablist">
+                ${(['vod', 'series'] as HomeKind[]).map(kind => html`
+                  <button class="home-kind-tab${kind === this.kind ? ' active' : ''}" role="tab"
+                          aria-selected="${kind === this.kind ? 'true' : 'false'}" data-focusable
+                          data-key="kind:${kind}" data-home-kind-tab="${kind}">${t(kind === 'vod' ? 'common.movies' : 'common.series')}</button>
+                `)}
+              </div>
+              <div class="catalog-hero-body">
+                <div class="catalog-hero-kicker">${this.kicker(hero)}</div>
+                <h1 class="catalog-hero-title">${hero ? hero.name : t(this.kind === 'vod' ? 'common.movies' : 'common.series')}</h1>
+              </div>
+            </div>
             <div class="catalog-rails-body">
               ${shown.map(rail => this.railMarkup(rail))}
               ${this.categoriesLoaded ? '' : html`<p class="catalog-hint">${t('common.loading')}</p>`}
+              ${this.categoriesLoaded && !shown.length ? html`<p class="catalog-hint">${t(
+                this.kind === 'vod' ? 'catalog.noMovies' : 'catalog.noSeries')}</p>` : ''}
             </div>
           </div>
         `}
@@ -343,9 +396,21 @@ export class Home {
     `);
   }
 
+  // The rails up to a few past the focused one; the rest draw as it nears them.
+  private drawnRails(): HomeRail[] {
+    const live = this.rails.filter(rail => rail.state !== 'failed' && !(rail.state === 'loaded' && !rail.tiles.length));
+    const focused = live.indexOf(this.rails[this.railIndexOf(this.current())]);
+    return live.slice(0, Math.max(RAILS_DRAWN_MIN, focused + RAILS_AHEAD + 1));
+  }
+
+  // The tab already names the type; the kicker only marks a title to resume.
+  private kicker(hero: HomeTile | null): string {
+    return hero?.progress ? t('catalog.continueWatching') : '';
+  }
+
   private railMarkup(rail: HomeRail): Safe {
     const tiles = rail.state === 'loaded'
-      ? rail.tiles.map(tile => this.tileMarkup(rail, tile))
+      ? [...rail.tiles.map(tile => this.tileMarkup(rail, tile)), ...this.seeAllMarkup(rail)]
       : Array.from({ length: PLACEHOLDER_TILES }, (_, index) => html`
         <div class="catalog-tile catalog-tile-placeholder" data-key="pending:${rail.key}:${String(index)}" aria-hidden="true">
           <div class="catalog-poster-wrap"></div>
@@ -354,12 +419,26 @@ export class Home {
       `);
     return html`
       <div class="catalog-rail" data-key="rail:${rail.key}" data-rail-key="${rail.key}" data-home-kind="${rail.kind}">
-        <h2 class="catalog-rail-title">
-          <span class="home-rail-kind">${t(rail.kind === 'vod' ? 'common.movies' : 'common.series')}</span>${rail.title}
-        </h2>
+        <h2 class="catalog-rail-title">${rail.title}${rail.categoryId !== null && rail.state === 'loaded'
+          ? html`<span class="home-rail-count">${String(rail.total)}</span>` : ''}</h2>
         <div class="catalog-rail-track" data-edge-scroll>${tiles}</div>
       </div>
     `;
+  }
+
+  // Every category rail ends in a way to the whole category.
+  private seeAllMarkup(rail: HomeRail): Safe[] {
+    if (rail.categoryId === null) return [];
+    const count = tp(rail.kind === 'vod' ? 'catalog.movieCount' : 'catalog.seriesCount', rail.total);
+    return [html`
+      <div class="catalog-tile catalog-see-all" data-focusable data-see-all data-key="${rail.key}|all">
+        <div class="catalog-poster-wrap catalog-see-all-card">
+          ${raw(SEE_ALL_ICON)}
+          <div class="catalog-see-all-label">${t('catalog.seeAll')}</div>
+          <div class="catalog-see-all-count">${count}</div>
+        </div>
+      </div>
+    `];
   }
 
   private tileMarkup(rail: HomeRail, tile: HomeTile): Safe {
@@ -455,9 +534,16 @@ export class Home {
   private onFocusChanged(el: HTMLElement | null): void {
     this.request(el?.getAttribute('data-key') ?? null, this.pickVia);
     if (!el) return;
+    const kind = el.dataset.homeKindTab as HomeKind | undefined;
+    if (kind) {
+      this.switchKind(kind);
+      return;
+    }
     const tile = this.tileFor(el);
     if (tile) this.showHero(tile);
+    const drawn = this.container.querySelectorAll('.catalog-rail').length;
     this.loadNearRails();
+    if (this.drawnRails().length > drawn) this.render();
   }
 
   // The focus scope's geometric reveal skips a title wholly below the
@@ -490,6 +576,10 @@ export class Home {
     }
     const rails = el.closest<HTMLElement>('.catalog-rails');
     const rail = el.closest<HTMLElement>('.catalog-rail');
+    if (rails && el.closest('.home-kind-tabs') && rails.scrollTop >= 1) {
+      scroll(rails, () => { rails.scrollTop = 0; });
+      scrolled = true;
+    }
     if (rails && rail) {
       const view = rails.getBoundingClientRect();
       const r = rail.getBoundingClientRect();
@@ -512,6 +602,8 @@ export class Home {
     const hero = this.container.querySelector<HTMLElement>('.catalog-hero');
     const title = this.container.querySelector<HTMLElement>('.catalog-hero-title');
     if (title) title.textContent = tile.name;
+    const kicker = this.container.querySelector<HTMLElement>('.catalog-hero-kicker');
+    if (kicker) kicker.textContent = this.kicker(tile);
     const bg = tile.poster ? tile.poster.replace(/["'()\\\s]/g, encodeURIComponent) : '';
     if (hero) hero.style.backgroundImage = bg ? `url('${bg}')` : 'none';
   }

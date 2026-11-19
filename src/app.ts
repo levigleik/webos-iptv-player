@@ -343,6 +343,17 @@ class App {
             err,
           ));
       },
+      onOpenCategory: (account, kind, categoryId) => {
+        const catalog = kind === 'vod' ? this.movies : this.series;
+        this.showView(kind === 'vod' ? 'movies' : 'series');
+        catalog.openCategory(account, categoryId, () => this.returnHome())
+          .catch((err) => log.error(
+            'Open category failed',
+            'event=xtream.view.open.failed',
+            'operation=home_category',
+            err,
+          ));
+      },
     });
     this.search = new Search(this.views.search, {
       onRevealTabBar: () => this.leaveUp(),
@@ -1336,7 +1347,7 @@ class App {
     if (section !== 'movies' && section !== 'search') this.movies.deactivate();
     if (section !== 'series' && section !== 'search') this.series.deactivate();
     if (section !== 'search') this.search.deactivate();
-    if (section !== 'home') this.home.deactivate();
+    if (section !== 'home' && section !== 'search') this.home.deactivate();
     if (section === 'live') {
       if (!this.livePreview.returnFromFullscreen(false)) {
         this.player.stop();
