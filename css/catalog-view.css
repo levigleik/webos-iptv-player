@@ -261,6 +261,9 @@
 .series-season-btn.active { background: var(--accent, #3ea6ff); color: #fff; }
 .series-season-btn.focused { border-color: var(--text-primary); }
 .series-season-mark { display: inline-flex; align-items: center; gap: 10px; }
+/* Movie detail: the copies of one movie, chosen like a season. */
+.detail-versions { align-items: center; }
+.detail-versions-label { font-size: 24px; font-weight: 600; color: var(--text-secondary); }
 
 .series-episodes { position: relative; overflow-anchor: none; }
 .series-episodes-spacer { position: relative; width: 100%; }

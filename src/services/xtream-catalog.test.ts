@@ -30,6 +30,11 @@ vi.mock('./storage-service', () => ({
   },
 }));
 
+vi.mock('../workers/app-worker-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../workers/app-worker-client')>();
+  return { ...actual, runAppWorkerTask: vi.fn(actual.runAppWorkerTask) };
+});
+
 vi.mock('./xtream-client', async (importOriginal) => ({
   ...await importOriginal<typeof import('./xtream-client')>(),
   createXtreamClient: () => clientMock,
@@ -71,6 +76,7 @@ import {
   onCatalogListRefreshed,
   onCatalogListWritten,
   loadVodStreams,
+  loadMovieNamesakes,
   preloadSearchCatalog,
   syncAllVodStreams,
 } from './xtream-catalog';
@@ -78,6 +84,7 @@ import { getCachedCatalog, setCachedCatalog, setCachedCatalogState } from './idb
 import { CONFIG } from '../config';
 import { holdRecord } from './held-records';
 import { XtreamRequestError } from './xtream-client';
+import { runAppWorkerTask } from '../workers/app-worker-client';
 import { StorageService } from './storage-service';
 
 const account: PlaylistEntry = {
@@ -1155,6 +1162,20 @@ describe('xtream-catalog whole-catalog (search)', () => {
   });
 });
 
+describe('xtream-catalog movie versions without a worker', () => {
+  it('filters the whole catalog loaded on the page', async () => {
+    clientMock.getVodCategories.mockResolvedValue([{ id: '1', name: 'Cat A' }]);
+    clientMock.getVodStreams.mockResolvedValue([
+      { accountId: 'x1', streamId: '1', name: 'Alpha', categoryId: '1' },
+      { accountId: 'x1', streamId: '2', name: 'Alpha 4K [HDR]', categoryId: '1' },
+      { accountId: 'x1', streamId: '3', name: 'Alpha Two', categoryId: '1' },
+    ]);
+    const out = await loadMovieNamesakes(account, 'Alpha [L]');
+    expect(out?.map(item => item.streamId)).toEqual(['1', '2']);
+    expect(vi.mocked(runAppWorkerTask)).not.toHaveBeenCalledWith('catalog.namesakes', expect.anything());
+  });
+});
+
 describe('xtream-catalog one-request catalog', () => {
   class FakeWorker {}
   const movie = (streamId: string, categoryId: string) =>
@@ -1234,6 +1255,31 @@ describe('xtream-catalog one-request catalog', () => {
       && call.includes('reason=timeout'))).toBe(true);
     expect(clientMock.syncAllSeries).toHaveBeenCalled();
     info.mockRestore();
+    warn.mockRestore();
+  });
+
+  it('reads the versions of a movie from the catalog in the worker', async () => {
+    clientMock.syncAllVodStreams.mockResolvedValue({ data: [], count: 2, unchanged: false });
+    const items = [movie('1', '1'), movie('2', '2')];
+    vi.mocked(runAppWorkerTask).mockResolvedValueOnce({ items } as never);
+    expect(await loadMovieNamesakes(account, 'Movie 1 [L]')).toBe(items);
+    expect(vi.mocked(runAppWorkerTask)).toHaveBeenCalledWith('catalog.namesakes', {
+      record: { store: 'catalog-cache', key: 'x1|vod_all', timestamp: expect.any(Number) },
+      name: 'Movie 1 [L]',
+    });
+  });
+
+  it.each([
+    ['an unreadable record', () => vi.mocked(runAppWorkerTask).mockResolvedValueOnce(null), 'unreadable'],
+    ['a failed catalog', () => clientMock.syncAllVodStreams.mockRejectedValue(
+      new XtreamRequestError('too_large', 'big')), 'too_large'],
+  ])('logs why the versions of a movie are missing after %s', async (_name, fail, reason) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    clientMock.syncAllVodStreams.mockResolvedValue({ data: [], count: 2, unchanged: false });
+    fail();
+    expect(await loadMovieNamesakes(account, 'Movie 1')).toBeNull();
+    expect(warn.mock.calls.some(call => call.includes('event=xtream.versions.failed')
+      && call.includes(`reason=${reason}`))).toBe(true);
     warn.mockRestore();
   });
 

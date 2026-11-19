@@ -25,7 +25,7 @@ const SAMPLE_ASS = [
 // .srt/.ass URLs serve small bodies.
 async function seedMovies(
   page: import('@playwright/test').Page,
-  opts: { subtitles?: boolean; ass?: boolean; streams?: number } = {},
+  opts: { subtitles?: boolean; ass?: boolean; streams?: number; list?: Array<Record<string, unknown>> } = {},
 ): Promise<void> {
   await page.route('**/get.php*', (route) =>
     route.fulfill({ status: 200, contentType: 'application/x-mpegurl', body: SAMPLE_M3U }));
@@ -37,10 +37,10 @@ async function seedMovies(
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ category_id: '1', category_name: 'Cat A' }]) });
     }
     if (url.includes('get_vod_streams')) {
-      const streams = opts.streams
+      const streams = opts.list ?? (opts.streams
         ? Array.from({ length: opts.streams }, (_, i) => (
           { stream_id: 100 + i, name: `Movie ${String(i)}`, stream_icon: '', container_extension: 'mp4', category_id: '1' }))
-        : [{ stream_id: 10, name: 'Movie One', stream_icon: '', container_extension: 'mp4', category_id: '1' }];
+        : [{ stream_id: 10, name: 'Movie One', stream_icon: '', container_extension: 'mp4', category_id: '1' }]);
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(streams) });
     }
     if (url.includes('get_vod_info')) {
@@ -433,6 +433,73 @@ test('browse Movies, open a detail, and start playback', async ({ page }) => {
   await expect(page.locator('#view-movies')).toBeVisible();
   // The detail screen survives the player round-trip (Movies isn't re-rendered on return).
   await expect(page.locator('#view-movies .detail-plot')).toContainText('A plot.');
+});
+
+test('a movie detail lists its versions and plays the one chosen', async ({ page }) => {
+  const movie = (id: number, name: string, year?: string) =>
+    ({ stream_id: id, name, stream_icon: '', container_extension: 'mp4', category_id: '1', ...(year ? { year } : {}) });
+  await seedMovies(page, { list: [
+    movie(10, 'Alpha', '2020'),
+    movie(11, 'Alpha [L]', '2020'),
+    movie(12, 'Alpha 4K [HDR]', '2020'),
+    movie(13, 'Alpha', '1990'),
+    movie(14, 'Bravo', '2020'),
+  ] });
+  await routeLiveManifest(page);
+  // Record what the player loads instead of loading it.
+  await page.addInitScript(() => {
+    const P = HTMLMediaElement.prototype;
+    const loaded: string[] = [];
+    (window as unknown as { loadedSrcs: string[] }).loadedSrcs = loaded;
+    P.load = function () { /* no-op */ };
+    P.play = function () { return Promise.resolve(); };
+    Object.defineProperty(P, 'src', { configurable: true, set(value: string) { loaded.push(value); }, get() { return ''; } });
+  });
+  await page.goto('/');
+  await liveLoaded(page);
+  await enterTab(page, 'movies');
+  await page.locator('.catalog-tile[data-item-id="10"]')
+    .evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
+  await page.keyboard.press('Enter');
+
+  const versions = page.locator('#view-movies .detail-versions .series-season-btn');
+  await expect(versions).toHaveText(['Standard', 'Subtitled', '4K HDR']);
+  await expect(page.locator('#view-movies .detail-versions')).toContainText('Versions');
+  await expect(versions.nth(0)).toHaveClass(/active/);
+  await expect(page.locator('[data-action="play"]')).toHaveClass(/focused/);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(versions.nth(0)).toHaveClass(/focused/);
+  await page.keyboard.press('ArrowRight');
+  await expect(versions.nth(1)).toHaveClass(/focused/);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#view-movies .detail-title')).toHaveText('Alpha [L]');
+  await expect(versions.nth(1)).toHaveClass(/active/);
+  await expect(versions.nth(1)).toHaveClass(/focused/);
+  await expect(versions.nth(0)).not.toHaveClass(/active/);
+
+  await expect(page.locator('#view-movies .detail-plot')).toContainText('A plot.');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('[data-action="play"]')).toHaveClass(/focused/);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#view-player')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { loadedSrcs: string[] }).loadedSrcs))
+    .toContainEqual(expect.stringContaining('/movie/u/p/11.mp4'));
+});
+
+test('a movie with one version shows no version row', async ({ page }) => {
+  await seedMovies(page);
+  await page.goto('/');
+  await liveLoaded(page);
+  await enterTab(page, 'movies');
+  await page.locator('.catalog-tile[data-item-id="10"]')
+    .evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#view-movies .detail-plot')).toContainText('A plot.');
+  // The version lookup lands after the detail; give it time to show a row it should not.
+  await page.waitForTimeout(300);
+  await expect(page.locator('#view-movies .detail-versions')).toHaveCount(0);
 });
 
 test('Back walks Movies detail -> browse -> Live instead of ejecting', async ({ page }) => {

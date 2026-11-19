@@ -22,6 +22,8 @@ import type { SearchCacheRecord } from '../workers/tasks';
 import { sameCatalogItems } from '../utils/catalog-items';
 import { CONFIG } from '../config';
 import { createLogger } from '../utils/logger';
+import { mayBeVersionOf, movieVersionName } from '../utils/movie-versions';
+import { runAppWorkerTask } from '../workers/app-worker-client';
 import { StorageService } from './storage-service';
 
 const log = createLogger('Catalog');
@@ -922,6 +924,40 @@ export function syncAllSeries(
         item => item.seriesId, cached?.data,
       )),
   );
+}
+
+/**
+ * The movies whose name could be a version of `name`, read from the whole
+ * movie catalog in the worker when there is one; null when it is unreadable.
+ */
+export async function loadMovieNamesakes(
+  account: PlaylistEntry,
+  name: string,
+  signal?: AbortSignal,
+): Promise<VodItem[] | null> {
+  try {
+    const record = await syncAllVodStreams(account, signal);
+    ensureActive(signal);
+    if (record) {
+      const response = await runAppWorkerTask('catalog.namesakes', { record, name });
+      ensureActive(signal);
+      if (response) return response.items;
+      log.warn('Movie versions unavailable', 'event=xtream.versions.failed', 'reason=unreadable');
+      return null;
+    }
+    const all = await loadAllVodStreams(account, signal);
+    ensureActive(signal);
+    const title = movieVersionName(name).title;
+    return all.filter(item => mayBeVersionOf(item.name, title) && movieVersionName(item.name).title === title);
+  } catch (error) {
+    if (isXtreamRequestCancelled(error)) throw error;
+    log.warn(
+      'Movie versions unavailable',
+      'event=xtream.versions.failed',
+      `reason=${error instanceof XtreamRequestError ? error.code : 'worker_failed'}`,
+    );
+    return null;
+  }
 }
 
 /**

@@ -839,6 +839,23 @@ describe('SearchWorkerIndex with catalog records', () => {
     })).toBeNull();
   });
 
+  it('returns the movies whose name is a version of the requested one', async () => {
+    const versions = [
+      { streamId: '1', name: 'Alpha Movie', categoryId: 'c1' },
+      { streamId: '2', name: 'Alpha Movie [L]', categoryId: 'c2' },
+      { streamId: '3', name: 'Alpha Movie 4K [HDR]', categoryId: 'c3' },
+      { streamId: '4', name: 'Alpha Movie 2', categoryId: 'c1' },
+      { streamId: '5', name: 'Bravo Movie', categoryId: 'c1' },
+    ];
+    const index = new SearchWorkerIndex(new MemoryReader(new Map<string, CachedRecord>([
+      ['catalog-cache|a|vod_all', { key: 'a|vod_all', timestamp: 30, data: versions }],
+    ])));
+    const response = await index.catalogNamesakes({ record: VOD_REF, name: 'Alpha Movie [L]' });
+    expect(response?.items.map(item => item.streamId)).toEqual(['1', '2', '3']);
+    expect(await index.catalogNamesakes({ record: { ...VOD_REF, key: 'a|series_all' }, name: 'Alpha Movie' }))
+      .toBeNull();
+  });
+
   it('starts a new epoch when the page lost a delivery', async () => {
     const index = new SearchWorkerIndex(catalogReader());
     index.index({ sessionId: 1, reset: true });

@@ -2,7 +2,10 @@ import type { PlaylistEntry, VodCategory, VodItem, VodInfo, ResumeKind, Watchlis
 import { html, raw, Safe } from '../utils/dom';
 import { morph } from '../utils/morph';
 import { StorageService } from '../services/storage-service';
-import { loadVodCategories, loadVodStreams, loadVodInfo } from '../services/xtream-catalog';
+import { loadVodCategories, loadVodStreams, loadVodInfo, loadMovieNamesakes } from '../services/xtream-catalog';
+import { isVodConcealed, ParentalControlService } from '../services/parental-control';
+import { hiddenAsArabic } from '../utils/arabic-script';
+import { movieVersions, type MovieVersion, type VersionLabel } from '../utils/movie-versions';
 import { xtreamVodUrl } from '../utils/xtream-url';
 import { CatalogView, type CollectionKind, type CollectionEntry } from './catalog-view';
 import { CHECK_ICON, HIDE_ICON, PLAY_ICON, REMOVE_ICON, SHOW_ICON, watchlistIcon } from './icons';
@@ -25,6 +28,8 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
   private currentInfo: VodInfo | null = null;
   private openedFromWatchlist = false;
   private detailController: AbortController | null = null;
+  private versions: MovieVersion[] = [];
+  private versionsController: AbortController | null = null;
 
   protected loadCategories(
     account: PlaylistEntry,
@@ -47,12 +52,14 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
   protected clearDetail(): void {
     this.detailController?.abort();
     this.detailController = null;
+    this.resetVersions();
     this.currentVod = null;
     this.openedFromWatchlist = false;
   }
   protected onRequestSessionReset(): void {
     this.detailController?.abort();
     this.detailController = null;
+    this.resetVersions();
   }
 
   // Continue and Watchlist tiles may not be in a preloaded category, so
@@ -134,6 +141,10 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
       if (vod) void this.openDetail(vod, true);
       return true;
     }
+    if (el.dataset.version !== undefined) {
+      this.selectVersion(el.dataset.version);
+      return true;
+    }
     if (el.dataset.action === 'play' || el.dataset.action === 'resume') {
       this.play(el.dataset.action === 'resume');
       return true;
@@ -182,12 +193,26 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
   protected async openDetail(vod: VodItem, fromWatchlist = false): Promise<void> {
     const account = this.account;
     if (!account || !this.requestSignal) return;
-    this.detailController?.abort();
-    this.detailController = new AbortController();
-    const signal = this.detailController.signal;
     this.openedFromWatchlist = fromWatchlist;
     this.currentVod = vod;
     this.enterDetail();
+    void this.loadVersions(account, vod);
+    await this.showVersion(account, vod);
+  }
+
+  // Another version of the movie on screen: the page and its focus stay.
+  private selectVersion(streamId: string): void {
+    const account = this.account;
+    const version = this.versions.find(v => v.item.streamId === streamId);
+    if (!account || !version || version.item.streamId === this.currentVod?.streamId) return;
+    this.currentVod = version.item;
+    void this.showVersion(account, version.item);
+  }
+
+  private async showVersion(account: PlaylistEntry, vod: VodItem): Promise<void> {
+    this.detailController?.abort();
+    this.detailController = new AbortController();
+    const signal = this.detailController.signal;
     this.currentInfo = null;
     this.renderDetail();
     try {
@@ -197,6 +222,35 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
       this.currentInfo = null;
     }
     if (this.mode === 'detail' && this.currentVod === vod) this.renderDetail();
+  }
+
+  private resetVersions(): void {
+    this.versionsController?.abort();
+    this.versionsController = null;
+    this.versions = [];
+  }
+
+  private async loadVersions(account: PlaylistEntry, vod: VodItem): Promise<void> {
+    this.resetVersions();
+    const controller = new AbortController();
+    this.versionsController = controller;
+    let namesakes: VodItem[] | null;
+    try {
+      namesakes = await loadMovieNamesakes(account, vod.name, controller.signal);
+    } catch {
+      return;
+    }
+    if (controller.signal.aborted || this.currentVod !== vod || !namesakes) return;
+    const hideArabic = StorageService.getHideArabic();
+    const concealing = ParentalControlService.concealing;
+    this.versions = movieVersions(vod, namesakes.filter(item =>
+      !(hideArabic && hiddenAsArabic(item.name)) && !(concealing && isVodConcealed(item))));
+    if (this.versions.length && this.mode === 'detail') this.renderDetail();
+  }
+
+  private versionText(label: VersionLabel): string {
+    const parts = [label.video, label.subtitled ? t('catalog.versionSubtitled') : ''].filter(Boolean);
+    return parts.length ? parts.join(' · ') : t('catalog.versionStandard');
   }
 
   private play(resume: boolean): void {
@@ -303,6 +357,16 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
               </button>
             ` : ''}
           </div>
+          ${this.versions.length ? html`
+            <div class="series-seasons detail-versions" data-nav-container>
+              <span class="detail-versions-label">${t('catalog.versions')}</span>
+              ${this.versions.map(({ item, label }) => html`
+                <button class="series-season-btn ${item.streamId === vod.streamId ? 'active' : ''}"
+                        data-focusable data-key="version:${item.streamId}"
+                        data-version="${item.streamId}">${this.versionText(label)}</button>
+              `)}
+            </div>
+          ` : ''}
         </div>
       </div>
     `);

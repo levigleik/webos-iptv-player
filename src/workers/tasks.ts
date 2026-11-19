@@ -212,6 +212,17 @@ export interface CatalogMembersResponse {
   members: Array<[string, string]>;
 }
 
+/** The movies in the record that could be copies of `name`. */
+export interface CatalogNamesakesRequest {
+  record: SearchCacheRecord;
+  name: string;
+}
+
+/** null: the record is gone or unreadable. */
+export interface CatalogNamesakesResponse {
+  items: VodItem[];
+}
+
 export interface SearchCatalogRecord {
   record: SearchCacheRecord;
   concealment: CatalogConcealment | null;
@@ -426,6 +437,10 @@ export interface AppWorkerTasks {
   'catalog.members': {
     request: CatalogMembersRequest;
     response: CatalogMembersResponse | null;
+  };
+  'catalog.namesakes': {
+    request: CatalogNamesakesRequest;
+    response: CatalogNamesakesResponse | null;
   };
   'search.query': {
     request: SearchQueryRequest;
