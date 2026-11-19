@@ -47,7 +47,7 @@ async function openHome() {
   document.body.appendChild(container);
   const handlers = {
     onRevealTabBar: vi.fn(), onBack: vi.fn(), onOpenMovie: vi.fn(), onOpenSeries: vi.fn(),
-    onOpenCategory: vi.fn(),
+    onOpenCategory: vi.fn(), onSearch: vi.fn(),
   };
   const home = new Home(container, handlers);
   await home.open(account);
@@ -83,5 +83,15 @@ describe('Home', () => {
     hover(container.querySelector('[data-rail-key="vod:m2"] [data-see-all]'));
     home.handleAction('select');
     expect(handlers.onOpenCategory).toHaveBeenCalledWith(account, 'vod', 'm2');
+  });
+
+  it('opens Search for movies and series from the icon ahead of the tabs', async () => {
+    const { container, home, handlers, hover } = await openHome();
+    const icon = container.querySelector('.home-kind-tabs [data-home-search]');
+    expect(icon?.getAttribute('aria-label')).toBe('Search');
+    hover(icon);
+    home.handleAction('select');
+    expect(handlers.onSearch).toHaveBeenCalledTimes(1);
+    expect(handlers.onOpenCategory).not.toHaveBeenCalled();
   });
 });

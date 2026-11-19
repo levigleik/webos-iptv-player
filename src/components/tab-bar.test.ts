@@ -80,6 +80,33 @@ describe('TabBar', () => {
     expect(onEnter).toHaveBeenCalledWith('search', 'key');
   });
 
+  it('narrows the box to one section and gives the keys back to it on close', () => {
+    const input = () => document.querySelector<HTMLInputElement>('.tab-bar-search-input')!;
+    bar.openSearch('vod');
+    expect(bar.searchScope).toBe('vod');
+    expect(input().placeholder).toBe('Search movies…');
+    expect(isOpen()).toBe(false); // the box alone, over the section
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(onSearchClose).toHaveBeenCalledTimes(1);
+    expect(bar.focused).toBe(false);
+    expect(isOpen()).toBe(false);
+
+    bar.openSearch('catalog');
+    expect(input().placeholder).toBe('Search movies and series…');
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    bar.openSearch('series');
+    expect(input().placeholder).toBe('Search series…');
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    // The menu's own search looks through everything and keeps the menu.
+    bar.openSearch();
+    expect(bar.searchScope).toBe('all');
+    expect(input().placeholder).toBe('Search channels, movies, and series…');
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(bar.focused).toBe(true);
+    expect(isOpen()).toBe(true);
+  });
+
   it('renders only Live/Guide/Settings/Search for an M3U-only account', () => {
     bar.setSections(false);
     expect(items()).toEqual(['Search', 'Live', 'Guide', 'Settings']);

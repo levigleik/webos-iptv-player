@@ -1,4 +1,4 @@
-import type { Action, PlaylistEntry } from '../types';
+import type { Action, PlaylistEntry, SearchScope } from '../types';
 import { html, raw } from '../utils/dom';
 import { morph } from '../utils/morph';
 import { CONFIG } from '../config';
@@ -124,6 +124,7 @@ export class TabBar {
   private active: Section = 'live';
   private focusIndex = 0;
   private searchExpanded = false;
+  private searchFor: SearchScope = 'all';
   private expandGeneration = 0;
   private expandStartedAt = 0;
   private searchBound = false;
@@ -157,6 +158,7 @@ export class TabBar {
   get searchOpen(): boolean { return this.searchExpanded; }
   get accountMenuOpen(): boolean { return !!this.switcher?.menuOpen; }
   get activeSection(): Section { return this.active; }
+  get searchScope(): SearchScope { return this.searchFor; }
 
   refresh(): void { this.render(); }
 
@@ -229,10 +231,12 @@ export class TabBar {
     this.applySections();
   }
 
-  // The Green button's shortcut: the same box the magnifier opens.
-  openSearch(): void {
+  // The Green button's shortcut opens the box the magnifier opens; a
+  // section's own search icon narrows it to that section, and closing it
+  // hands the keys back there rather than to the menu.
+  openSearch(scope: SearchScope = 'all'): void {
     if (!this._shown || this.searchExpanded) return;
-    this.expandSearch('key');
+    this.expandSearch('key', scope);
   }
 
   private applySections(): void {
@@ -507,8 +511,9 @@ export class TabBar {
   // Expand the inline search box: slide it out from the magnifier toward
   // Settings and focus it. The host keeps the current view; results only appear
   // (over it) once a query is typed.
-  private expandSearch(mode: 'key' | 'pointer'): void {
-    log.debug('Search box expanded', 'event=search.box.expanded', `mode=${mode}`);
+  private expandSearch(mode: 'key' | 'pointer', scope: SearchScope = 'all'): void {
+    log.debug('Search box expanded', 'event=search.box.expanded', `mode=${mode}`, `scope=${scope}`);
+    this.searchFor = scope;
     this.active = 'search';
     this.focusIndex = this.sections.findIndex((s) => s.id === 'search');
     this.searchExpanded = true;
@@ -568,8 +573,9 @@ export class TabBar {
     this.searchExpanded = false;
     const input = this.el?.querySelector<HTMLInputElement>('.tab-bar-search-input');
     if (input) { input.value = ''; input.style.width = ''; input.blur(); }
-    // The bar keeps the keys over the restored view, which Down resumes.
-    this.setFocused(true);
+    // From the menu, the bar keeps the keys over the restored view, which
+    // Down resumes; a section's own search gives them back to the section.
+    this.setFocused(this.searchFor === 'all');
     this.render();
     this.handlers.onSearchClose();
   }
@@ -580,6 +586,9 @@ export class TabBar {
   }
 
   private searchPlaceholder(): string {
+    if (this.searchExpanded && this.searchFor === 'catalog') return t('search.catalog');
+    if (this.searchExpanded && this.searchFor === 'vod') return t('search.movies');
+    if (this.searchExpanded && this.searchFor === 'series') return t('search.series');
     return this.hasXtream
       ? t('search.all')
       : t('search.channels');

@@ -14,7 +14,7 @@ import {
 } from '../services/parental-control';
 import { sortCatalogItems } from '../utils/catalog-sort';
 import { lockBadge } from './parental-badge';
-import { SEE_ALL_ICON } from './icons';
+import { SEARCH_ICON, SEE_ALL_ICON } from './icons';
 import { CONFIG } from '../config';
 import { getLocale, t, tp } from '../i18n';
 import { createLogger } from '../utils/logger';
@@ -59,6 +59,8 @@ export interface HomeHandlers {
   onOpenSeries: (account: PlaylistEntry, series: SeriesItem) => void;
   // "See all" at a rail's end: the whole category in its own section.
   onOpenCategory: (account: PlaylistEntry, kind: HomeKind, categoryId: string) => void;
+  // The search icon ahead of the tabs: movies and series only.
+  onSearch: () => void;
 }
 
 export type { HomeKind };
@@ -176,9 +178,19 @@ export class Home {
   private route(action: Action): void {
     const current = this.current();
     switch (action) {
-      case 'up':
-        if (!this.nav.move('up')) this.handlers.onRevealTabBar();
+      case 'up': {
+        if (!this.nav.move('up')) {
+          this.handlers.onRevealTabBar();
+          return;
+        }
+        // Up from the rails lands on the shown tab; the search icon is a Left away.
+        const landed = this.current();
+        const tab = this.container.querySelector<HTMLElement>(`[data-home-kind-tab="${this.kind}"]`);
+        if (landed?.hasAttribute('data-home-search') && !current?.closest('.home-kind-tabs') && tab) {
+          this.nav.focus(tab, 'key');
+        }
         return;
+      }
       case 'down':
         this.nav.move('down');
         return;
@@ -193,6 +205,10 @@ export class Home {
       }
       case 'select': {
         if (!current) return;
+        if (current.hasAttribute('data-home-search')) {
+          this.handlers.onSearch();
+          return;
+        }
         if (current.dataset.homeKindTab) {
           this.nav.move('down');
           return;
@@ -373,6 +389,8 @@ export class Home {
           <div class="catalog-rails">
             <div class="catalog-rails-spacer">
               <div class="home-kind-tabs" role="tablist">
+                <button class="home-kind-tab home-search" data-focusable data-key="search" data-home-search
+                        aria-label="${t('common.search')}">${raw(SEARCH_ICON)}</button>
                 ${(['vod', 'series'] as HomeKind[]).map(kind => html`
                   <button class="home-kind-tab${kind === this.kind ? ' active' : ''}" role="tab"
                           aria-selected="${kind === this.kind ? 'true' : 'false'}" data-focusable

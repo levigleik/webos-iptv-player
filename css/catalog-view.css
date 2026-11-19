@@ -115,6 +115,13 @@
   background: var(--bg-tertiary);
   color: var(--text-primary);
 }
+/* Search movies and series, ahead of the tabs and as tall as them. */
+.home-kind-tab.home-search {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+}
+.home-search svg { width: 32px; height: 32px; }
 /* How many titles the whole category holds, past the rail's first few. */
 .home-rail-count {
   margin-left: 14px;

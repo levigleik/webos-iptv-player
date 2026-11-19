@@ -78,6 +78,8 @@ export interface CatalogHandlers {
   onRevealTabBar: () => void;
   onBack: () => void;
   onPlayVod: (req: Omit<VodPlayback, 'onBack'>) => void;
+  // The column's search icon: this section's titles only.
+  onSearch: () => void;
 }
 
 // Which titles a category grid lists, by the viewer's marks.
@@ -1138,6 +1140,10 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       else this.openFilters();
       return;
     }
+    if (el.dataset.catalogTool === 'search') {
+      this.handlers.onSearch();
+      return;
+    }
     if (el.closest('.catalog-sort')) {
       const direction = el.dataset.sortDirection;
       if (direction === 'asc' || direction === 'desc') {
@@ -2123,19 +2129,22 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     `;
   }
 
-  // The filters, at the content's top right. They wait in a panel the
-  // icon opens; a dot marks any in effect.
-  private headerTools(filters: boolean): Safe | '' {
-    if (!filters) return '';
+  // Filters and this section's search, at the content's top right. The
+  // filters wait in a panel the icon opens; a dot marks any in effect.
+  private headerTools(filters: boolean): Safe {
     const active = this.sort.by !== 'default' || (this.mode === 'grid' && this.filtersActive());
     return html`
       <div class="catalog-tools" data-nav-container data-self-activate>
-        <button class="catalog-tool${this.filtersOpen ? ' open' : ''}" type="button" data-focusable
-                data-key="tool:filters" data-catalog-tool="filters" aria-label="${t('catalog.filters')}"
-                aria-expanded="${this.filtersOpen ? 'true' : 'false'}">${raw(FILTER_ICON)}${active
-                  ? html`<span class="catalog-tool-dot" aria-hidden="true"></span>` : ''}</button>
+        ${filters ? html`
+          <button class="catalog-tool${this.filtersOpen ? ' open' : ''}" type="button" data-focusable
+                  data-key="tool:filters" data-catalog-tool="filters" aria-label="${t('catalog.filters')}"
+                  aria-expanded="${this.filtersOpen ? 'true' : 'false'}">${raw(FILTER_ICON)}${active
+                    ? html`<span class="catalog-tool-dot" aria-hidden="true"></span>` : ''}</button>
+        ` : ''}
+        <button class="catalog-tool" type="button" data-focusable data-key="tool:search"
+                data-catalog-tool="search" aria-label="${t('common.search')}">${raw(SEARCH_ICON)}</button>
       </div>
-      ${this.filtersOpen ? html`
+      ${filters && this.filtersOpen ? html`
         <div class="catalog-filter-scrim" data-key="filter-scrim" data-catalog-filter-scrim></div>
         <div class="catalog-filters" role="dialog" aria-label="${t('catalog.filters')}">${this.sortControls()}</div>
       ` : ''}

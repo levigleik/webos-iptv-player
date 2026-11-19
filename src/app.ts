@@ -296,6 +296,7 @@ class App {
     this.movies = new Movies(this.views.movies, {
       onRevealTabBar: () => this.leaveUp(),
       onBack: () => this.openMenu(),
+      onSearch: () => this.tabBar.openSearch('vod'),
       onPlayVod: (req) => {
         this.player.playVod({
           ...req,
@@ -309,6 +310,7 @@ class App {
     this.series = new Series(this.views.series, {
       onRevealTabBar: () => this.leaveUp(),
       onBack: () => this.openMenu(),
+      onSearch: () => this.tabBar.openSearch('series'),
       onPlayVod: (req) => {
         this.player.playVod({
           ...req,
@@ -343,6 +345,7 @@ class App {
             err,
           ));
       },
+      onSearch: () => this.tabBar.openSearch('catalog'),
       onOpenCategory: (account, kind, categoryId) => {
         const catalog = kind === 'vod' ? this.movies : this.series;
         this.showView(kind === 'vod' ? 'movies' : 'series');
@@ -1408,7 +1411,7 @@ class App {
       this.searchDetailViews.clear();
     }
     // Prep the results (loads the catalog once) into the still-hidden search view.
-    this.search.open(this.activeXtreamAccount())
+    this.search.open(this.activeXtreamAccount(), '', this.tabBar.searchScope)
       .catch((err) => log.error(
         'Search open failed',
         'event=xtream.view.open.failed',

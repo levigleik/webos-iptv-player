@@ -119,7 +119,7 @@ beforeEach(() => {
 async function openWith(cats = [{ id: '1', name: 'Cat A' }], streams = [vod('10', 'Movie One')]) {
   catalogMock.loadVodCategories.mockResolvedValue(cats);
   catalogMock.loadVodStreams.mockResolvedValue(streams);
-  const handlers = { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() };
+  const handlers = { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() };
   const view = new Movies(container, handlers);
   Focus.setBase(() => view.focusScope);
   await view.open(account);
@@ -856,7 +856,7 @@ describe('Movies browse + grid', () => {
       catalogMock.loadVodStreams.mockImplementation((_a: unknown, categoryId: string) =>
         Promise.resolve([vod(`${categoryId}0`, `Movie ${categoryId}`, categoryId)]));
       tallScreen();
-      const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() });
+      const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() });
       Focus.setBase(() => view.focusScope);
       await view.open(account);
       expect(container.querySelector('.catalog-hero-title')?.textContent).toBe('Movie 2');
@@ -949,7 +949,7 @@ describe('Movies browse + grid', () => {
     tallScreen();
     const warns = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() });
+    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() });
     Focus.setBase(() => view.focusScope);
     await view.open(account);
 
@@ -1091,7 +1091,7 @@ describe('Movies browse + grid', () => {
     });
     catalogMock.loadVodCategories.mockReturnValueOnce(new Promise(() => {}));
     catalogMock.loadVodStreams.mockResolvedValue([vod('10', 'Movie One')]);
-    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() });
+    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() });
     Focus.setBase(() => view.focusScope);
     void view.open(account);
     await view.openItem(account, vod('99', 'Found Movie'), vi.fn());
@@ -1243,7 +1243,7 @@ describe('Movies browse + grid', () => {
       poster: '', imdbId: '', tmdbId: '', year: 0,
     });
     catalogMock.loadVodCategories.mockReturnValueOnce(new Promise(() => {}));
-    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() });
+    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() });
     Focus.setBase(() => view.focusScope);
     void view.open(account);
     await view.openItem(account, vod('98', 'First Find'), vi.fn());
@@ -1324,7 +1324,7 @@ describe('Movies browse + grid', () => {
     catalogMock.loadVodStreams.mockImplementation((_account: PlaylistEntry, categoryId: string) =>
       Promise.resolve(Array.from({ length: 50 }, (_, i) => vod(`${categoryId}-${String(i)}`, `Movie ${String(i)}`, categoryId))));
     tallScreen();
-    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() });
+    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() });
     Focus.setBase(() => view.focusScope);
     await view.open(account);
     return view;
@@ -1446,7 +1446,7 @@ describe('Movies browse + grid', () => {
     const cats = Array.from({ length: 60 }, (_, i) => ({ id: String(i + 1), name: `Cat ${String(i + 1)}` }));
     catalogMock.loadVodCategories.mockResolvedValue(cats);
     catalogMock.loadVodStreams.mockResolvedValue([]);
-    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() });
+    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() });
     Focus.setBase(() => view.focusScope);
     await view.open(account);
     view.handleAction('back'); // the column takes the keys
@@ -1907,7 +1907,7 @@ describe('Movies detail', () => {
 describe('Movies deep-link (openItem)', () => {
   it('opens a movie detail directly and Back returns to Search via the callback', async () => {
     catalogMock.loadVodInfo.mockResolvedValue({ plot: 'Deep plot.', cast: '', director: '', genre: '', releaseDate: '', durationSecs: 0, poster: '', imdbId: '', tmdbId: '', year: 0 });
-    const handlers = { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() };
+    const handlers = { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() };
     const onDetailBack = vi.fn();
     const view = new Movies(container, handlers);
     Focus.setBase(() => view.focusScope);
@@ -1943,7 +1943,7 @@ describe('Movies account-switch race', () => {
     catalogMock.loadVodStreams
       .mockReturnValueOnce(new Promise((r) => { resolveA2Streams = r; }));
 
-    const handlers = { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() };
+    const handlers = { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() };
     const view = new Movies(container, handlers);
     Focus.setBase(() => view.focusScope);
 
@@ -1990,7 +1990,7 @@ describe('Movies progressive rails', () => {
       pending[categoryId](items);
   }
   function newView() {
-    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() });
+    const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() });
     Focus.setBase(() => view.focusScope);
     return view;
   }

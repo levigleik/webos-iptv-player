@@ -1,4 +1,4 @@
-import type { Action, CatchupInfo, Channel, PlaylistEntry, Programme, VodItem, SeriesItem } from '../types';
+import type { Action, CatchupInfo, Channel, PlaylistEntry, Programme, SearchScope, VodItem, SeriesItem } from '../types';
 import { SpatialNav, isFocusMove } from '../navigation/spatial-nav';
 import { Focus, type FocusScope } from '../navigation/focus-scope';
 import { html, raw } from '../utils/dom';
@@ -258,6 +258,7 @@ export class Search {
   readonly focusScope: FocusScope;
   private account: PlaylistEntry | null = null;
   private query = '';
+  private scope: SearchScope = 'all';
   private allVod: VodItem[] = [];
   private allSeries: SeriesItem[] = [];
   private programIndex: ProgramResult[] = [];
@@ -405,8 +406,9 @@ export class Search {
       .find((item) => item.dataset.key === key) ?? null;
   }
 
-  async open(account: PlaylistEntry | null, query = ''): Promise<void> {
+  async open(account: PlaylistEntry | null, query = '', scope: SearchScope = 'all'): Promise<void> {
     this.active = true;
+    this.scope = scope;
     // Another task may have started a new, empty worker since the index was built.
     const generation = appWorkerGeneration();
     if (generation === null || generation !== this.workerIndexedGeneration) {
@@ -978,6 +980,8 @@ export class Search {
   // The playlist is still loading, or its full list is being indexed and
   // searched again: channel results may still change.
   private channelsArriving(): boolean {
+    // A catalog-only search shows no channels, so it waits for none.
+    if (this.scope !== 'all') return false;
     return this.channelLoad
       || this.channelRepost?.sessionId === this.workerSession
       || this.completingPartial !== null;
@@ -1830,18 +1834,23 @@ export class Search {
     vod: VodItem[],
     series: SeriesItem[],
   ): void {
-    this.visibleChannels = itemsAt(PlaylistService.channels, response.channels.indices);
-    this.visiblePrograms = itemsAt(this.programIndex, response.programmes.indices);
+    const live = this.scope === 'all';
+    const movies = live || this.scope === 'catalog' || this.scope === 'vod';
+    const shows = live || this.scope === 'catalog' || this.scope === 'series';
+    this.visibleChannels = live ? itemsAt(PlaylistService.channels, response.channels.indices) : [];
+    this.visiblePrograms = live ? itemsAt(this.programIndex, response.programmes.indices) : [];
     // An answer from another epoch indexes items this page no longer keeps.
     const kept = response.items?.epoch === this.delivered.epoch ? this.delivered : null;
-    this.visibleMovies = isRecordList(vod)
-      ? (kept ? keptAt(kept.movies, response.movies.indices) : [])
-      : itemsAt(vod, response.movies.indices);
-    this.visibleSeries = isRecordList(series)
-      ? (kept ? keptAt(kept.series, response.series.indices) : [])
-      : itemsAt(series, response.series.indices);
-    this.hasMoreResults = response.channels.hasMore || response.programmes.hasMore
-      || response.movies.hasMore || response.series.hasMore;
+    this.visibleMovies = !movies ? []
+      : isRecordList(vod)
+        ? (kept ? keptAt(kept.movies, response.movies.indices) : [])
+        : itemsAt(vod, response.movies.indices);
+    this.visibleSeries = !shows ? []
+      : isRecordList(series)
+        ? (kept ? keptAt(kept.series, response.series.indices) : [])
+        : itemsAt(series, response.series.indices);
+    this.hasMoreResults = (live && (response.channels.hasMore || response.programmes.hasMore))
+      || (movies && response.movies.hasMore) || (shows && response.series.hasMore);
   }
 
   private clearResults(): void {

@@ -1907,6 +1907,33 @@ describe('Search', () => {
     expect(handlers.onOpenSeries).toHaveBeenCalledWith(account, expect.objectContaining({ seriesId: 's1' }));
   });
 
+  it('shows only the sections its scope covers', async () => {
+    playlistMock.channels = [chan('Alpha')];
+    const { view } = await openWith({ vod: [vod('10', 'Alpha Movie')], series: [ser('20', 'Alpha Show')] });
+    const titles = () => Array.from(container.querySelectorAll('.catalog-rail-title, h2'))
+      .map(el => el.textContent?.trim());
+
+    await view.setQuery('alpha');
+    expect(titles()).toEqual(['Channels', 'Movies', 'Series']);
+
+    view.deactivate();
+    await view.open(account, '', 'catalog');
+    await view.setQuery('alpha');
+    expect(titles()).toEqual(['Movies', 'Series']);
+
+    view.deactivate();
+    await view.open(account, '', 'vod');
+    await view.setQuery('alpha');
+    expect(titles()).toEqual(['Movies']);
+    expect(container.textContent).not.toContain('Alpha Show');
+
+    view.deactivate();
+    await view.open(account, '', 'series');
+    await view.setQuery('alpha');
+    expect(titles()).toEqual(['Series']);
+    expect(container.textContent).not.toContain('Alpha Movie');
+  });
+
   it('shows channel results while the catalog loads, never No results', async () => {
     playlistMock.channels = [chan('Alpha')];
     let finishVod!: (items: unknown[]) => void;

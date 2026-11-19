@@ -1,7 +1,8 @@
 import { test, expect } from './helpers';
 import { seedXtream } from './fixtures/xtream';
 
-// Where Settings returns to, and the Movies/Series category column.
+// Search from inside a section, the Movies/Series filter panel, and where
+// Settings returns to.
 
 async function homeLoaded(page: import('@playwright/test').Page): Promise<void> {
   await seedXtream(page);
@@ -9,6 +10,68 @@ async function homeLoaded(page: import('@playwright/test').Page): Promise<void> 
   await expect(page.locator('#view-home .catalog-tile[data-focusable]').first()).toBeVisible();
   await expect(page.locator('.tab-bar-progress.active')).toHaveCount(0);
 }
+
+const focusedKey = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => document.querySelector('.focused')?.getAttribute('data-key') ?? null);
+
+test.describe('Section search', () => {
+  test('Home searches movies and series, and closing it keeps Home with the icon focused', async ({ page }) => {
+    await homeLoaded(page);
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => focusedKey(page)).toBe('kind:vod');
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => focusedKey(page)).toBe('search');
+    await page.keyboard.press('Enter');
+    const input = page.locator('.tab-bar-search-input');
+    await expect(input).toHaveAttribute('placeholder', 'Search movies and series…');
+    await page.keyboard.type('o');
+    await expect(page.locator('#view-search .catalog-rail-title')).toHaveText(['Movies', 'Series']);
+
+    await page.keyboard.press('Escape');
+    // Home stayed alive under Search, and the menu stays closed.
+    await expect(page.locator('#view-home .catalog-tile[data-focusable]').first()).toBeVisible();
+    await expect(page.locator('.tab-bar--open')).toHaveCount(0);
+    await expect.poll(() => focusedKey(page)).toBe('search');
+  });
+
+  test('the menu search still looks through channels too', async ({ page }) => {
+    await homeLoaded(page);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.tab-bar-search-input')).toHaveAttribute('placeholder', 'Search channels, movies, and series…');
+    await page.keyboard.type('o');
+    await expect(page.locator('#view-search h2').first()).toHaveText('Channels');
+  });
+
+  test('Movies keeps its filters in a panel beside its own search', async ({ page }) => {
+    await homeLoaded(page);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('#view-movies .catalog-tile[data-focusable]').first()).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#view-movies .catalog-sort')).toHaveCount(0);
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => focusedKey(page)).toBe('tool:filters');
+
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#view-movies .catalog-filters .catalog-sort')).toBeVisible();
+    await expect.poll(() => focusedKey(page)).toBe('movies-browse-sort:trigger');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#view-movies .catalog-filters')).toHaveCount(0);
+    await expect.poll(() => focusedKey(page)).toBe('tool:filters');
+
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => focusedKey(page)).toBe('tool:search');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.tab-bar-search-input')).toHaveAttribute('placeholder', 'Search movies…');
+    await page.keyboard.type('o');
+    await expect(page.locator('#view-search .catalog-rail-title')).toHaveText(['Movies']);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#view-movies')).toBeVisible();
+    await expect.poll(() => focusedKey(page)).toBe('tool:search');
+  });
+});
 
 test.describe('Leaving Settings', () => {
   for (const [from, steps] of [['home', 5], ['movies', 4]] as const) {

@@ -86,7 +86,7 @@ beforeEach(() => {
 async function openWith(cats = [{ id: '1', name: 'Cat A' }], items = [series('s1', 'Series One')]) {
   catalogMock.loadSeriesCategories.mockResolvedValue(cats);
   catalogMock.loadSeries.mockResolvedValue(items);
-  const handlers = { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() };
+  const handlers = { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() };
   const view = new Series(container, handlers);
   Focus.setBase(() => view.focusScope);
   await view.open(account);
@@ -995,7 +995,7 @@ describe('Series detail', () => {
 describe('Series deep-link (openItem)', () => {
   it('opens a series detail directly and Back returns to Search via the callback', async () => {
     catalogMock.loadSeriesInfo.mockResolvedValue({ seasons: [], episodesBySeason: {} });
-    const handlers = { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() };
+    const handlers = { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn(), onSearch: vi.fn() };
     const onDetailBack = vi.fn();
     const view = new Series(container, handlers);
     Focus.setBase(() => view.focusScope);
