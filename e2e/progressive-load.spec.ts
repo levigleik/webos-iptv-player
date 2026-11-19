@@ -333,7 +333,7 @@ test('a pointer click while the channels arrive also keeps auto-play away', asyn
     await page.goto('/');
 
     await expect(page.locator('.tab-bar-progress.active')).toHaveCount(1);
-    await page.locator('.tab-bar-item[data-section="settings"]').click();
+    await enterTab(page, 'settings');
     await expect(page.locator('#view-settings')).toBeVisible();
 
     playlist.release();
@@ -375,7 +375,7 @@ test('a reload started while the channels arrive is not ended by the load it rep
     await page.goto('/');
 
     await expect(page.locator('.tab-bar-progress.active')).toHaveCount(1);
-    await page.locator('.tab-bar-item[data-section="settings"]').click();
+    await enterTab(page, 'settings');
     await page.locator('#refresh-data').click();
     await expect.poll(playlist.requests).toBe(2);
     await expect(page.locator('.tab-bar-progress.active')).toHaveCount(1);
@@ -403,7 +403,7 @@ test('a reload that has not shown anything yet drops the progress of the load it
 
     await expect(fill).not.toHaveAttribute('style', /scaleX\(0\)/);
     playlist.silenceNext();
-    await page.locator('.tab-bar-item[data-section="settings"]').click();
+    await enterTab(page, 'settings');
     await page.locator('#refresh-data').click();
     await expect.poll(playlist.requests).toBe(2);
     // The reload's own progress starts over.
@@ -425,7 +425,7 @@ test('settings saved while the channels arrive leave the background refresh for 
     await page.goto('/');
 
     await expect(page.locator('.tab-bar-progress.active')).toHaveCount(1);
-    await page.locator('.tab-bar-item[data-section="settings"]').click();
+    await enterTab(page, 'settings');
     await page.locator('#save-settings').click();
     await expect(page.locator('#view-channels')).toBeVisible();
     await page.waitForTimeout(1000);
@@ -550,7 +550,7 @@ test('a reload clears the old list while the new channels are on their way', asy
     await expect(page.locator('.channel-count')).toContainText(/6\D?000/);
 
     playlist.silenceNext();
-    await page.locator('.tab-bar-item[data-section="settings"]').click();
+    await enterTab(page, 'settings');
     await page.locator('#refresh-data').click();
     await expect.poll(playlist.requests).toBe(2);
     await expect(page.locator('#view-channels .empty-state')).toHaveText('Loading channels…');
@@ -728,10 +728,10 @@ test('settings applied during a reload leave a due guide refresh for after it', 
 
     // The failed guide is due again, but not before the reload is done.
     playlist.silenceNext();
-    await page.locator('.tab-bar-item[data-section="settings"]').click();
+    await enterTab(page, 'settings');
     await page.locator('#refresh-data').click();
     await expect.poll(playlist.requests).toBe(2);
-    await page.locator('.tab-bar-item[data-section="settings"]').click();
+    await enterTab(page, 'settings');
     await page.locator('#save-settings').click();
     await expect(page.locator('#view-channels')).toBeVisible();
     await page.waitForTimeout(1000);
@@ -747,7 +747,7 @@ test('a Search opened during a reload keeps its loading hint past the load it re
     await seedPlaylist(page, playlist.url);
     await page.goto('/');
     await expect(page.locator('.tab-bar-progress.active')).toHaveCount(1);
-    await page.locator('.tab-bar-item[data-section="settings"]').click();
+    await enterTab(page, 'settings');
     await page.locator('#refresh-data').click();
     await expect.poll(playlist.requests).toBe(2);
 

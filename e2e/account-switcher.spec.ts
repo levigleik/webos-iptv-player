@@ -1,4 +1,4 @@
-import { test, expect, routeLiveManifest, SAMPLE_M3U, enterTab, type Page, liveLoaded } from './helpers';
+import { test, expect, routeLiveManifest, SAMPLE_M3U, enterTab, type Page, liveLoaded, openMenu } from './helpers';
 
 // Two Xtream accounts on distinct hosts so player_api.php can serve a different
 // catalog per account: Alpha (a1) -> "Alpha Movie" under "Cat Alpha"; Bravo (a2)
@@ -38,6 +38,7 @@ async function seedTwoAccounts(page: Page): Promise<void> {
 // Open the avatar dropdown with a coordinate mouse press (the switcher activates
 // on a click hit-test), then wait for the menu.
 async function openAccountMenu(page: Page): Promise<void> {
+  await openMenu(page);
   const avatar = page.locator('.account-avatar');
   await expect(avatar).toBeVisible();
   const box = await avatar.boundingBox();
@@ -59,11 +60,12 @@ async function pickAccount(page: Page, id: string): Promise<void> {
   await page.mouse.up();
 }
 
-test('the account avatar shows the active account initial, to the right of Search', async ({ page }) => {
+test('the account avatar shows the active account initial, at the foot of the menu', async ({ page }) => {
   await seedTwoAccounts(page);
   await routeLiveManifest(page);
   await page.goto('/');
   await liveLoaded(page);
+  await openMenu(page);
 
   // Default active account is the first (Alpha) -> initial "A".
   const avatar = page.locator('.account-avatar');
@@ -72,11 +74,11 @@ test('the account avatar shows the active account initial, to the right of Searc
   await avatar.hover();
   await expect(avatar).toHaveCSS('transform', 'matrix(1.06, 0, 0, 1.06, 0, 0)');
 
-  // It sits to the right of the Search magnifier.
+  // It sits under the last section, Settings.
   const avatarBox = await avatar.boundingBox();
-  const searchBox = await page.locator('.tab-bar-search .search-icon').boundingBox();
-  if (!avatarBox || !searchBox) throw new Error('missing bounding box');
-  expect(avatarBox.x).toBeGreaterThan(searchBox.x);
+  const settingsBox = await page.locator('.tab-bar-item[data-section="settings"]').boundingBox();
+  if (!avatarBox || !settingsBox) throw new Error('missing bounding box');
+  expect(avatarBox.y).toBeGreaterThan(settingsBox.y + settingsBox.height);
 });
 
 test('no account avatar for an M3U-only setup', async ({ page }) => {
@@ -90,7 +92,8 @@ test('no account avatar for an M3U-only setup', async ({ page }) => {
   });
   await page.goto('/');
   await liveLoaded(page);
-  await expect(page.locator('.tab-bar')).toBeVisible();
+  await openMenu(page);
+  await expect(page.locator('.tab-bar-item[data-section="settings"]')).toBeVisible();
   await expect(page.locator('.account-avatar')).toHaveCount(0);
 });
 
@@ -132,11 +135,11 @@ test('a menu opened with the remote holds the only ring, which returns to the av
   await liveLoaded(page);
 
   const avatar = page.locator('.account-avatar');
-  for (let i = 0; i < 4 && !(await page.locator('.tab-bar-item.focused').count()); i++) {
-    await page.keyboard.press('ArrowUp');
-  }
-  for (let i = 0; i < 10 && !(await avatar.evaluate((el) => el.classList.contains('focused'))); i++) {
-    await page.keyboard.press('ArrowRight');
+  // Back at Live's root opens the menu; the avatar sits at its foot.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tab-bar--open')).toHaveCount(1);
+  for (let i = 0; i < 12 && !(await avatar.evaluate((el) => el.classList.contains('focused'))); i++) {
+    await page.keyboard.press('ArrowDown');
   }
   await expect(avatar).toHaveClass(/\bfocused\b/);
   await page.keyboard.press('Enter');
@@ -210,96 +213,6 @@ test('switching on Live only persists, then applies when Movies is next opened',
   await expect(page.locator('.catalog-tile[data-item-id="20"]')).toContainText('Bravo Movie');
 });
 
-// Regression: with an empty query, recent searches drop down over Live, so the
-// view stack never reaches 'search' and a switch left Search on the old account.
-// Regression: recent searches waited out the box's slide, then opened over
-// an account menu opened meanwhile.
-test('an account menu opened while the search box slides out keeps recent searches closed', async ({ page }) => {
-  await seedTwoAccounts(page);
-  await routeLiveManifest(page);
-  await page.addInitScript(() => {
-    localStorage.setItem('iptv_search_history', JSON.stringify(['movie']));
-  });
-  await page.goto('/');
-  await liveLoaded(page);
-  await enterTab(page, 'search');
-  await openAccountMenu(page);
-  await expect(page.locator('.search-history-panel')).toBeHidden();
-
-  // Past the slide and its fallback timer.
-  await page.waitForTimeout(600);
-  await expect(page.locator('.account-menu')).toBeVisible();
-  await expect(page.locator('.search-history-panel')).toBeHidden();
-});
-
-test('closing an account menu over the search box hands the remote back to it', async ({ page }) => {
-  await seedTwoAccounts(page);
-  await routeLiveManifest(page);
-  await page.addInitScript(() => {
-    localStorage.setItem('iptv_search_history', JSON.stringify(['movie']));
-  });
-  await page.goto('/');
-  await liveLoaded(page);
-  await enterTab(page, 'search');
-  await expect(page.locator('.search-history-panel')).toBeVisible();
-
-  await openAccountMenu(page);
-  const avatar = await page.locator('.account-avatar').boundingBox();
-  await page.mouse.click(avatar!.x + avatar!.width / 2, avatar!.y + avatar!.height / 2);
-  await expect(page.locator('.account-menu')).toHaveCount(0);
-
-  await expect(page.locator('.tab-bar-search-input')).toBeFocused();
-  await expect(page.locator('.search-history-panel')).toBeVisible();
-  await page.keyboard.press('ArrowDown');
-  await expect(page.locator('.search-history-tile').first()).toHaveClass(/focused/);
-});
-
-test('a click past an account menu over recent searches leaves search, not into the view', async ({ page }) => {
-  await seedTwoAccounts(page);
-  await routeLiveManifest(page);
-  await page.addInitScript(() => {
-    localStorage.setItem('iptv_search_history', JSON.stringify(['movie']));
-  });
-  await page.goto('/');
-  await liveLoaded(page);
-  await enterTab(page, 'search');
-  await expect(page.locator('.search-history-panel')).toBeVisible();
-
-  await openAccountMenu(page);
-  await expect(page.locator('.search-history-panel')).toBeHidden();
-  await expect(page.locator('.search-history-scrim')).toBeVisible();
-  await page.mouse.click(400, 600);
-  await expect(page.locator('.account-menu')).toHaveCount(0);
-  await expect(page.locator('.tab-bar-search.expanded')).toHaveCount(0);
-  await expect(page.locator('.search-history-dropdown')).toBeHidden();
-  await liveLoaded(page);
-  await expect(page.locator('#view-player')).toBeHidden();
-});
-
-test('switching account while recent searches are open moves Search to the new account', async ({ page }) => {
-  await seedTwoAccounts(page);
-  await routeLiveManifest(page);
-  await page.addInitScript(() => {
-    localStorage.setItem('iptv_search_history', JSON.stringify(['movie']));
-  });
-  await page.goto('/');
-  await liveLoaded(page);
-  await enterTab(page, 'search');
-  await expect(page.locator('.search-history-panel')).toBeVisible();
-
-  await openAccountMenu(page);
-  await pickAccount(page, 'a2');
-  await expect(page.locator('.account-avatar')).toHaveText('B');
-
-  // The pointer took focus to the avatar; the box gets the remote back.
-  const input = page.locator('.tab-bar-search-input');
-  await expect(input).toBeFocused();
-  await expect(page.locator('.search-history-panel')).toBeVisible();
-  await page.keyboard.type('Movie');
-  await expect(page.locator('#view-search')).toContainText('Bravo Movie');
-  await expect(page.locator('#view-search')).not.toContainText('Alpha Movie');
-});
-
 test('a channel-list click that dismisses a pointer-opened menu hands the remote to the list', async ({ page }) => {
   await seedTwoAccounts(page);
   await routeLiveManifest(page);
@@ -308,14 +221,16 @@ test('a channel-list click that dismisses a pointer-opened menu hands the remote
 
   await openAccountMenu(page);
   await expect(page.locator('.account-menu-item.focused')).toHaveCount(1);
-  await page.locator('#view-channels .group-item').first().click();
+  // The dimmed content still takes the pointer: a click on a channel row.
+  await page.locator('#view-channels .channel-main [data-channel-index]').first().click();
   await expect(page.locator('.account-menu')).toHaveCount(0);
+  await expect(page.locator('.tab-bar--open')).toHaveCount(0);
   await expect(page.locator('.account-avatar')).not.toHaveClass(/focused/);
 
-  // D-pad now moves in the list instead of reopening the menu from the avatar.
+  // The click played the row; D-pad stays out of the menu.
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.account-menu')).toHaveCount(0);
-  await expect(page.locator('#view-channels .focused')).not.toHaveCount(0);
+  await expect(page.locator('.tab-bar--open')).toHaveCount(0);
 });
 
 test('the pointer moves the account menu ring, and Back from a remote-opened menu returns to the avatar', async ({ page }) => {
@@ -332,14 +247,6 @@ test('the pointer moves the account menu ring, and Back from a remote-opened men
   await expect(bravo).toHaveClass(/\bfocused\b/);
   await expect(page.locator('.focused:visible')).toHaveCount(1);
 
-  // The content under the open menu lights where the pointer rests, but the
-  // keys stay in the menu.
-  const row = page.locator('#view-channels .channel-main [data-channel-index]').nth(1);
-  const r = (await row.boundingBox())!;
-  await page.mouse.move(r.x + r.width / 2 + 2, r.y + r.height / 2);
-  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-  await expect(row).toHaveClass(/\bfocused\b/);
-  await expect(page.locator('#view-channels .focused')).toHaveCount(1);
   await expect(page.locator('[data-ring-owner]')).toHaveAttribute('data-focus-scope', 'tabbar.accounts');
   await page.keyboard.press('ArrowUp');
   await expect(page.locator('.account-menu-item[data-account-id="a1"]')).toHaveClass(/\bfocused\b/);
@@ -348,12 +255,5 @@ test('the pointer moves the account menu ring, and Back from a remote-opened men
   await page.keyboard.press('Escape');
   await expect(page.locator('.account-menu')).toHaveCount(0);
   await expect(page.locator('.account-avatar')).toHaveClass(/\bfocused\b/);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.tab-bar .focused')).toHaveCount(0);
-  // Back resumes the list on the row the pointer rested on.
-  await expect(row).toHaveClass(/\bfocused\b/);
-  await expect(page.locator('#view-channels .focused')).toHaveCount(1);
-  await page.keyboard.press('ArrowUp');
-  await expect(page.locator('#view-channels .channel-main [data-channel-index]').first()).toHaveClass(/\bfocused\b/);
   await expect(page.locator('.focused:visible')).toHaveCount(1);
 });

@@ -123,10 +123,13 @@ build constant; `scripts/sync-version.mjs` runs on `npm version`.
 - **Views** are plain `<div>`s in `index.html` (`channels`, `player`, `epg`,
   `settings`, `loading`, plus the Xtream `movies`/`series` catalogs and
   `search`) toggled with `show`/`hide` from `src/utils/dom.ts`.
-- **Sections & Xtream catalog** — a persistent `TabBar`
-  (`src/components/tab-bar.ts`) docks the **Live / Guide / Movies / Series /
-  Settings / Search** sections and hosts the multi-account avatar switcher
-  (`account-switcher.ts`); `App` owns section switching. Movies/Series
+- **Sections & Xtream catalog** — `TabBar` (`src/components/tab-bar.ts`)
+  is a hidden left menu of the **Search / Home / Movies / Series / Live /
+  Guide / Settings** sections that slides in only while it owns the keys
+  (Left off a view's left edge, Back at a section's root, or the pointer
+  at the screen's left edge; Back in it is the exit step). It hosts the
+  multi-account avatar switcher (`account-switcher.ts`); `App` owns
+  section switching. Movies/Series
   (`movies.ts`, `series.ts`) share the browse/grid/detail machinery in
   `CatalogView` (`catalog-view.ts`) over the per-account `xtream-catalog`
   cache, with a **Continue Watching** resume rail. `search.ts` ranks

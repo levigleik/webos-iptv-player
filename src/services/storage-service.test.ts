@@ -229,14 +229,14 @@ describe('StorageService', () => {
     expect(localStorage.getItem('iptv_live_preview')).toBeNull();
   });
 
-  it('shows the Guide tab by default and persists turning it off', () => {
-    expect(StorageService.getShowGuideTab()).toBe(true);
-    expect(localStorage.getItem('iptv_show_guide_tab')).toBeNull();
-    StorageService.setShowGuideTab(false);
-    expect(localStorage.getItem('iptv_show_guide_tab')).toBe('false');
+  it('leaves the Guide out of the menu by default and persists turning it on', () => {
     expect(StorageService.getShowGuideTab()).toBe(false);
+    expect(localStorage.getItem('iptv_show_guide_tab')).toBeNull();
     StorageService.setShowGuideTab(true);
+    expect(localStorage.getItem('iptv_show_guide_tab')).toBe('true');
     expect(StorageService.getShowGuideTab()).toBe(true);
+    StorageService.setShowGuideTab(false);
+    expect(StorageService.getShowGuideTab()).toBe(false);
   });
 
   it('validates and persists the animation mode', () => {

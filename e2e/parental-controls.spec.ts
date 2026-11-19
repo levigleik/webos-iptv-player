@@ -9,6 +9,7 @@ import {
   routeLiveManifest,
   routePlaylist,
   seedPlaylist,
+  openMenu,
 } from './helpers';
 import type { Page } from '@playwright/test';
 
@@ -433,6 +434,7 @@ test('lists live playlists in a column and switches the Xtream account from the 
   expect(Math.abs(edges.rule - edges.divider)).toBeLessThanOrEqual(1);
 
   // Picking an account in Live selects its playlist.
+  await openMenu(page);
   await view.locator('.account-avatar').click();
   // Only the manager's own switcher answers, not the tab bar's.
   await expect(page.locator('.tab-bar-account .account-menu')).toHaveCount(0);
@@ -449,6 +451,7 @@ test('lists live playlists in a column and switches the Xtream account from the 
   await expect(view.locator('[data-parental-group]').filter({ hasText: 'Cat A' })).toBeVisible();
 
   // Back closes the menu without leaving the manager.
+  await openMenu(page);
   await view.locator('.account-avatar').click();
   await expect(view.locator('.account-menu')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -469,6 +472,7 @@ test('the account menu opened from the D-pad shows one ring and Back returns it 
   await page.mouse.move(0, 0);
 
   const view = page.locator('#view-parental-controls');
+  await openMenu(page);
   const avatar = view.locator('.account-avatar');
   await page.keyboard.press('ArrowDown');
   for (let step = 0; step < 8 && !(await avatar.evaluate(el => el.classList.contains('focused'))); step++) {
@@ -499,6 +503,7 @@ test('closing the account menu with a click on the avatar lights the avatar unde
   await createPinFromSettings(page);
 
   const view = page.locator('#view-parental-controls');
+  await openMenu(page);
   const avatar = view.locator('.account-avatar');
   await avatar.click();
   await expect(view.locator('.account-menu')).toBeVisible();
@@ -1441,6 +1446,8 @@ test('the pointer on the account menu keeps one ring, and Back returns to the av
     await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   };
+
+  await openMenu(page);
 
   await view.locator('.account-avatar').click();
   await expect(view.locator('.account-menu')).toBeVisible();

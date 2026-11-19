@@ -6,7 +6,7 @@ import {
   seedPlaylist,
   PLAYLIST_URL,
   SAMPLE_M3U,
-  type Page,
+  type Page, enterTab,
 } from './helpers';
 
 interface StartupProbe {
@@ -344,7 +344,7 @@ test('a reload asked for during a background refresh shows its progress at once'
     await expect.poll(() => playlistRequests).toBe(2);
     await expect(page.locator('.tab-bar-progress.active')).toHaveCount(0);
 
-    await page.locator('.tab-bar-item[data-section="settings"]').click();
+    await enterTab(page, 'settings');
     await page.locator('#refresh-data').click();
     await expect(page.locator('.tab-bar-progress.active')).toHaveCount(1);
   } finally {

@@ -266,7 +266,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     this.focusScope = Focus.register({
       id: `${this.scopeName()}.catalog`,
       root: container,
-      leaveFor: { up: 'tabbar' },
+      leaveFor: { left: 'tabbar' },
       defaultKey: () => this.defaultKey(),
       resolve: (key) => this.resolveKey(key),
       has: (key) => this.hasKey(key),

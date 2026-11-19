@@ -142,7 +142,7 @@ nothing.
 **Playlists & accounts**
 
 - **M3U playlists** — load multiple M3U/M3U8 lists, auto-deduplicated, and temporarily disable a source without deleting its setup
-- **Xtream Codes accounts** — add or temporarily disable accounts, or switch between accounts from the top-bar avatar; playlists and EPG data are derived from their credentials
+- **Xtream Codes accounts** — add or temporarily disable accounts, or switch between accounts from the avatar in the menu; playlists and EPG data are derived from their credentials
 - **LAN setup** — configure sources and online subtitle settings or upload `.m3u` files from a phone on the same network by scanning a QR code ([LAN service](docs/lan-service.md))
 - **Scheduled refresh** — refresh channel lists, program guides, and Xtream Movies/Series catalogs on separate schedules, turn channel-list or guide refresh off, or reload everything on demand with Refresh All Data
 
@@ -346,7 +346,7 @@ Opens at http://localhost:3000. Video playback uses HLS.js, mpegts.js, and Shaka
 
 ## Settings
 
-Open with the **Blue** key or the **Settings** tab in the top bar. Sections:
+Open with the **Blue** key or **Settings** in the menu. Sections:
 
 - **Language** — follow the TV's system language when supported, or choose a language explicitly.
 - **Device Setup** — scan the QR code to configure the app from a phone, or open the shown URL on a computer and enter the pairing code.
@@ -376,7 +376,7 @@ Open with the **Blue** key or the **Settings** tab in the top bar. Sections:
 | Left | Open sidebar, then groups; move the seek target back when available | Move toward groups | Previous pane or day |
 | Right | Open menu; move the seek target forward while the OSD shows on seekable playback (press OK to show it) | Move toward channels | Next pane, day, or Reminder Manager |
 | OK/Enter | Toggle OSD; pause/resume; activate overlay | Select channel | Play channel/program or open Reminder Manager |
-| Back | Back out of sidebar/menu, then hide a paused OSD; stop & return | Exit app (press twice) | Close guide |
+| Back | Back out of sidebar/menu, then hide a paused OSD; stop & return | Open the menu | Close guide |
 | Red | Open EPG | Open EPG | — |
 | Blue | Open settings | Open settings | Open settings |
 | Yellow | Show OSD | Edit channel list | Search guide |
@@ -388,6 +388,12 @@ Open with the **Blue** key or the **Settings** tab in the top bar. Sections:
 
 Movies, Series, Search, Settings, and Reminder Manager use standard D-pad
 navigation; **Back** returns to the previous view.
+
+The section menu stays hidden while you browse. **Left** at a screen's left
+edge or **Back** at a section's first level opens it; Up/Down pick a section
+and Right or OK enters it. **Back** in the menu shows the exit hint, and
+**Back** again leaves the app. With the Magic Remote, move the pointer to
+the screen's left edge.
 
 ## Docs
 

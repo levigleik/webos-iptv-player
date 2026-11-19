@@ -73,7 +73,7 @@ export class Home {
     this.focusScope = Focus.register({
       id: 'home.catalog',
       root: container,
-      leaveFor: { up: 'tabbar' },
+      leaveFor: { left: 'tabbar' },
       defaultKey: () => this.firstTile()?.getAttribute('data-key') ?? null,
       reveal: key => this.reveal(key),
       concealOnLeave: true,

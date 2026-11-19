@@ -634,7 +634,7 @@ test.describe('Guide pointer and keys', () => {
       }).toBe(true);
 
       // The search box closed with Back leaves the keys on the bar over the Guide.
-      await page.locator('.tab-bar-item[data-section="search"]').click();
+      await enterTab(page, 'search');
       await expect(page.locator('.tab-bar-search-input')).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(page.locator('.tab-bar-item[data-section="epg"].focused')).toHaveCount(1);
@@ -711,9 +711,9 @@ test.describe('Guide pointer and keys', () => {
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator('#view-epg .epg-group-option.focused')).toHaveCount(1);
 
-    await page.locator('.tab-bar-item[data-section="live"]').click();
+    await enterTab(page, 'live');
     await liveLoaded(page);
-    await page.locator('.tab-bar-item[data-section="epg"]').click();
+    await enterTab(page, 'epg');
     await expect(page.locator('#view-epg')).toBeVisible();
     await page.keyboard.press('ArrowDown');
 

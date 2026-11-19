@@ -1,4 +1,4 @@
-import { test, expect, routeLiveManifest, neuterVideo, SAMPLE_M3U, enterTab, type Page, pressStepsAndReadPlayer, seedPointer, liveLoaded } from './helpers';
+import { test, expect, routeLiveManifest, neuterVideo, SAMPLE_M3U, enterTab, type Page, pressStepsAndReadPlayer, seedPointer, liveLoaded, openMenu } from './helpers';
 import { seedXtream } from './fixtures/xtream';
 
 // A minimal ASS body with one dialogue active from t=0, so assjs renders it as
@@ -1004,6 +1004,7 @@ async function openAccountMenuOverMovies(page: Page): Promise<void> {
   }
   await expect(page.locator('.tab-bar-item[data-section="movies"].focused')).toHaveCount(1);
   await expect(page.locator('#view-movies .catalog-tile').first()).toBeVisible();
+  await openMenu(page);
   const avatar = (await page.locator('.account-avatar').boundingBox())!;
   await page.mouse.click(avatar.x + avatar.width / 2, avatar.y + avatar.height / 2);
   await expect(page.locator('.account-menu')).toBeVisible();
@@ -1027,6 +1028,7 @@ test('a tile the pointer left under the account menu stays dark once the menu cl
   await expect(tile).toHaveClass(/\bfocused\b/);
   // Off the tiles onto empty catalog space, then the avatar closes the menu.
   await page.mouse.move(960, 300);
+  await openMenu(page);
   const avatar = (await page.locator('.account-avatar').boundingBox())!;
   await page.mouse.click(avatar.x + avatar.width / 2, avatar.y + avatar.height / 2);
   await expect(page.locator('.account-menu')).toBeHidden();

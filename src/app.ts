@@ -77,6 +77,8 @@ class App {
   private viewStack: ViewName[] = ['channels'];
   private backPressTime = 0;
   private viewBeforeSearch: ViewName | null = null;
+  // The section Settings returns to once saved or canceled.
+  private lastSection: Section = 'live';
   // Catalog views a search result deep-linked into a detail; restored on the
   // way back to the view Search opened over.
   private readonly searchDetailViews = new Set<'movies' | 'series'>();
@@ -293,7 +295,7 @@ class App {
 
     this.movies = new Movies(this.views.movies, {
       onRevealTabBar: () => this.leaveUp(),
-      onBack: () => this.goLive(),
+      onBack: () => this.openMenu(),
       onPlayVod: (req) => {
         this.player.playVod({
           ...req,
@@ -306,7 +308,7 @@ class App {
     });
     this.series = new Series(this.views.series, {
       onRevealTabBar: () => this.leaveUp(),
-      onBack: () => this.goLive(),
+      onBack: () => this.openMenu(),
       onPlayVod: (req) => {
         this.player.playVod({
           ...req,
@@ -319,7 +321,7 @@ class App {
     });
     this.home = new Home(this.views.home, {
       onRevealTabBar: () => this.leaveUp(),
-      onBack: () => this.goLive(),
+      onBack: () => this.openMenu(),
       // A title opens its detail in its own section; Back from it comes home.
       onOpenMovie: (account, vod) => {
         this.showView('movies');
@@ -348,7 +350,7 @@ class App {
       // Step back out to the search box, which a second Back closes.
       onBack: () => {
         if (this.tabBar.searchOpen) this.tabBar.focus();
-        else this.goLive();
+        else this.openMenu();
       },
       onPlayChannel: (idx, catchup) => { this.tabBar.blur(); this.playChannel(idx, catchup); },
       onOpenMovie: (account, vod) => {
@@ -417,6 +419,7 @@ class App {
         if (!this.lastSearchQuery.trim()) this.openHistoryDropdown();
       },
       onLockNow: () => ParentalControlService.lock('lock-now'),
+      onBack: () => this.pressBackToExit(),
     });
     this.tabBar.setGuideTab(StorageService.getShowGuideTab());
     this.tabBar.setTabOrder(StorageService.getTabOrder());
@@ -510,6 +513,23 @@ class App {
         err,
       );
       return false;
+    }
+  }
+
+  // Back at a section's root opens the menu on it; Back in the menu warns,
+  // and a third Back within the hint's time leaves the app.
+  private openMenu(): void {
+    if (this.tabBar.shown) this.tabBar.focus();
+    else this.pressBackToExit();
+  }
+
+  private pressBackToExit(): void {
+    const now = Date.now();
+    if (now - this.backPressTime < 3000) {
+      void this.exitApp();
+    } else {
+      this.backPressTime = now;
+      showToast(t('app.exitHint'));
     }
   }
 
@@ -1265,6 +1285,7 @@ class App {
     // player / EPG, which render edge-to-edge.
     const section = sectionForView(name);
     this.tabBar.setShown(section !== null);
+    if (section && section !== 'settings' && section !== 'search') this.lastSection = section;
 
     // Focus the channel entry point on entry — but not while the tab bar holds
     // focus (a live Left/Right preview updates the view beneath it without
@@ -1607,19 +1628,6 @@ class App {
     this.home.refresh();
   }
 
-  private goLive(): void {
-    this.home.deactivate();
-    this.movies.deactivate();
-    this.series.deactivate();
-    this.search.deactivate();
-    this.player.stop();
-    this.tabBar.setActive('live');
-    // Rows first: a list that loaded behind Home has none drawn yet, and the
-    // entry point would fall back to the edit button.
-    this.channelList.render();
-    this.showView('channels');
-  }
-
   // Sources the next Search open will read; an open Search stores its own.
   private searchPrewarmSources(): SearchPrewarmSource[] {
     const current = this.viewStack[this.viewStack.length - 1];
@@ -1852,15 +1860,22 @@ class App {
     };
     for (const name of Object.keys(this.views) as ViewName[]) {
       views.set(name, own[name]
-        ?? Focus.register({ id: `view.${name}`, root: this.views[name], leaveFor: { up: 'tabbar' } }));
+        ?? Focus.register({ id: `view.${name}`, root: this.views[name], leaveFor: { left: 'tabbar' } }));
     }
     Focus.setBase(() => views.get(current()) ?? null);
     Focus.install();
   }
 
-  // Up off a view's top edge: the keys go wherever the owner hands them.
+  // Up off a view's top edge reaches the search box over it, if open; the
+  // menu sits on the left, so only Left or Back opens it.
   private leaveUp(): void {
-    Focus.owner()?.leave('up');
+    if (this.tabBar.searchOpen) this.tabBar.focus();
+  }
+
+  // Where the keys rest, to tell whether a Left moved them.
+  private focusMark(view: ViewName): string {
+    const owner = Focus.owner();
+    return `${view}|${owner?.id ?? ''}|${owner?.focusKey ?? ''}`;
   }
 
   private handleKey(action: Action, event?: NumberEvent): void {
@@ -1968,9 +1983,7 @@ class App {
       if (currentView === 'settings') {
         if (this.settings.dismissDropdown()) return;
         if (this.settings.handleBack()) return;
-        this.tabBar.setActive('live');
-        this.channelList.render();
-        this.showView('channels');
+        this.openMenu();
         return;
       }
       if (currentView === 'reminders') {
@@ -1980,13 +1993,7 @@ class App {
       if (currentView === 'channels') {
         if (this.livePreview.handleBack()) return;
         if (this.channelList.handleBack()) return;
-        const now = Date.now();
-        if (now - this.backPressTime < 3000) {
-          void this.exitApp();
-        } else {
-          this.backPressTime = now;
-          showToast(t('app.exitHint'));
-        }
+        this.openMenu();
         return;
       }
     }
@@ -1994,6 +2001,11 @@ class App {
     // The first key into a section the pointer entered only shows its focus:
     // it must not act on an item nobody has seen yet.
     if (FocusRing.revealForKey(action)) return;
+
+    // A Left that moves nothing in a section view is off its left edge: the
+    // keys go to the menu there.
+    const leftEdge = action === 'left' && currentView !== 'player' && this.tabBar.shown
+      ? this.focusMark(currentView) : null;
 
     // Delegate to active view
     switch (currentView) {
@@ -2074,6 +2086,8 @@ class App {
         this.reminderManager.handleAction(action);
         break;
     }
+    if (leftEdge !== null && leftEdge === this.focusMark(currentView)
+        && !Focus.owner()?.leave('left')) this.tabBar.focus();
   }
 
   private initSidebarTrigger(): void {
@@ -2198,8 +2212,11 @@ class App {
     if (action === 'reload') {
       this.search.invalidateCatalog();
       await Promise.all([clearCachedPlaylist(), clearCachedCatalog()]);
+      // The reload shows Live while it runs; then back where Settings opened from.
+      const back = this.lastSection;
       this.showView('channels');
       await this.loadData(true);
+      if (this.isCurrentView('channels')) this.leaveSettings(back);
       return;
     }
     if (action === 'guide') this.reloadGuide();
@@ -2219,8 +2236,20 @@ class App {
         this.schedulePlaylistRefresh();
       }
     }
-    this.channelList.render();
-    this.showView('channels');
+    this.leaveSettings(this.lastSection);
+  }
+
+  // Back to the section Settings opened from, as if picked in the menu.
+  private leaveSettings(last: Section): void {
+    // The Guide opens with the Red button even while the menu hides it.
+    const section = last === 'epg' || this.tabBar.hasSection(last) ? last : 'live';
+    this.tabBar.setActive(section);
+    if (section === 'live') {
+      this.channelList.render();
+      this.showView('channels');
+      return;
+    }
+    this.switchSection(section);
   }
 }
 

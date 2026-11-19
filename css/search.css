@@ -5,7 +5,8 @@
   width: 1920px;
   height: 100%;
   box-sizing: border-box;
-  padding: 40px 80px 60px;
+  /* Clears the search box that sits over the view's top. */
+  padding: 124px 80px 60px;
   overflow-y: auto;
 }
 /* Rails bleed to both screen edges, posters resting on the left keyline;
@@ -205,8 +206,8 @@
   background: var(--accent);
 }
 
-/* Recent searches: a translucent panel hung from the tab bar's empty search
-   box over a dimmed view. The scrim stops below the bar, which stays live.
+/* Recent searches: a translucent panel hung from the empty search box over
+   a dimmed view. The scrim stops below the box, which stays live.
    Margins instead of flex `gap` so wrapped rows keep their spacing on
    gap-less engines; legacy-webos-overrides.css makes the panel opaque where
    backdrop-filter is missing. */

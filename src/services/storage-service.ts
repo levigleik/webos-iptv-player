@@ -1179,7 +1179,7 @@ export const StorageService = {
   },
 
   getShowGuideTab(): boolean {
-    return get<unknown>('show_guide_tab', true) !== false;
+    return get<unknown>('show_guide_tab', false) === true;
   },
   setShowGuideTab(val: boolean): void {
     set('show_guide_tab', val);

@@ -370,7 +370,7 @@ export class Search {
     this.focusScope = Focus.register({
       id: 'view.search',
       root: container,
-      leaveFor: { up: 'tabbar' },
+      leaveFor: { left: 'tabbar' },
       defaultKey: () => this.navKey(),
       resolve: (key) => this.resolveKey(key),
     });

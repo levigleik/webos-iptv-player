@@ -455,21 +455,21 @@ describe('Settings.render', () => {
     expect(onManageReminders).toHaveBeenCalledOnce();
   });
 
-  it('reorders the top-bar tabs and saves the new order', () => {
+  it('reorders the menu sections and saves the new order', () => {
     settings.render();
     const names = () => Array.from(container.querySelectorAll('.tab-order-name')).map(el => el.textContent);
-    expect(names()).toEqual(['Home', 'Live', 'Guide', 'Movies', 'Series', 'Settings']);
+    expect(names()).toEqual(['Home', 'Movies', 'Series', 'Live', 'Guide', 'Settings']);
 
     const rows = container.querySelectorAll<HTMLElement>('.tab-order-row');
     expect(rows[0].querySelector<HTMLButtonElement>('[data-move="-1"]')?.disabled).toBe(true);
     const moveUp = rows[1].querySelector<HTMLElement>('[data-move="-1"]')!;
     moveUp.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
     moveUp.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(names()).toEqual(['Live', 'Home', 'Guide', 'Movies', 'Series', 'Settings']);
+    expect(names()).toEqual(['Movies', 'Home', 'Series', 'Live', 'Guide', 'Settings']);
 
     click('#save-settings');
     expect(storageMock.setTabOrder).toHaveBeenCalledWith(
-      ['live', 'home', 'epg', 'movies', 'series', 'settings'],
+      ['movies', 'home', 'series', 'live', 'epg', 'settings'],
     );
   });
 
@@ -477,17 +477,17 @@ describe('Settings.render', () => {
     state.guideTab = false;
     settings.render();
     const names = () => Array.from(container.querySelectorAll('.tab-order-name')).map(el => el.textContent);
-    expect(names()).toEqual(['Home', 'Live', 'Movies', 'Series', 'Settings']);
+    expect(names()).toEqual(['Home', 'Movies', 'Series', 'Live', 'Settings']);
 
-    // Movies steps above Live, past the hidden Guide, which stays after Live.
-    const moveUp = container.querySelectorAll<HTMLElement>('.tab-order-row')[2]
+    // Settings steps above Live, past the hidden Guide, which stays after Live.
+    const moveUp = container.querySelectorAll<HTMLElement>('.tab-order-row')[4]
       .querySelector<HTMLElement>('[data-move="-1"]')!;
     moveUp.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
     moveUp.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(names()).toEqual(['Home', 'Movies', 'Live', 'Series', 'Settings']);
+    expect(names()).toEqual(['Home', 'Movies', 'Series', 'Settings', 'Live']);
 
     click('#guide-tab [data-value="on"]');
-    expect(names()).toEqual(['Home', 'Movies', 'Live', 'Guide', 'Series', 'Settings']);
+    expect(names()).toEqual(['Home', 'Movies', 'Series', 'Settings', 'Live', 'Guide']);
   });
 
   it('shows an empty hint when there are no playlists', () => {
@@ -1626,7 +1626,7 @@ describe('Settings.save', () => {
     const item = container.querySelector('#guide-tab')!.closest('.settings-item')!;
     expect(item.closest('[data-settings-category]')?.getAttribute('data-settings-category'))
       .toBe('appearance');
-    expect(item.querySelector('.settings-item-title')?.textContent).toBe('Guide tab');
+    expect(item.querySelector('.settings-item-title')?.textContent).toBe('Guide in menu');
     expect(item.querySelector('.toggle-option.active')?.getAttribute('data-value')).toBe('on');
 
     click('#guide-tab [data-value="off"]');

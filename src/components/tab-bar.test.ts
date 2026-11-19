@@ -15,6 +15,7 @@ let onSelectAccount: Mock<Handlers['onSelectAccount']>;
 let onAccountMenuOpen: Mock<Handlers['onAccountMenuOpen']>;
 let onAccountMenuClose: Mock<Handlers['onAccountMenuClose']>;
 let onLockNow: Mock<Handlers['onLockNow']>;
+let onBack: Mock<Handlers['onBack']>;
 let bar: TabBar;
 
 beforeEach(() => {
@@ -29,9 +30,10 @@ beforeEach(() => {
   onAccountMenuOpen = vi.fn<Handlers['onAccountMenuOpen']>();
   onAccountMenuClose = vi.fn<Handlers['onAccountMenuClose']>();
   onLockNow = vi.fn<Handlers['onLockNow']>();
+  onBack = vi.fn<Handlers['onBack']>();
   bar = new TabBar({
     onSwitch, onEnter, onSearchQuery, onSearchLeave, onSearchClose, onSelectAccount, onAccountMenuOpen, onAccountMenuClose,
-    onLockNow,
+    onLockNow, onBack,
   });
   bar.setSections(true); // Xtream by default
   bar.setShown(true);
@@ -48,25 +50,27 @@ const focusedLabel = () => {
   Focus.flush();
   return document.querySelector('.tab-bar-item.focused')?.textContent ?? null;
 };
+const isOpen = () => !!document.querySelector('.tab-bar.tab-bar--open');
 
 describe('TabBar', () => {
   it('renders the app title and the full section set for an Xtream account', () => {
     expect(bar.shown).toBe(true);
     expect(document.querySelector('.tab-bar-title')?.textContent).toBe('webOS IPTV Player');
-    expect(items()).toEqual(['Home', 'Live', 'Guide', 'Movies', 'Series', 'Settings', 'Search']);
+    expect(items()).toEqual(['Search', 'Home', 'Movies', 'Series', 'Live', 'Guide', 'Settings']);
     expect(focusedLabel()).toBe(null); // shown but not focused → no ring
+    expect(isOpen()).toBe(false);
     expect(document.body.classList.contains('tabbar-docked')).toBe(true);
   });
 
-  it('reorders tabs from a stored order, keeping Search at the end', () => {
+  it('reorders tabs from a stored order, keeping Search at the top', () => {
     bar.setTabOrder(['live', 'home', 'settings']);
     // Listed ids lead in that order; the rest keep their default places.
-    expect(items()).toEqual(['Live', 'Home', 'Settings', 'Guide', 'Movies', 'Series', 'Search']);
+    expect(items()).toEqual(['Search', 'Live', 'Home', 'Settings', 'Movies', 'Series', 'Guide']);
   });
 
-  it('marks the Guide tab and the Search magnifier with a color-key dot', () => {
+  it('marks the Guide and Search items with a color-key dot', () => {
     expect(document.querySelector('.tab-bar-item[data-section="epg"] .tab-bar-key-dot--red')).not.toBeNull();
-    expect(document.querySelector('.search-icon .tab-bar-key-dot--green')).not.toBeNull();
+    expect(document.querySelector('.tab-bar-item[data-section="search"] .tab-bar-key-dot--green')).not.toBeNull();
   });
 
   it('openSearch expands the inline search box like the magnifier', () => {
@@ -78,24 +82,24 @@ describe('TabBar', () => {
 
   it('renders only Live/Guide/Settings/Search for an M3U-only account', () => {
     bar.setSections(false);
-    expect(items()).toEqual(['Live', 'Guide', 'Settings', 'Search']);
+    expect(items()).toEqual(['Search', 'Live', 'Guide', 'Settings']);
   });
 
   it('hides the Guide tab when it is turned off, for Xtream and M3U-only alike', () => {
     bar.setGuideTab(false);
-    expect(items()).toEqual(['Home', 'Live', 'Movies', 'Series', 'Settings', 'Search']);
+    expect(items()).toEqual(['Search', 'Home', 'Movies', 'Series', 'Live', 'Settings']);
     bar.setSections(false);
-    expect(items()).toEqual(['Live', 'Settings', 'Search']);
+    expect(items()).toEqual(['Search', 'Live', 'Settings']);
     bar.setGuideTab(true);
-    expect(items()).toEqual(['Live', 'Guide', 'Settings', 'Search']);
+    expect(items()).toEqual(['Search', 'Live', 'Guide', 'Settings']);
   });
 
-  it('moves Right from Live straight to Movies while the Guide tab is hidden', () => {
+  it('moves Down from Live straight to Settings while the Guide tab is hidden', () => {
     bar.setGuideTab(false);
     bar.focus();
-    press('right');
-    expect(focusedLabel()).toBe('Movies');
-    expect(onSwitch).toHaveBeenLastCalledWith('movies');
+    press('down');
+    expect(focusedLabel()).toBe('Settings');
+    expect(onSwitch).toHaveBeenLastCalledWith('settings');
   });
 
   it('keeps the Guide as the open section, with no tab marked, when the Red button opens it with its tab hidden', () => {
@@ -105,10 +109,13 @@ describe('TabBar', () => {
     expect(document.querySelector('.tab-bar-item.active')).toBeNull();
   });
 
-  it('focus() puts the ring on the active tab', () => {
+  it('focus() opens the menu with the ring on the active section', () => {
     bar.focus();
     expect(bar.focused).toBe(true);
+    expect(isOpen()).toBe(true);
     expect(focusedLabel()).toBe('Live');
+    bar.blur();
+    expect(isOpen()).toBe(false);
   });
 
   it('blur() gives up focus so later input is no longer captured', () => {
@@ -121,63 +128,79 @@ describe('TabBar', () => {
     expect(onEnter).not.toHaveBeenCalled();
   });
 
-  it('right/left switch the active section live and call onSwitch, staying focused', () => {
+  it('down/up switch the active section live and call onSwitch, staying focused', () => {
     bar.focus();
-    press('right');
+    press('down');
     expect(focusedLabel()).toBe('Guide');
     expect(bar.focused).toBe(true);
     expect(onSwitch).toHaveBeenLastCalledWith('epg');
-    press('right');
-    expect(onSwitch).toHaveBeenLastCalledWith('movies');
-    press('left');
+    press('down');
+    expect(onSwitch).toHaveBeenLastCalledWith('settings');
+    press('up');
     expect(onSwitch).toHaveBeenLastCalledWith('epg');
     expect(bar.focused).toBe(true);
   });
 
-  it('right from Live on an M3U account skips to Guide then Settings (no Movies/Series)', () => {
+  it('down from Live on an M3U account steps to Guide then Settings (no Movies/Series)', () => {
     bar.setSections(false);
     bar.focus();
-    press('right');
+    press('down');
     expect(onSwitch).toHaveBeenLastCalledWith('epg');
-    press('right');
+    press('down');
     expect(onSwitch).toHaveBeenLastCalledWith('settings');
   });
 
-  it('down/select enters the active section and drops focus', () => {
+  it('select enters the active section and closes the menu', () => {
     bar.focus();
-    press('right');   // → guide (live switch)
+    press('down');   // → guide (live switch)
     press('select');
     expect(onEnter).toHaveBeenCalledWith('epg', 'key');
     expect(bar.focused).toBe(false);
+    expect(isOpen()).toBe(false);
     expect(focusedLabel()).toBe(null);
   });
 
-  it('back drops focus back into the content it came from', () => {
+  it('back asks the host to step toward leaving, keeping the menu open', () => {
     bar.focus();
     press('back');
-    expect(onEnter).toHaveBeenCalledWith('live', 'key');
-    expect(bar.focused).toBe(false);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onEnter).not.toHaveBeenCalled();
+    expect(bar.focused).toBe(true);
+    expect(isOpen()).toBe(true);
   });
 
-  it('Down enters the shown section by key, whether or not the bar switched away and back', () => {
-    bar.focus();
-    press('down');
-    expect(onEnter).toHaveBeenLastCalledWith('live', 'key');
-
+  it('Right enters the shown section by key, whether or not the menu switched away and back', () => {
     bar.focus();
     press('right');
-    press('left');
+    expect(onEnter).toHaveBeenLastCalledWith('live', 'key');
+
+    bar.focus();
     press('down');
+    press('up');
+    press('right');
     expect(onEnter).toHaveBeenLastCalledWith('live', 'key');
   });
 
-  it('up is a no-op on the bar (topmost)', () => {
+  it('Up stops at Search, the top item, and Left does nothing', () => {
+    bar.setActive('home');
     bar.focus();
     press('up');
+    expect(focusedLabel()).toBe('Search');
+    press('up');
+    press('left');
     expect(bar.focused).toBe(true);
-    expect(focusedLabel()).toBe('Live');
+    expect(focusedLabel()).toBe('Search');
+    expect(onSwitch).toHaveBeenCalledTimes(1);
     expect(onEnter).not.toHaveBeenCalled();
-    expect(onSwitch).not.toHaveBeenCalled();
+  });
+
+  it('Right on Search expands the search box', () => {
+    bar.setActive('home');
+    bar.focus();
+    press('up');
+    press('right');
+    expect(bar.searchOpen).toBe(true);
+    expect(onEnter).toHaveBeenCalledWith('search', 'key');
   });
 
   it('ignores key input while not focused', () => {
@@ -205,7 +228,7 @@ describe('TabBar', () => {
 
   it('enters a tab on a pointer click by coordinate hit-test', () => {
     bar.init();
-    const seriesBtn = document.querySelectorAll('.tab-bar-item')[4] as HTMLElement;
+    const seriesBtn = document.querySelector('.tab-bar-item[data-section="series"]') as HTMLElement;
     seriesBtn.getBoundingClientRect = () =>
       ({ left: 200, top: 0, width: 100, height: 40, right: 300, bottom: 40, x: 200, y: 0, toJSON() {} }) as DOMRect;
     const origFromPoint = document.elementFromPoint;
@@ -216,23 +239,56 @@ describe('TabBar', () => {
     expect(bar.focused).toBe(false);
   });
 
-  it('takes the keys when a content scope leaves upward, and only while shown', () => {
+  it('takes the keys when a content scope leaves to the left, and only while shown', () => {
     const view = document.createElement('div');
     document.body.appendChild(view);
-    const content = Focus.register({ id: 'view.test', root: view, leaveFor: { up: 'tabbar' } });
+    const content = Focus.register({ id: 'view.test', root: view, leaveFor: { left: 'tabbar' } });
     Focus.setBase(() => content);
     bar.setActive('settings');
 
-    expect(content.leave('up')).toBe(true);
+    expect(content.leave('left')).toBe(true);
     expect(bar.focused).toBe(true);
     expect(Focus.owner()?.id).toBe('tabbar');
     expect(focusedLabel()).toBe('Settings');
 
-    press('back');
+    press('right');
     expect(Focus.owner()).toBe(content);
     bar.setShown(false);
-    expect(content.leave('up')).toBe(false);
+    expect(content.leave('left')).toBe(false);
     expect(bar.focused).toBe(false);
+  });
+
+  describe('pointer at the left edge', () => {
+    const moveTo = (clientX: number) => document.dispatchEvent(
+      new CustomEvent('nav:pointermove', { detail: { clientX, clientY: 500 } }));
+    let content: ReturnType<typeof Focus.register>;
+    beforeEach(() => {
+      bar.init();
+      const view = document.createElement('div');
+      document.body.appendChild(view);
+      content = Focus.register({ id: 'view.test', root: view });
+      Focus.setBase(() => content);
+    });
+
+    it('opens the menu on the active section', () => {
+      moveTo(200);
+      expect(bar.focused).toBe(false);
+      moveTo(4);
+      expect(bar.focused).toBe(true);
+      expect(isOpen()).toBe(true);
+      expect(focusedLabel()).toBe('Live');
+    });
+
+    it('leaves a prompt that holds the keys alone', () => {
+      const prompt = document.createElement('div');
+      document.body.appendChild(prompt);
+      const scope = Focus.register({ id: 'prompt.test', root: prompt, restrict: 'self-only', tier: Tier.prompt });
+      Focus.push(scope);
+      moveTo(0);
+      expect(bar.focused).toBe(false);
+      expect(Focus.owner()).toBe(scope);
+      Focus.pop(scope);
+    });
   });
 
   describe('pointer hover on content', () => {
@@ -346,9 +402,9 @@ describe('TabBar', () => {
     it('keeps the keys in the open account menu', () => {
       bar.setAccounts([{ id: 'a1', name: 'Alpha', url: 'http://host/a', source: 'xtream',
         xtream: { username: 'u', password: 'p' } }], 'a1');
-      bar.setActive('search');
+      bar.setActive('settings');
       bar.focus();
-      press('right');
+      press('down');
       press('select');
       expect(bar.accountMenuOpen).toBe(true);
       hover(row);
@@ -362,9 +418,9 @@ describe('TabBar', () => {
       { id: 'a1', name: 'Alpha', url: 'http://host/a', source: 'xtream', xtream: { username: 'u', password: 'p' } },
       { id: 'a2', name: 'Bravo', url: 'http://host/a', source: 'xtream', xtream: { username: 'u', password: 'p' } },
     ], 'a1');
-    bar.setActive('home');
+    bar.setActive('settings');
     bar.focus();
-    press('left');
+    press('down');
     press('select');
     expect(bar.accountMenuOpen).toBe(true);
     expect(Focus.owner()?.id).toBe('tabbar.accounts');
@@ -372,8 +428,8 @@ describe('TabBar', () => {
     expect(bar.accountMenuOpen).toBe(false);
     expect(Focus.owner()?.id).toBe('tabbar');
     expect(onAccountMenuClose).toHaveBeenCalledWith('host', undefined);
-    press('right');
-    expect(onSwitch).toHaveBeenLastCalledWith('live');
+    press('up');
+    expect(onSwitch).toHaveBeenLastCalledWith('epg');
   });
 });
 
@@ -381,15 +437,24 @@ describe('TabBar inline search', () => {
   const input = () => document.querySelector<HTMLInputElement>('.tab-bar-search-input');
   const expanded = () => !!document.querySelector('.tab-bar-search.expanded');
 
-  it('Down after closing the box resumes the view it was opened over', () => {
+  it('Right after closing the box resumes the view it was opened over', () => {
     onSearchClose.mockImplementation(() => bar.setActive('movies'));
     bar.setActive('search');
     bar.focus();
     press('select');
     press('back');
     expect(bar.focused).toBe(true);
-    press('down');
+    expect(isOpen()).toBe(true);
+    press('right');
     expect(onEnter).toHaveBeenLastCalledWith('movies', 'key');
+  });
+
+  it('slides the menu away while the box takes the typing', () => {
+    bar.setActive('search');
+    bar.focus();
+    press('select');
+    expect(bar.focused).toBe(true);
+    expect(isOpen()).toBe(false);
   });
 
   it('Select on the Search tab expands the inline box (without switching views yet)', () => {
@@ -545,7 +610,7 @@ describe('TabBar inline search', () => {
 
   it('a second click on the magnifier collapses the box (toggle)', () => {
     bar.init();
-    const icon = document.querySelector('.tab-bar-search .search-icon') as HTMLElement;
+    const icon = document.querySelector('.tab-bar-item[data-section="search"]') as HTMLElement;
     icon.getBoundingClientRect = () =>
       ({ left: 900, top: 0, width: 44, height: 44, right: 944, bottom: 44, x: 900, y: 0, toJSON() {} }) as DOMRect;
     const orig = document.elementFromPoint;
@@ -557,20 +622,16 @@ describe('TabBar inline search', () => {
     document.elementFromPoint = orig;
   });
 
-  it('caps the expanded box width so it does not span the whole bar (M3U-only leaves a big gap)', () => {
-    bar.setSections(false); // M3U-only: only Live / Guide / Settings / Search, so the gap is largest
+  it('opens the box to its fixed width and hangs dropdowns from its settled edge', () => {
     bar.setActive('search');
     bar.focus();
     press('select'); // expands
     const box = document.querySelector<HTMLInputElement>('.tab-bar-search-input')!;
-    const icon = document.querySelector<HTMLElement>('.tab-bar-search .search-icon')!;
-    const settings = document.querySelector<HTMLElement>('.tab-bar-item[data-section="settings"]')!;
-    const rect = (left: number, right: number): DOMRect =>
-      ({ left, right, top: 0, bottom: 44, width: right - left, height: 44, x: left, y: 0, toJSON() {} }) as DOMRect;
-    icon.getBoundingClientRect = () => rect(1760, 1804);
-    settings.getBoundingClientRect = () => rect(120, 240); // far left → a ~1500px gap the old code would fill
-    (bar as unknown as { setSearchWidth(i: HTMLInputElement): void }).setSearchWidth(box);
     expect(parseInt(box.style.width, 10)).toBe(SEARCH_INPUT_MAX_WIDTH);
+    // Still sliding open: the anchor reads the target width, not the current one.
+    box.getBoundingClientRect = () =>
+      ({ left: 80, right: 200, top: 32, bottom: 92, width: 120, height: 60, x: 80, y: 32, toJSON() {} }) as DOMRect;
+    expect(bar.searchAnchor()).toEqual({ right: 80 + SEARCH_INPUT_MAX_WIDTH, bottom: 92, width: SEARCH_INPUT_MAX_WIDTH });
   });
 });
 
@@ -580,7 +641,7 @@ describe('TabBar account switcher', () => {
   const A = [acct('a1', 'Alpha'), acct('a2', 'Bravo')];
   const avatar = () => { Focus.flush(); return document.querySelector<HTMLElement>('.account-avatar'); };
 
-  it('shows the avatar to the right of search when ≥1 Xtream account exists', () => {
+  it('shows the avatar at the foot of the menu when ≥1 Xtream account exists', () => {
     bar.setAccounts(A, 'a1');
     expect(avatar()?.textContent).toBe('A');
   });
@@ -590,44 +651,46 @@ describe('TabBar account switcher', () => {
     expect(avatar()).toBe(null);
   });
 
-  it('Right from Search focuses the avatar without switching sections', () => {
+  it('Down past Settings focuses the avatar without switching sections', () => {
     bar.setAccounts(A, 'a1');
-    bar.setActive('search');
+    bar.setActive('settings');
     bar.focus();
     onSwitch.mockClear();
-    press('right'); // Search -> account
+    press('down'); // Settings -> account
     expect(avatar()?.classList.contains('focused')).toBe(true);
     expect(onSwitch).not.toHaveBeenCalled();
   });
 
-  it('Right back off the avatar onto the shown section neither switches nor forgets it', () => {
+  it('Up off the avatar onto the shown section neither switches nor forgets it', () => {
     bar.setAccounts(A, 'a1');
-    bar.setActive('home');
+    bar.setActive('settings');
     bar.focus();
     onSwitch.mockClear();
-    press('left'); // Home -> account
+    press('down'); // Settings -> account
     expect(avatar()?.classList.contains('focused')).toBe(true);
-    press('right'); // back onto Home
-    expect(focusedLabel()).toBe('Home');
+    press('up'); // back onto Settings
+    expect(focusedLabel()).toBe('Settings');
     expect(onSwitch).not.toHaveBeenCalled();
+    press('right');
+    expect(onEnter).toHaveBeenLastCalledWith('settings', 'key');
+  });
+
+  it('Down stops at the avatar, the last item', () => {
+    bar.setAccounts(A, 'a1');
+    bar.setActive('settings');
+    bar.focus();
+    onSwitch.mockClear();
+    press('down'); // -> account
     press('down');
-    expect(onEnter).toHaveBeenLastCalledWith('home', 'key');
-  });
-
-  it('Right past the avatar wraps back to the first tab', () => {
-    bar.setAccounts(A, 'a1');
-    bar.setActive('search');
-    bar.focus();
-    press('right'); // -> account
-    press('right'); // wrap -> home
-    expect(onSwitch).toHaveBeenLastCalledWith('home');
+    expect(avatar()?.classList.contains('focused')).toBe(true);
+    expect(onSwitch).not.toHaveBeenCalled();
   });
 
   it('Select on the avatar opens the menu; Select on a row fires onSelectAccount', () => {
     bar.setAccounts(A, 'a1');
-    bar.setActive('search');
+    bar.setActive('settings');
     bar.focus();
-    press('right'); // -> account
+    press('down'); // -> account
     press('select'); // open menu
     expect(document.querySelector('.account-menu')).not.toBe(null);
     press('down');   // highlight Bravo
@@ -667,22 +730,23 @@ describe('TabBar account switcher', () => {
       expect(avatar()?.classList.contains('focused')).toBe(true);
     });
 
-    it('Back after a pointer-opened menu resumes the shown section', () => {
+    it('Back after a pointer-opened menu closes it, then steps toward leaving', () => {
       bar.setAccounts(A, 'a1');
       bar.setActive('settings');
       clickOn(avatar()!);
       press('back'); // closes the menu; the bar stays on the avatar
       expect(bar.accountMenuOpen).toBe(false);
       expect(bar.focused).toBe(true);
+      expect(onBack).not.toHaveBeenCalled();
       press('back');
-      expect(onEnter).toHaveBeenLastCalledWith('settings', 'key');
+      expect(onBack).toHaveBeenCalledTimes(1);
     });
 
     it('logs mode=pointer even when the D-pad already rests on the avatar', () => {
       bar.setAccounts(A, 'a1');
-      bar.setActive('search');
+      bar.setActive('settings');
       bar.focus();
-      press('right'); // -> account
+      press('down'); // -> account
       const lines = logLines(() => clickOn(avatar()!));
       expect(lines.filter((l) => l.includes('event=account.menu.opened')).pop()).toContain('mode=pointer');
     });
@@ -748,7 +812,7 @@ describe('TabBar account switcher', () => {
       document.body.innerHTML = '';
       bar = new TabBar({
         onSwitch, onEnter, onSearchQuery, onSearchLeave, onSearchClose, onSelectAccount, onAccountMenuOpen,
-        onAccountMenuClose, onLockNow,
+        onAccountMenuClose, onLockNow, onBack,
       });
       bar.init();
       bar.setSections(true);
@@ -776,9 +840,9 @@ describe('TabBar account switcher', () => {
 
   it('logs a D-pad open of the account menu as mode=key', () => {
     bar.setAccounts(A, 'a1');
-    bar.setActive('search');
+    bar.setActive('settings');
     bar.focus();
-    press('right');
+    press('down');
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
     press('select');
     const lines = spy.mock.calls.map((args) => args.join(' '));
@@ -804,9 +868,9 @@ describe('TabBar account switcher', () => {
 
   it('hiding the bar closes an open account menu', () => {
     bar.setAccounts(A, 'a1');
-    bar.setActive('search');
+    bar.setActive('settings');
     bar.focus();
-    press('right');
+    press('down');
     press('select');
     expect(document.querySelector('.account-menu')).not.toBe(null);
     bar.setShown(false);
@@ -818,23 +882,23 @@ describe('TabBar account switcher', () => {
 describe('TabBar parental lock', () => {
   const lock = () => { Focus.flush(); return document.querySelector<HTMLElement>('[data-lock-now]'); };
 
-  it('shows Lock now only during an unlock session, between Search and the avatar', () => {
+  it('shows Lock now only during an unlock session, between Settings and the avatar', () => {
     expect(lock()).toBe(null);
     bar.setAccounts([{ id: 'a1', name: 'Alpha', url: 'http://host/a', source: 'xtream',
       xtream: { username: 'u', password: 'p' } }], 'a1');
     bar.setParentalSession(true);
     expect(lock()?.textContent).toBe('Lock now');
 
-    bar.setActive('search');
+    bar.setActive('settings');
     bar.focus();
     onSwitch.mockClear();
-    press('right');
+    press('down');
     expect(lock()?.classList.contains('focused')).toBe(true);
     expect(onSwitch).not.toHaveBeenCalled();
     press('select');
     expect(onLockNow).toHaveBeenCalledTimes(1);
 
-    press('right');
+    press('down');
     Focus.flush();
     expect(document.querySelector('.account-avatar')?.classList.contains('focused')).toBe(true);
 

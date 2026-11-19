@@ -9,6 +9,7 @@ import {
   routeLiveManifest,
   measureRowTextFit,
   type Page,
+  openMenu,
 } from './helpers';
 import { seedXtream } from './fixtures/xtream';
 
@@ -1404,6 +1405,8 @@ test('a control hovered while the account menu held the keys lights once it hand
   await page.goto('/');
   await liveLoaded(page);
   await expect(page.locator('#view-channels .group-item').first()).toBeVisible();
+
+  await openMenu(page);
 
   await page.locator('.account-avatar').click();
   await hoverCenter(page, '#view-channels .group-item[data-group-position="0"]');

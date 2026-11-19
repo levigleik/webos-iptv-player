@@ -156,13 +156,31 @@ export async function seedPlaylist(page: Page, url = PLAYLIST_URL): Promise<void
   }, url);
 }
 
-/** Enter a section via the docked tab bar (always visible for an Xtream account).
- *  Uses a coordinate mouse press so the click carries clientX/clientY for the tab
- *  bar's coordinate hit-test. */
+/** Slide the side menu in with the pointer at the screen's left edge. */
+export async function openMenu(page: Page): Promise<void> {
+  if (await page.locator('.tab-bar--open').count() > 0) return;
+  // After a key, KeyHandler takes the first mousemove as a seed, not a move.
+  await page.mouse.move(600, 540);
+  await page.mouse.move(4, 540);
+  // A slow (throttled) page may still be settling its first view: Back at a
+  // section's root opens the menu too.
+  if (!await page.locator('.tab-bar--open').count()) {
+    await page.waitForTimeout(300);
+    if (!await page.locator('.tab-bar--open').count()) await page.keyboard.press('Escape');
+  }
+  await expect(page.locator('.tab-bar--open')).toHaveCount(1);
+  // The panel slides in under data-animation=full; wait for it to rest.
+  await expect.poll(async () => (await page.locator('.tab-bar-inner').boundingBox())?.x ?? -1)
+    .toBeGreaterThanOrEqual(0);
+}
+
+/** Enter a section from the side menu. Uses a coordinate mouse press so the
+ *  click carries clientX/clientY for the menu's coordinate hit-test. */
 export async function enterTab(
   page: Page,
   section: 'home' | 'live' | 'epg' | 'movies' | 'series' | 'settings' | 'search',
 ): Promise<void> {
+  await openMenu(page);
   const tab = page.locator(`.tab-bar-item[data-section="${section}"]`);
   await expect(tab).toBeVisible();
   const box = await tab.boundingBox();
@@ -219,6 +237,11 @@ export const test = base.extend({
       await page.addInitScript(removeApis, POST_TARGET_APIS);
     }
     await stubUploadService(page);
+    // The menu hides the Guide by default, so Red would ask first; specs that
+    // open the Guide expect it to show at once, and the hidden case sets this.
+    await page.addInitScript(() => {
+      if (localStorage.getItem('iptv_show_guide_tab') === null) localStorage.setItem('iptv_show_guide_tab', 'true');
+    });
     const ringFailures = await auditRings(page, process.env.RING_AUDIT,
       `${testInfo.project.name} › ${testInfo.titlePath.slice(1).join(' › ')}`);
     await use(page);
@@ -345,15 +368,23 @@ function installRingAudit(recordNone: boolean): void {
 export const isChromium53 = (): boolean => test.info().project.name === 'chromium-53-simulation';
 
 // Live shows at once; its playlist has loaded when the progress bar ends.
-// An Xtream account starts on Home, which Back leaves for Live.
+// An Xtream account starts on Home: Back opens the menu, Down walks it to
+// Live, and Right hands Live the keys.
 export async function liveLoaded(page: Page): Promise<void> {
   const shown = page.locator('#view-home:visible, #view-channels:visible');
   await expect(shown).toHaveCount(1);
   await expect(page.locator('.tab-bar-progress.active')).toHaveCount(0);
   if (await page.locator('#view-home').isVisible()) {
     await page.keyboard.press('Escape');
-    // After a key, KeyHandler takes the first mousemove as a seed, not a move.
-    await page.mouse.move(0, 0);
+    await expect(page.locator('.tab-bar--open')).toHaveCount(1);
+    const focusedSection = () => page.locator('.tab-bar-item.focused').getAttribute('data-section');
+    for (let i = 0; i < 8 && await focusedSection() !== 'live'; i++) await page.keyboard.press('ArrowDown');
+    await expect(page.locator('#view-channels')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.tab-bar--open')).toHaveCount(0);
+    // After a key, KeyHandler takes the first mousemove as a seed, not a move;
+    // seed it away from the left edge, where the pointer opens the menu.
+    await page.mouse.move(1919, 0);
     // Live takes the keys on its entry point before a test presses on.
     await expect(page.locator('#view-channels .focused').first()).toBeVisible();
   }

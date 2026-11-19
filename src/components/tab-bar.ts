@@ -2,7 +2,7 @@ import type { Action, PlaylistEntry } from '../types';
 import { html, raw } from '../utils/dom';
 import { morph } from '../utils/morph';
 import { CONFIG } from '../config';
-import { SEARCH_ICON, UNLOCK_ICON } from './icons';
+import { UNLOCK_ICON } from './icons';
 import { AccountSwitcher, type AccountMenuCloseReason } from './account-switcher';
 
 // `outside` is narrowed to a click on focusable content, which takes input and
@@ -15,8 +15,8 @@ import { Focus, Tier, type FocusScope } from '../navigation/focus-scope';
 
 // Cap for the expanded inline search box.
 export const SEARCH_INPUT_MAX_WIDTH = 600;
-// `.tab-bar-search.expanded .tab-bar-search-input` margin-right in tab-bar.css.
-const SEARCH_INPUT_GAP = 14;
+// The pointer this close to the screen's left edge slides the menu out.
+const EDGE_REVEAL_PX = 12;
 // A little past the box's 260 ms width transition, in case transitionend never fires.
 const SEARCH_EXPAND_FALLBACK_MS = 320;
 
@@ -28,10 +28,10 @@ type SearchCollapseReason = 'toggle' | 'back' | 'escape' | 'dismiss' | 'hidden' 
 // to, and whether it needs an Xtream account.
 export const SECTIONS = [
   { id: 'home', labelKey: 'nav.home', view: 'home', xtreamOnly: true },
-  { id: 'live', labelKey: 'nav.live', view: 'channels', xtreamOnly: false },
-  { id: 'epg', labelKey: 'nav.epg', view: 'epg', xtreamOnly: false },
   { id: 'movies', labelKey: 'nav.movies', view: 'movies', xtreamOnly: true },
   { id: 'series', labelKey: 'nav.series', view: 'series', xtreamOnly: true },
+  { id: 'live', labelKey: 'nav.live', view: 'channels', xtreamOnly: false },
+  { id: 'epg', labelKey: 'nav.epg', view: 'epg', xtreamOnly: false },
   { id: 'settings', labelKey: 'nav.settings', view: 'settings', xtreamOnly: false },
   { id: 'search', labelKey: 'nav.search', view: 'search', xtreamOnly: false },
 ] as const;
@@ -44,7 +44,7 @@ type SectionDef = typeof SECTIONS[number];
 const FULL_SECTIONS: readonly SectionDef[] = SECTIONS;
 const LITE_SECTIONS: readonly SectionDef[] = SECTIONS.filter((s) => !s.xtreamOnly);
 
-// The tabs a viewer may reorder; the Search magnifier stays at the bar's end.
+// The tabs a viewer may reorder; Search stays at the top of the menu.
 export const ORDERABLE_SECTIONS: readonly SectionDef[] = SECTIONS.filter((s) => s.id !== 'search');
 
 // A stored order, repaired: unknown and repeated ids drop out, and a tab it
@@ -88,13 +88,30 @@ interface TabBarHandlers {
   onAccountMenuClose: (reason: TabBarAccountMenuCloseReason, hit?: Element) => void;
   // End a parental unlock session before it times out.
   onLockNow: () => void;
+  // Back while the menu holds the keys: the step toward leaving the app.
+  onBack: () => void;
 }
 
-// Persistent, docked top section bar (hidden on the full-screen player / EPG).
-// Content owns focus by default; D-pad Up off a view's top edge pushes the
-// bar's `tabbar` scope onto the active tab, Left/Right switch section live,
-// Down/Select/Back pop it and hand the keys back into the content. The
-// Search tab expands an inline input instead of switching.
+const SECTION_ICONS: Record<Section, string> = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  movies: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4"/>',
+  series: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M6 3h12"/>',
+  live: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 3l4 4 4-4"/>',
+  epg: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+};
+
+function sectionIcon(id: Section): string {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${SECTION_ICONS[id]}</svg>`;
+}
+
+// Hidden side menu, docked on every section view (never on the player).
+// Content owns focus by default; Left off a view's left edge, or Back at a
+// section's root, opens the menu on the active section. Up/Down switch
+// section live, Right/Select hand the keys back into the content, and Back
+// in the menu is the step toward leaving the app. Search expands an input
+// over the top of the content instead of switching.
 export class TabBar {
   private el: HTMLElement | null = null;
   private handlers: TabBarHandlers;
@@ -165,7 +182,16 @@ export class TabBar {
     this._focused = focused;
     if (focused) Focus.push(this.scope);
     else Focus.pop(this.scope);
+    this.syncOpen();
   }
+
+  // The panel shows only while it holds the keys; typing in the search box
+  // keeps them but slides the panel away from the box and its results.
+  private syncOpen(): void {
+    this.el?.classList.toggle('tab-bar--open', this._focused && !this.searchExpanded);
+  }
+
+  get open(): boolean { return this._focused && !this.searchExpanded; }
 
   // Shown while a parental PIN entry keeps locked content open.
   setParentalSession(active: boolean): void {
@@ -191,6 +217,11 @@ export class TabBar {
 
   get hasGuideTab(): boolean { return this.guideTab; }
 
+  // Whether the menu lists the section (Movies and Series need an Xtream source).
+  hasSection(section: Section): boolean {
+    return this.sections.some((s) => s.id === section);
+  }
+
   setTabOrder(order: readonly string[]): void {
     const next = orderSections(order);
     if (next.join() === this.order.join()) return;
@@ -206,7 +237,7 @@ export class TabBar {
 
   private applySections(): void {
     const base = this.hasXtream ? FULL_SECTIONS : LITE_SECTIONS;
-    const rank = (s: SectionDef): number => s.id === 'search' ? this.order.length : this.order.indexOf(s.id);
+    const rank = (s: SectionDef): number => s.id === 'search' ? -1 : this.order.indexOf(s.id);
     this.sections = (this.guideTab ? base : base.filter((s) => s.id !== 'epg'))
       .slice().sort((a, b) => rank(a) - rank(b));
     if (!this.sections.some((s) => s.id === this.active) && this.active !== 'epg') this.active = 'live';
@@ -279,22 +310,14 @@ export class TabBar {
     if (input) input.value = query;
   }
 
-  // Where a dropdown hangs from the expanded search box: under the input and
-  // magnifier together. Read from the target width, since the box may still
-  // be sliding open.
+  // Where a dropdown hangs from the expanded search box. Read from the target
+  // width, since the box may still be sliding open from its left edge.
   searchAnchor(): { right: number; bottom: number; width: number } | null {
     const input = this.el?.querySelector<HTMLInputElement>('.tab-bar-search-input');
-    const icon = this.el?.querySelector<HTMLElement>('.tab-bar-search .search-icon');
-    if (!this.searchExpanded || !input || !icon) return null;
-    const iconRect = icon.getBoundingClientRect();
-    const inputWidth = parseFloat(input.style.width) || input.getBoundingClientRect().width;
-    // The input may still be sliding open, so derive its settled edges from
-    // the icon it ends beside and its target width.
-    return {
-      right: iconRect.left - SEARCH_INPUT_GAP,
-      bottom: input.getBoundingClientRect().bottom,
-      width: inputWidth,
-    };
+    if (!this.searchExpanded || !input) return null;
+    const rect = input.getBoundingClientRect();
+    const inputWidth = parseFloat(input.style.width) || rect.width;
+    return { right: rect.left + inputWidth, bottom: rect.bottom, width: inputWidth };
   }
 
   // Move input focus onto the bar (D-pad Up from a view's top row).
@@ -322,6 +345,15 @@ export class TabBar {
   }
 
   init(): void {
+    // The hidden menu slides out under a pointer that reaches the left edge,
+    // unless a prompt or dropdown holds the keys.
+    document.addEventListener('nav:pointermove', (e: Event) => {
+      const at = (e as CustomEvent<{ clientX: number }>).detail;
+      if (!at || at.clientX > EDGE_REVEAL_PX || !this._shown || this._focused) return;
+      if (Focus.owner() !== Focus.base()) return;
+      log.debug('Menu opened at the edge', 'event=tab_bar.open', 'via=pointer');
+      this.focus();
+    });
     // Enter a tab (or expand search) by hit-testing the item under the pointer.
     document.addEventListener('click', (e: MouseEvent) => {
       if (!this._shown) return;
@@ -413,22 +445,21 @@ export class TabBar {
       return;
     }
     switch (action) {
-      case 'left':
-        this.focusIndex = (this.focusIndex - 1 + this.ringLength()) % this.ringLength();
-        this.afterMove();
+      case 'up':
+        if (this.focusIndex > 0) {
+          this.focusIndex--;
+          this.afterMove();
+        }
         break;
-      case 'right':
-        this.focusIndex = (this.focusIndex + 1) % this.ringLength();
-        this.afterMove();
+      case 'down':
+        if (this.focusIndex < this.ringLength() - 1) {
+          this.focusIndex++;
+          this.afterMove();
+        }
         break;
       case 'select':
-      case 'down':
         if (this.onLock()) {
-          if (action === 'select') {
-            this.handlers.onLockNow();
-          } else {
-            this.enterActive();
-          }
+          this.handlers.onLockNow();
         } else if (this.onAccount()) {
           this.switcher?.openMenu('key');
         } else if (this.sections[this.focusIndex].id === 'search') {
@@ -437,13 +468,16 @@ export class TabBar {
           this.enterActive();
         }
         break;
+      case 'right':
+        if (this.onAccount()) this.switcher?.openMenu('key');
+        else if (!this.onLock() && this.sections[this.focusIndex].id === 'search') this.expandSearch('key');
+        else this.enterActive();
+        break;
       case 'back':
-        this.enterActive();
+        this.handlers.onBack();
         break;
-      case 'up':
-        break; // topmost — stay on the bar
       default:
-        break;
+        break; // Left: the menu is the leftmost thing on screen.
     }
   }
 
@@ -540,15 +574,9 @@ export class TabBar {
     this.handlers.onSearchClose();
   }
 
-  // Slide the input out from the magnifier toward the Settings tab.
+  // Slide the input open over the top of the content.
   private setSearchWidth(input: HTMLInputElement): void {
-    const icon = this.el?.querySelector<HTMLElement>('.tab-bar-search .search-icon');
-    const settings = this.el?.querySelector<HTMLElement>('.tab-bar-item[data-section="settings"]');
-    if (!icon) return;
-    const iconLeft = icon.getBoundingClientRect().left;
-    const settingsRight = settings ? settings.getBoundingClientRect().right : (this.el!.getBoundingClientRect().left + 96);
-    const gap = Math.max(160, Math.round(iconLeft - settingsRight - 24));
-    input.style.width = `${Math.min(SEARCH_INPUT_MAX_WIDTH, gap)}px`;
+    input.style.width = `${SEARCH_INPUT_MAX_WIDTH}px`;
   }
 
   private searchPlaceholder(): string {
@@ -569,25 +597,29 @@ export class TabBar {
 
   private render(): void {
     if (!this.el) return;
+    this.syncOpen();
     morph(this.el, html`
-      <div class="tab-bar-inner" data-nav-container>
+      <div class="tab-bar-scrim" data-key="scrim" aria-hidden="true"></div>
+      <div class="tab-bar-inner" data-key="panel" data-nav-container>
         <span class="tab-bar-title">${CONFIG.APP_NAME}</span>
-        ${this.sections.filter((s) => s.id !== 'search').map((s) => {
+        ${this.sections.map((s) => {
           const activeCls = s.id === this.active ? 'active' : '';
-          // The Red button opens the Guide from anywhere.
+          // A remote color button opens the Guide (Red) or Search (Green) from anywhere.
+          const dot = s.id === 'epg' ? 'red' : s.id === 'search' ? 'green' : '';
           return html`
           <button class="tab-bar-item tab-bar-tab ${activeCls}"
-                  data-key="${s.id}" data-section="${s.id}" aria-label="${t(s.labelKey)}">${t(s.labelKey)}${
-            s.id === 'epg' ? html`<span class="tab-bar-key-dot tab-bar-key-dot--red" aria-hidden="true"></span>` : ''}</button>
+                  data-key="${s.id}" data-section="${s.id}" aria-label="${t(s.labelKey)}">${raw(sectionIcon(s.id))}<span class="tab-bar-label">${t(s.labelKey)}</span>${
+            dot ? html`<span class="tab-bar-key-dot tab-bar-key-dot--${dot}" aria-hidden="true"></span>` : ''}</button>
         `;
         })}
-        <div class="tab-bar-search ${this.searchExpanded ? 'expanded' : ''}" data-key="search-slot" data-morph-preserve></div>
+        <div class="tab-bar-spacer"></div>
         ${this.lockShown ? html`
           <button class="tab-bar-item tab-bar-lock"
                   data-key="lock-now" data-lock-now>${raw(UNLOCK_ICON)}<span>${t('parental.lockNow')}</span></button>
         ` : ''}
         <div class="tab-bar-account" data-key="account-slot" data-morph-preserve></div>
       </div>
+      <div class="tab-bar-search ${this.searchExpanded ? 'expanded' : ''}" data-key="search-slot" data-morph-preserve></div>
       <div class="tab-bar-progress ${this.loadFraction === null ? '' : 'active'}"
            data-key="load-progress" data-morph-preserve></div>
     `);
@@ -600,31 +632,21 @@ export class TabBar {
     if (this.searchExpanded) this.scope.conceal();
   }
 
-  // The search slot's children are owned here (preserved from morph): build the
-  // input + magnifier once, then keep the placeholder and icon state in sync.
+  // The search slot's input is owned here (preserved from morph): build it
+  // once, then keep its placeholder in sync.
   private mountSearch(): void {
     const wrap = this.el?.querySelector<HTMLElement>('.tab-bar-search');
     if (!wrap) return;
-    if (!wrap.querySelector('.search-icon')) {
-      const input = document.createElement('input');
+    let input = wrap.querySelector<HTMLInputElement>('.tab-bar-search-input');
+    if (!input) {
+      input = document.createElement('input');
       input.type = 'text';
       input.className = 'tab-bar-search-input';
       input.setAttribute('aria-label', t('common.search'));
-      const btn = document.createElement('button');
-      btn.className = 'tab-bar-item search-icon';
-      btn.dataset.key = 'search';
-      btn.dataset.section = 'search';
-      btn.setAttribute('aria-label', t('common.search'));
-      // Trusted constants; the dot marks the Green button's shortcut.
-      btn.innerHTML = `${SEARCH_ICON}<span class="tab-bar-key-dot tab-bar-key-dot--green" aria-hidden="true"></span>`;
       wrap.appendChild(input);
-      wrap.appendChild(btn);
       if (!this.searchBound) { this.bindSearchInput(input); this.searchBound = true; }
     }
-    const input = wrap.querySelector<HTMLInputElement>('.tab-bar-search-input')!;
     input.placeholder = this.searchPlaceholder();
-    const btn = wrap.querySelector<HTMLElement>('.search-icon')!;
-    btn.classList.toggle('active', this.active === 'search');
   }
 
   // The fill keeps its last width while the bar fades out; a new load jumps

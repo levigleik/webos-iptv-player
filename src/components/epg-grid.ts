@@ -146,7 +146,7 @@ export class EpgGrid {
     this.focusScope = Focus.register({
       id: 'guide.grid',
       root: container,
-      leaveFor: { up: 'tabbar' },
+      leaveFor: { left: 'tabbar' },
       defaultKey: () => this.gridKey(),
       resolve: (key) => this.resolveGridKey(key),
       has: (key) => this.hasRow(key),

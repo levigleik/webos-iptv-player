@@ -108,6 +108,7 @@
 }
 
 html[data-animation="essential"] .tab-bar-search-input,
+html[data-animation="essential"] .tab-bar-inner,
 html[data-animation="essential"] .channel-scroll-thumb,
 html[data-animation="essential"] .epg-mapping-list,
 html[data-animation="essential"] .channel-health-progress-fill,
@@ -173,11 +174,11 @@ html, body {
   height: 1080px;
 }
 
-/* Covers the section views below the docked tab bar while the bar's focus
-   passes over tabs; the section loads once the focus rests. */
+/* Covers the section views while the menu's focus passes over sections;
+   the section loads once the focus rests. */
 .section-loading {
   position: absolute;
-  top: 96px;
+  top: 0;
   left: 0;
   z-index: 50;
   display: flex;
@@ -185,7 +186,7 @@ html, body {
   align-items: center;
   justify-content: center;
   width: 1920px;
-  height: 984px;
+  height: 1080px;
   background: var(--bg-primary);
   animation: section-loading-in 150ms ease-out;
 }
@@ -241,8 +242,8 @@ button:not(:disabled):not(.account-avatar):not(.toggle-option):not(.source-toggl
     color var(--transition);
 }
 
-button:not(:disabled):not(.account-avatar):not(.toggle-option):not(.source-toggle):not(.epg-reminder-entry):not(.parental-row):not(.live-category-row):not(.search-icon):not(.catalog-remove-mark):hover,
-button:not(:disabled):not(.account-avatar):not(.toggle-option):not(.source-toggle):not(.epg-reminder-entry):not(.parental-row):not(.live-category-row):not(.search-icon):not(.catalog-remove-mark).focused {
+button:not(:disabled):not(.account-avatar):not(.toggle-option):not(.source-toggle):not(.epg-reminder-entry):not(.parental-row):not(.live-category-row):not(.tab-bar-tab):not(.catalog-remove-mark):hover,
+button:not(:disabled):not(.account-avatar):not(.toggle-option):not(.source-toggle):not(.epg-reminder-entry):not(.parental-row):not(.live-category-row):not(.tab-bar-tab):not(.catalog-remove-mark).focused {
   transform: scale(1.03);
 }
 
