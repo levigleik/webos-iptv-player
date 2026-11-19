@@ -214,27 +214,49 @@
 .catalog-see-all-count { margin-top: 4px; font-size: 20px; color: var(--text-secondary); }
 
 
-.movies-detail { display: flex; gap: 56px; }
-.detail-poster-wrap {
-  width: 360px; height: 540px; flex: 0 0 auto;
-  border-radius: 16px; overflow: hidden; background: var(--catalog-surface);
+.catalog-detail { position: relative; }
+/* The artwork scrolls away with the page and fades into it at the bottom. */
+.detail-hero { bottom: auto; height: 900px; background-position: center 20%; }
+/* A portrait poster stays whole at the right instead of being blown up. */
+.detail-hero-poster { left: auto; width: 600px; background-size: contain; background-position: right top; background-repeat: no-repeat; }
+.detail-hero-poster .catalog-hero-scrim {
+  background:
+    linear-gradient(90deg, var(--bg-primary) 0%, rgb(var(--catalog-hero-scrim-rgb) / 0.6) 30%, transparent 70%),
+    linear-gradient(0deg, var(--bg-primary) 0%, transparent 40%);
 }
-.detail-body { flex: 1 1 auto; max-width: 1280px; }
-.detail-title { margin: 0 0 12px; font-size: 56px; font-weight: 700; color: var(--text-primary); }
-.detail-meta { font-size: 26px; color: var(--text-secondary); margin-bottom: 24px; }
-.detail-plot { max-width: 1000px; font-size: 28px; line-height: 1.5; color: var(--text-primary); margin: 0 0 24px; }
-.detail-cast { max-width: 1000px; font-size: 24px; color: var(--text-secondary); margin-bottom: 8px; }
-.detail-label { color: var(--text-primary); font-weight: 600; margin-right: 8px; }
-.detail-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.detail-hero .catalog-hero-scrim {
+  background:
+    linear-gradient(90deg, rgb(var(--catalog-hero-scrim-rgb) / 0.96) 0%, rgb(var(--catalog-hero-scrim-rgb) / 0.82) 36%, rgb(var(--catalog-hero-scrim-rgb) / 0.3) 64%, transparent 86%),
+    linear-gradient(0deg, var(--bg-primary) 2%, transparent 48%);
+}
+.detail-body { position: relative; }
+.movies-detail .detail-body { padding-top: 200px; }
+.detail-title { margin: 0 0 16px; font-size: 56px; font-weight: 700; line-height: 1.1; color: var(--text-primary); }
+.detail-meta { font-size: 24px; color: var(--text-secondary); margin-bottom: 24px; }
+.detail-plot {
+  max-width: 1040px; margin: 0 0 24px; font-size: 26px; line-height: 1.5; color: var(--text-primary);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden;
+}
+.detail-cast {
+  max-width: 1040px; font-size: 22px; line-height: 1.5; color: var(--text-primary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.detail-label { color: var(--text-secondary); margin-right: 8px; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 40px 0 0 -23px; }
+/* Only the primary action is filled; the rest stay quiet until focused. */
 .detail-btn {
-  display: inline-flex; align-items: center; gap: 10px;
-  padding: 14px 20px; border-radius: 10px; border: 3px solid transparent;
-  background: var(--catalog-control); color: var(--text-primary); font-size: 24px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 12px;
+  min-height: 64px; box-sizing: border-box;
+  padding: 0 20px; border-radius: var(--radius); border: 3px solid transparent;
+  background: transparent; color: var(--text-primary); font-size: 24px; font-weight: 500;
   white-space: nowrap; cursor: pointer;
 }
-.detail-btn-primary { background: var(--accent, #3ea6ff); color: #fff; }
-.detail-btn-danger { color: var(--danger); }
-.detail-btn.focused { border-color: var(--text-primary); }
+.detail-btn-primary { background: var(--accent, #3ea6ff); color: #fff; padding: 0 32px; font-weight: 600; }
+/* The row sits 23px left so unfilled buttons' icons line up with the title on
+   every wrapped line; a filled first button moves back to the edge. */
+.detail-btn-primary:first-child { margin-left: 23px; }
+.detail-btn.focused { background: var(--catalog-control); border-color: var(--text-primary); }
+.detail-btn-primary.focused { background: var(--accent, #3ea6ff); }
 .detail-btn-icon { display: inline-flex; width: 28px; height: 28px; flex: 0 0 auto; }
 .detail-btn-icon svg { width: 100%; height: 100%; }
 .detail-btn-code { font-weight: 400; }
@@ -250,44 +272,57 @@
    The whole page scrolls in .catalog-view (like the movie detail), so the header
    scrolls away with the episodes; the virtualizer treats it as leading size. */
 .series-detail { display: block; }
-.series-detail-head { display: flex; gap: 56px; margin-bottom: 32px; }
-.series-detail-poster { width: 260px; height: 390px; }
+.series-detail-head { position: relative; z-index: 1; padding-top: 160px; margin-bottom: 32px; }
 
-.series-seasons { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 24px; }
+/* Seasons (and a movie's versions) read as tabs: the current one is bright
+   and underlined, the rest muted. */
+.series-seasons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 32px 0 0 -19px; }
 .series-season-btn {
-  padding: 12px 28px; border-radius: 10px; border: 3px solid transparent;
-  background: var(--catalog-control); color: var(--text-primary); font-size: 26px; font-weight: 600; cursor: pointer;
+  min-height: 56px; box-sizing: border-box;
+  padding: 0 16px; border-radius: var(--radius); border: 3px solid transparent;
+  background: transparent; color: var(--text-secondary); font-size: 26px; font-weight: 600; cursor: pointer;
 }
-.series-season-btn.active { background: var(--accent, #3ea6ff); color: #fff; }
-.series-season-btn.focused { border-color: var(--text-primary); }
-.series-season-mark { display: inline-flex; align-items: center; gap: 10px; }
+.series-season-btn.active { color: var(--text-primary); box-shadow: inset 0 -3px 0 var(--accent); }
+.series-season-btn.focused { background: var(--catalog-control); border-color: var(--text-primary); color: var(--text-primary); }
+.series-season-mark { display: inline-flex; align-items: center; gap: 10px; margin-left: 24px; font-size: 24px; font-weight: 500; }
 /* Movie detail: the copies of one movie, chosen like a season. */
-.detail-versions { align-items: center; }
-.detail-versions-label { font-size: 24px; font-weight: 600; color: var(--text-secondary); }
+.detail-versions { margin-left: 0; }
+.detail-versions-label { font-size: 24px; font-weight: 600; color: var(--text-secondary); margin-right: 8px; }
 
 .series-episodes { position: relative; overflow-anchor: none; }
+/* Episodes have no card of their own, so the artwork fades out behind them. */
+.series-episodes::before {
+  content: ''; position: absolute; top: -200px; bottom: 0; left: -80px; right: -80px;
+  background: linear-gradient(180deg, transparent 0, var(--bg-primary) 240px);
+}
 .series-episodes-spacer { position: relative; width: 100%; }
 .series-episode-cell { position: absolute; left: 0; right: 0; display: flex; align-items: stretch; gap: 16px; }
 .series-episode-cell .episode-row { flex: 1 1 auto; min-width: 0; }
 .episode-mark {
-  flex: 0 0 auto; width: 88px; padding: 0; border-radius: 12px; border: 3px solid transparent;
-  background: var(--catalog-surface); color: var(--text-secondary); cursor: pointer;
+  flex: 0 0 auto; width: 88px; padding: 0; border-radius: var(--radius); border: 3px solid transparent;
+  background: transparent; color: var(--text-secondary); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
 }
 .episode-mark svg { width: 36px; height: 36px; }
+/* Not watched is an empty ring; focus previews the check it would add. */
+.episode-mark:not(.watched) svg {
+  box-sizing: border-box; width: 44px; height: 44px; padding: 9px;
+  border-radius: 50%; border: 2px solid var(--text-secondary); color: transparent;
+}
+.episode-mark.focused:not(.watched) svg { color: var(--text-primary); border-color: var(--text-primary); }
 /* Watched reads like a title's watched badge: a white check on an accent circle. */
 .episode-mark.watched svg {
   box-sizing: border-box; width: 44px; height: 44px; padding: 9px;
   border-radius: 50%; background: var(--accent); color: #fff;
 }
-.episode-mark.focused { border-color: var(--accent, #3ea6ff); }
+.episode-mark.focused { background: var(--catalog-surface); border-color: var(--accent, #3ea6ff); }
 .episode-row {
   box-sizing: border-box;
   display: flex; gap: 20px; align-items: flex-start;
-  padding: 20px 24px; border-radius: 12px; background: var(--catalog-surface);
+  padding: 20px 24px; border-radius: var(--radius); background: transparent;
   border: 3px solid transparent; cursor: pointer;
 }
-.episode-row.focused { border-color: var(--accent, #3ea6ff); }
+.episode-row.focused { background: var(--catalog-surface); border-color: var(--accent, #3ea6ff); }
 .episode-badge { display: inline-flex; width: 32px; height: 32px; flex: 0 0 auto; color: var(--text-secondary); margin-top: 4px; }
 .episode-badge svg { width: 100%; height: 100%; }
 .episode-body { flex: 1 1 auto; min-width: 0; }

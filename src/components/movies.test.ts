@@ -1833,6 +1833,43 @@ describe('Movies detail', () => {
     expect(handlers.onPlayVod).toHaveBeenCalledWith(expect.objectContaining({ resumeSecs: 900 }));
   });
 
+  it('swaps the poster for the backdrop once it loads, and keeps it when the backdrop fails', async () => {
+    const loads: { url: string; onload: (() => void) | null; onerror: (() => void) | null }[] = [];
+    vi.stubGlobal('Image', class {
+      url = '';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(value: string) { this.url = value; loads.push(this); }
+    });
+    const info = (backdrop: string) => ({
+      plot: '', cast: '', director: '', genre: '', releaseDate: '', durationSecs: 0,
+      poster: 'http://host/p.jpg', backdrop, imdbId: '', tmdbId: '', year: 0,
+    });
+    catalogMock.loadVodInfo.mockResolvedValue(info('http://host/b.jpg'));
+    const { view } = await openWith();
+    const tile = container.querySelector('.catalog-tile[data-item-id="10"]') as HTMLElement;
+    tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    await Promise.resolve(); await Promise.resolve();
+    const hero = () => container.querySelector<HTMLElement>('.movies-detail .detail-hero')!;
+    expect(hero().getAttribute('style')).toContain('http://host/p.jpg');
+    expect(hero().classList.contains('detail-hero-poster')).toBe(true);
+
+    loads.find(l => l.url === 'http://host/b.jpg')!.onload!();
+    expect(hero().style.backgroundImage).toContain('http://host/b.jpg');
+    expect(hero().classList.contains('detail-hero-poster')).toBe(false);
+
+    view.handleAction('back');
+    catalogMock.loadVodInfo.mockResolvedValue(info('http://host/missing.jpg'));
+    tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    await Promise.resolve(); await Promise.resolve();
+    loads.find(l => l.url === 'http://host/missing.jpg')!.onerror!();
+    view.refreshPlaybackState();
+    expect(hero().getAttribute('style')).toContain('http://host/p.jpg');
+    vi.unstubAllGlobals();
+  });
+
   it('refreshes the detail actions when playback creates a resume point', async () => {
     catalogMock.loadVodInfo.mockResolvedValue({
       plot: '', cast: '', director: '', genre: '', releaseDate: '', durationSecs: 3600,

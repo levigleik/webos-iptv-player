@@ -1,3 +1,4 @@
+import { cssUrlValue } from '../utils/css-url';
 import type {
   Action,
   PlaylistEntry,
@@ -186,6 +187,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   // A rail settled while browse was hidden or its sort menu open.
   private railsDirty = false;
   protected resume: ResumeEntry[] = [];
+  private backdropState = new Map<string, 'loading' | 'loaded' | 'failed'>();
   protected itemsByCategory: Record<string, I[]> = {};
   private serverItemsByCategory: Record<string, I[]> = {};
   private sort: CatalogSortPreference = { by: 'default', direction: 'asc' };
@@ -1422,7 +1424,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     if (title) title.textContent = name; // textContent escapes untrusted names
     // Poster sits inside a CSS url('…') string; percent-encode the characters
     // that could break out of it (matches renderBrowse's heroBg).
-    const bg = poster ? poster.replace(/["'()\\\s]/g, encodeURIComponent) : '';
+    const bg = poster ? cssUrlValue(poster) : '';
     hero.style.backgroundImage = bg ? `url('${bg}')` : 'none';
   }
 
@@ -1778,6 +1780,45 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     this.gridFocusIndex = 0;
     this.gridVirtualizer.setScrollOffset(0);
     this.renderGrid();
+  }
+
+  // Detail artwork bleeds behind the title like the browse hero, under the same
+  // theme scrim. The poster stands in, uncropped at the right, until the
+  // backdrop has loaded, and stays when there is none or it fails to load.
+  protected detailHero(backdrop: string, poster: string): Safe {
+    if (backdrop && !this.backdropState.has(backdrop)) this.preloadBackdrop(backdrop);
+    const ready = !!backdrop && this.backdropState.get(backdrop) === 'loaded';
+    return html`
+      <div class="catalog-hero detail-hero ${ready ? '' : 'detail-hero-poster'}" data-backdrop="${backdrop}"
+           style="background-image: url('${cssUrlValue(ready ? backdrop : poster)}')">
+        <div class="catalog-hero-scrim"></div>
+      </div>
+    `;
+  }
+
+  private preloadBackdrop(url: string): void {
+    if (this.backdropState.size > 200) this.backdropState.clear();
+    this.backdropState.set(url, 'loading');
+    const img = new Image();
+    img.onload = () => {
+      this.backdropState.set(url, 'loaded');
+      const hero = this.layer('detail').querySelector<HTMLElement>('.detail-hero');
+      if (!hero || hero.getAttribute('data-backdrop') !== url) return;
+      hero.classList.remove('detail-hero-poster');
+      hero.style.backgroundImage = `url('${cssUrlValue(url)}')`;
+    };
+    img.onerror = () => { this.backdropState.set(url, 'failed'); };
+    img.src = url;
+  }
+
+  protected detailCredits(cast: string, director: string): Safe {
+    if (!cast && !director) return html``;
+    return html`
+      <div class="detail-credits">
+        ${cast ? html`<div class="detail-cast"><span class="detail-label">${t('catalog.cast')}</span> ${cast}</div>` : ''}
+        ${director ? html`<div class="detail-cast"><span class="detail-label">${t('catalog.director')}</span> ${director}</div>` : ''}
+      </div>
+    `;
   }
 
   protected posterCell(name: string, poster: string): Safe {
@@ -2218,7 +2259,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     // A poster URL sits inside a CSS url('…') string, where the html escaper's
     // entity encoding is decoded before CSS parses it; percent-encode the
     // characters that could break out of the string.
-    const heroBg = hero ? this.itemPoster(hero).replace(/["'()\\\s]/g, encodeURIComponent) : '';
+    const heroBg = hero ? cssUrlValue(this.itemPoster(hero)) : '';
 
     morph(browse, html`
       <div class="catalog-view catalog-browse" data-nav-container>

@@ -322,14 +322,13 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     const hidden = this.hiddenIds.has(vod.streamId);
 
     morph(this.layer('detail'), html`
-      <div class="catalog-view movies-detail" data-nav-container>
-        <div class="detail-poster-wrap">${this.posterCell(vod.name, poster)}</div>
+      <div class="catalog-view catalog-detail movies-detail" data-nav-container>
+        ${this.detailHero(info?.backdrop ?? '', poster)}
         <div class="detail-body">
           <h1 class="detail-title">${vod.name}</h1>
-          <div class="detail-meta">${meta.join('  ·  ')}</div>
+          ${meta.length ? html`<div class="detail-meta">${meta.join('  ·  ')}</div>` : ''}
           ${info?.plot ? html`<p class="detail-plot">${info.plot}</p>` : ''}
-          ${info?.cast ? html`<div class="detail-cast"><span class="detail-label">${t('catalog.cast')}</span> ${info.cast}</div>` : ''}
-          ${info?.director ? html`<div class="detail-cast"><span class="detail-label">${t('catalog.director')}</span> ${info.director}</div>` : ''}
+          ${this.detailCredits(info?.cast ?? '', info?.director ?? '')}
           <div class="detail-actions">
             ${saved ? html`
               <button class="detail-btn detail-btn-primary" data-focusable data-key="resume" data-action="resume">
@@ -351,7 +350,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
               <span>${t(hidden ? 'catalog.unhide' : 'catalog.hide')}</span>
             </button>
             ${saved ? html`
-              <button class="detail-btn detail-btn-danger" data-focusable data-key="remove-resume" data-action="remove-resume">
+              <button class="detail-btn" data-focusable data-key="remove-resume" data-action="remove-resume">
                 <span class="detail-btn-icon">${raw(REMOVE_ICON)}</span>
                 <span>${t('catalog.removeContinueWatching')}</span>
               </button>

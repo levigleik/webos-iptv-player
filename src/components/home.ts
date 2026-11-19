@@ -1,3 +1,4 @@
+import { cssUrlValue } from '../utils/css-url';
 import type { Action, PlaylistEntry, ResumeEntry, SeriesItem, VodItem } from '../types';
 import { SpatialNav, isFocusMove } from '../navigation/spatial-nav';
 import { Focus, type FocusScope, type Via } from '../navigation/focus-scope';
@@ -378,7 +379,7 @@ export class Home {
   private render(): void {
     const shown = this.drawnRails();
     const hero = this.hero ?? shown.find(rail => rail.tiles.length)?.tiles[0] ?? null;
-    const heroBg = hero ? hero.poster.replace(/["'()\\\s]/g, encodeURIComponent) : '';
+    const heroBg = hero ? cssUrlValue(hero.poster) : '';
     const empty = this.categoriesLoaded && !this.railsByKind.vod.length && !this.railsByKind.series.length;
     morph(this.container, html`
       <div class="catalog-view catalog-browse home-browse" data-nav-container>
@@ -622,7 +623,7 @@ export class Home {
     if (title) title.textContent = tile.name;
     const kicker = this.container.querySelector<HTMLElement>('.catalog-hero-kicker');
     if (kicker) kicker.textContent = this.kicker(tile);
-    const bg = tile.poster ? tile.poster.replace(/["'()\\\s]/g, encodeURIComponent) : '';
+    const bg = tile.poster ? cssUrlValue(tile.poster) : '';
     if (hero) hero.style.backgroundImage = bg ? `url('${bg}')` : 'none';
   }
 }

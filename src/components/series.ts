@@ -605,15 +605,14 @@ export class Series extends CatalogView<SeriesCategory, SeriesItem> {
     const episodeRange = this.episodeVirtualizer.getRange(episodes.length, episodeViewport);
 
     morph(this.layer('detail'), html`
-      <div class="catalog-view series-detail" data-nav-container>
+      <div class="catalog-view catalog-detail series-detail" data-nav-container>
+        ${this.detailHero(info?.backdrop ?? '', poster)}
         <div class="series-detail-head">
-          <div class="detail-poster-wrap series-detail-poster">${this.posterCell(series.name, poster)}</div>
           <div class="detail-body">
             <h1 class="detail-title">${series.name}</h1>
             ${meta.length ? html`<div class="detail-meta">${meta.join('  ·  ')}</div>` : ''}
             ${info?.plot ? html`<p class="detail-plot">${info.plot}</p>` : ''}
-            ${info?.cast ? html`<div class="detail-cast"><span class="detail-label">${t('catalog.cast')}</span> ${info.cast}</div>` : ''}
-            ${info?.director ? html`<div class="detail-cast"><span class="detail-label">${t('catalog.director')}</span> ${info.director}</div>` : ''}
+            ${this.detailCredits(info?.cast ?? '', info?.director ?? '')}
             <div class="detail-actions">
               ${resumed ? html`
                 <button class="detail-btn detail-btn-primary" data-focusable data-key="resume" data-action="resume">
@@ -635,7 +634,7 @@ export class Series extends CatalogView<SeriesCategory, SeriesItem> {
                 <span>${t(hidden ? 'catalog.unhide' : 'catalog.hide')}</span>
               </button>
               ${resumed ? html`
-                <button class="detail-btn detail-btn-danger" data-focusable data-key="remove-resume" data-action="remove-resume">
+                <button class="detail-btn" data-focusable data-key="remove-resume" data-action="remove-resume">
                   <span class="detail-btn-icon">${raw(REMOVE_ICON)}</span>
                   <span>${t('catalog.removeContinueWatching')}</span>
                 </button>` : ''}
@@ -807,9 +806,9 @@ export class Series extends CatalogView<SeriesCategory, SeriesItem> {
   }
 
   // Where the episode list starts inside the scrolling detail page, i.e. the
-  // header the virtualizer has to skip before item 0. Both share an
-  // offsetParent (the page is statically positioned), so the difference is the
-  // in-content distance and stays correct while the page is scrolled.
+  // header the virtualizer has to skip before item 0. The positioned page is
+  // the list's offsetParent, so offsetTop is the in-content distance and stays
+  // correct while the page is scrolled.
   private episodeListStart(
     scroller: HTMLElement | null,
     list: HTMLElement | null,

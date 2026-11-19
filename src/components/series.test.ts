@@ -722,8 +722,8 @@ describe('Series detail', () => {
       .toContain('Cast Actor 1, Actor 2');
     expect(container.querySelectorAll('.detail-cast')[1]?.textContent)
       .toContain('Director Director 1');
-    expect(container.querySelector<HTMLImageElement>('.series-detail-poster img')?.src)
-      .toBe('http://host/series.jpg');
+    expect(container.querySelector<HTMLElement>('.detail-hero')?.getAttribute('style'))
+      .toContain('http://host/series.jpg');
     expect(container.querySelector('.series-season-btn[data-season="1"]')?.textContent).toContain('Season 1');
     expect(container.querySelector('.series-season-btn[data-season="2"]')).not.toBeNull();
     expect(container.querySelector('.episode-row[data-episode-id="e1"]')?.textContent).toContain('Episode One');

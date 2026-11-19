@@ -566,6 +566,8 @@ export interface VodInfo {
   releaseDate: string;
   durationSecs: number;
   poster: string;
+  // Landscape artwork for the detail page; providers often omit it.
+  backdrop?: string;
   subtitles: SidecarSubtitle[];
   imdbId: string;
   tmdbId: string;
@@ -609,6 +611,7 @@ export interface SeriesInfo {
   releaseDate: string;
   episodeRunTimeMins: number;
   poster: string;
+  backdrop?: string;
   rating: string;
   imdbId: string;
   tmdbId: string;

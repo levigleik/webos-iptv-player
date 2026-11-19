@@ -622,9 +622,18 @@ describe('XtreamClient VOD', () => {
     );
     expect(info).toEqual({
       plot: 'A plot', cast: 'Actor', director: 'Dir', genre: 'Drama',
-      releaseDate: '2020-01-01', durationSecs: 5400, poster: 'http://host/p.png', subtitles: [],
-      imdbId: '', tmdbId: '', year: 2020,
+      releaseDate: '2020-01-01', durationSecs: 5400, poster: 'http://host/p.png', backdrop: '',
+      subtitles: [], imdbId: '', tmdbId: '', year: 2020,
     });
+  });
+
+  it('takes the first non-empty backdrop from an array or a bare string', async () => {
+    fetchTextMock.mockResolvedValue(JSON.stringify({
+      info: { backdrop_path: ['', 'http://host/b1.jpg', 'http://host/b2.jpg'] },
+    }));
+    expect((await createXtreamClient(creds).getVodInfo('10'))!.backdrop).toBe('http://host/b1.jpg');
+    fetchTextMock.mockResolvedValue(JSON.stringify({ info: { backdrop_path: 'http://host/b.jpg' } }));
+    expect((await createXtreamClient(creds).getSeriesInfo('7'))!.backdrop).toBe('http://host/b.jpg');
   });
 
   it('classifies malformed catalog JSON instead of returning an empty catalog', async () => {
@@ -905,6 +914,7 @@ describe('XtreamClient Series', () => {
       releaseDate: '',
       episodeRunTimeMins: 0,
       poster: '',
+      backdrop: '',
       rating: '',
       imdbId: '',
       tmdbId: '',
