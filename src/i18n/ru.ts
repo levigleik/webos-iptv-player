@@ -128,6 +128,7 @@ export const RU_MESSAGES = {
   'catalog.sortHighest': 'Высокий рейтинг',
   'catalog.sortLowest': 'Низкий рейтинг',
   'catalog.allCategories': 'Все категории',
+  'catalog.featured': 'Рекомендуемое',
   'catalog.seeAll': 'Показать все',
   'catalog.movieCount': {
     one: '{count} фильм',
@@ -155,6 +156,7 @@ export const RU_MESSAGES = {
   'catalog.watchlistRemoved': 'Удалено из «Смотреть позже»',
   'catalog.removeContinueWatching': 'Удалить из «Продолжить просмотр»',
   'catalog.genre': 'Жанр',
+  'catalog.filters': 'Фильтры',
   'catalog.allGenres': 'Все жанры',
   'catalog.show': 'Показать',
   'catalog.showAll': 'Все',

@@ -322,8 +322,10 @@ describe('Movies browse + grid', () => {
     const order = (root = browse()) => Array.from(
       root.querySelectorAll<HTMLElement>('[data-rail-key="cat:1"] .catalog-tile[data-item-id]'),
     ).map(el => el.dataset.itemId);
+    // The sort control waits in the filter panel its icon opens.
     function choose(by: string, root = browse()): void {
-      root.querySelector<HTMLElement>('.dropdown-trigger')!.click();
+      if (!root.querySelector('.catalog-filters')) root.querySelector<HTMLElement>('[data-catalog-tool="filters"]')!.click();
+      root.querySelector<HTMLElement>('.catalog-filters .dropdown-trigger')!.click();
       root.querySelector<HTMLElement>(`[data-dropdown-value="${by}"]`)!.click();
     }
 
@@ -408,21 +410,17 @@ describe('Movies browse + grid', () => {
       }));
       const { view } = await openWith(undefined, streams());
       const rows = Array.from(browse().querySelector('.catalog-rails-body')!.children);
-      expect(rows.map(row => row.classList.contains('catalog-sort') ? 'sort' : row.getAttribute('data-rail-key')))
-        .toEqual(['continue', 'watchlist', 'sort', 'cat:1']);
+      expect(rows.map(row => row.getAttribute('data-rail-key'))).toEqual(['continue', 'watchlist', 'cat:1']);
       const special = () => ['continue', 'watchlist'].map(key =>
         browse().querySelector(`[data-rail-key="${key}"]`)!.textContent);
       const before = special();
       choose('name');
       expect(order()).toEqual(['1', '2', '10']);
       expect(special()).toEqual(before);
-      browse().querySelector<HTMLElement>('.catalog-sort .dropdown-trigger')!
-        .dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
-      pressKey(view, 'down');
-      expect(browse().querySelector('.focused')?.closest('[data-rail-key]')?.getAttribute('data-rail-key'))
-        .toBe('cat:1');
-      pressKey(view, 'up');
-      expect(browse().querySelector('.catalog-sort .focused')).not.toBeNull();
+      // Back closes the panel onto its icon; Down from there reaches the categories.
+      pressKey(view, 'back');
+      expect(browse().querySelector('.catalog-filters')).toBeNull();
+      expect(view.focusScope.focusKey).toBe(JSON.stringify(['browse', '', 'tool:filters']));
       pressKey(view, 'down');
       expect(browse().querySelector('.focused')?.closest('[data-rail-key]')?.getAttribute('data-rail-key'))
         .toBe('cat:1');
@@ -463,31 +461,31 @@ describe('Movies browse + grid', () => {
       await Promise.resolve();
       storageMock.setCatalogSort.mockReturnValue(saved);
       choose('name', container.querySelector<HTMLElement>('.catalog-layer-grid')!);
+      pressKey(view, 'back'); // closes the filter panel
       pressKey(view, 'back');
       expect(track.scrollLeft).toBe(saved ? 0 : 230);
       expect(order()[0]).toBe(saved ? '1' : '30');
       expect(view.focusScope.focusKey).toBe(JSON.stringify(['browse', 'cat:1', 'all:1']));
     });
 
-    it('applies the current order to newly loaded categories and preserves it on Back', async () => {
+    it('applies the current order to newly loaded categories and keeps it back on Featured', async () => {
       const cats = Array.from({ length: 7 }, (_, i) => ({ id: String(i + 1), name: `Cat ${i + 1}` }));
-      const { view } = await openWith(cats, streams());
+      await openWith(cats, streams());
       choose('name');
       browse().querySelector<HTMLElement>('[data-sort-direction="desc"]')!.click();
       catalogMock.loadVodStreams.mockResolvedValue([
         vod('1', 'Title 1', '7'), vod('10', 'Title 10', '7'), vod('2', 'Title 2', '7'),
       ]);
-      const cat = browse().querySelector<HTMLElement>('[data-category-id="7"]')!;
-      cat.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
-      view.handleAction('select');
+      container.querySelector<HTMLElement>('[data-column-id="c:7"]')!.click();
       await Promise.resolve(); await Promise.resolve();
       const grid = container.querySelector<HTMLElement>('.catalog-layer-grid')!;
       expect(Array.from(grid.querySelectorAll<HTMLElement>('.catalog-tile'))
         .map(el => el.dataset.itemId)).toEqual(['10', '2', '1']);
       choose('name', grid);
       expect(grid.querySelector('[data-sort-direction="desc"]')?.getAttribute('aria-checked')).toBe('true');
-      view.handleAction('back');
+      container.querySelector<HTMLElement>('[data-column-id="featured"]')!.click();
       expect(order()).toEqual(['10', '2', '1']);
+      browse().querySelector<HTMLElement>('[data-catalog-tool="filters"]')!.click();
       expect(browse().querySelector('[data-sort-direction="desc"]')?.getAttribute('aria-checked')).toBe('true');
     });
 
@@ -496,6 +494,9 @@ describe('Movies browse + grid', () => {
       await openWith(undefined, streams());
       expect(storageMock.getCatalogSort).toHaveBeenCalledWith('vod');
       expect(order()).toEqual(['10', '1', '2']);
+      // The filter icon marks a sort in effect while its panel is closed.
+      expect(browse().querySelector('[data-catalog-tool="filters"] .catalog-tool-dot')).not.toBeNull();
+      browse().querySelector<HTMLElement>('[data-catalog-tool="filters"]')!.click();
       expect(browse().querySelector('.dropdown-current')?.textContent).toBe('Rating');
       expect(browse().querySelector('[data-sort-direction="asc"]')?.getAttribute('aria-checked')).toBe('true');
     });
@@ -654,6 +655,8 @@ describe('Movies browse + grid', () => {
       opened.view.focusScope.track(JSON.stringify(['browse', 'cat:1', 'all:1']));
       (opened.view as unknown as { openGrid(id: string): Promise<void> }).openGrid('1');
       for (let i = 0; i < 4; i++) await Promise.resolve();
+      // The filters wait in the panel their icon opens.
+      container.querySelector<HTMLElement>('.catalog-layer-grid [data-catalog-tool="filters"]')!.click();
       return opened;
     }
     function pickOption(view: Movies, dropdownId: string, value: string) {
@@ -712,6 +715,7 @@ describe('Movies browse + grid', () => {
       expect(Array.from(container.querySelectorAll('[data-rail-key="cat:1"] .catalog-tile-name'))
         .map(el => el.textContent)).toEqual(['Alpha One', 'Charlie One']);
       await (view as unknown as { openGrid(id: string): Promise<void> }).openGrid('1');
+      container.querySelector<HTMLElement>('.catalog-layer-grid [data-catalog-tool="filters"]')!.click();
       pickOption(view, 'movies-grid-show', 'hidden');
       expect(names()).toEqual(['Bravo']);
     });
@@ -720,13 +724,25 @@ describe('Movies browse + grid', () => {
       await openGrid();
       const input = container.querySelector<HTMLInputElement>('.catalog-filter-input')!;
       input.focus();
+      const show = container.querySelector<HTMLElement>('[data-key="movies-grid-show:trigger"]')!;
+      show.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+      Focus.flush();
+      expect(show.classList.contains('focused')).toBe(false);
+      input.blur();
+      Focus.flush();
+      expect(show.classList.contains('focused')).toBe(true);
+    });
+
+    it('keeps the pointer off the titles under the open filter panel', async () => {
+      const { view } = await openGrid();
       const tile = container.querySelector<HTMLElement>('.catalog-grid .catalog-tile[data-item-id="12"]')!;
       tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
       Focus.flush();
       expect(tile.classList.contains('focused')).toBe(false);
-      input.blur();
-      Focus.flush();
-      expect(tile.classList.contains('focused')).toBe(true);
+      expect(view.focusScope.focusKey).toContain('movies-grid-sort');
+      container.querySelector<HTMLElement>('[data-catalog-filter-scrim]')!.click();
+      expect(container.querySelector('.catalog-filters')).toBeNull();
+      expect(view.focusScope.focusKey).toBe(JSON.stringify(['grid', '', 'tool:filters']));
     });
 
     it('keeps the ring where it was when something above takes the keys from the search box', async () => {
@@ -783,6 +799,7 @@ describe('Movies browse + grid', () => {
       }
       view.handleAction('back');
       expect(names()).toEqual(['Alpha One']);
+      container.querySelector<HTMLElement>('.catalog-layer-grid [data-catalog-tool="filters"]')!.click();
       expect(container.querySelector<HTMLInputElement>('.catalog-filter-input')!.value).toBe('alpha');
     });
 
@@ -914,9 +931,9 @@ describe('Movies browse + grid', () => {
 
   it('reveals the tab bar when Up cannot move within the view', async () => {
     const { view, handlers } = await openWith();
-    view.handleAction('up');
-    expect(container.querySelector('.catalog-sort .focused')).not.toBeNull();
-    expect(handlers.onRevealTabBar).not.toHaveBeenCalled();
+    // Up from the filters at the top has nowhere left to go in the view.
+    container.querySelector<HTMLElement>('[data-catalog-tool="filters"]')!
+      .dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
     view.handleAction('up');
     expect(handlers.onRevealTabBar).toHaveBeenCalled();
   });
@@ -945,12 +962,11 @@ describe('Movies browse + grid', () => {
     errors.mockRestore();
     warns.mockRestore();
 
-    // The failed category stays reachable from All Categories and retries.
-    const cat = container.querySelector<HTMLElement>('.catalog-cat[data-category-id="3"]')!;
+    // The failed category stays reachable from the column and retries.
+    const cat = container.querySelector<HTMLElement>('[data-column-id="c:3"]')!;
     expect(cat).not.toBeNull();
     catalogMock.loadVodStreams.mockResolvedValue([vod('30', 'Movie 3', '3')]);
-    cat.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
-    view.handleAction('select');
+    cat.click();
     await Promise.resolve(); await Promise.resolve();
     expect(container.querySelector('.catalog-grid .catalog-tile[data-item-id="30"]')).not.toBeNull();
   });
@@ -960,9 +976,7 @@ describe('Movies browse + grid', () => {
     const { view } = await openWith(cats, [vod('10', 'Movie One')]);
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const openCategory = async () => {
-      container.querySelector<HTMLElement>('.catalog-cat[data-category-id="7"]')!
-        .dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
-      view.handleAction('select');
+      container.querySelector<HTMLElement>('[data-column-id="c:7"]')!.click();
       await Promise.resolve(); await Promise.resolve();
     };
     catalogMock.loadVodStreams.mockRejectedValue(new Error('timeout'));
@@ -970,38 +984,42 @@ describe('Movies browse + grid', () => {
     expect(container.querySelector('.catalog-grid .catalog-tile[data-item-id]')).toBeNull();
     expect(eventLines(errors, 'xtream.view.load.failed').join('\n')).toContain('operation=category mode=vod');
     errors.mockRestore();
-    view.handleAction('back');
+    container.querySelector<HTMLElement>('[data-column-id="featured"]')!.click();
+    void view;
 
     catalogMock.loadVodStreams.mockResolvedValue([vod('20', 'Movie Two', '7')]);
     await openCategory();
     expect(container.querySelector('.catalog-grid .catalog-tile[data-item-id="20"]')).not.toBeNull();
   });
 
-  it('drills into a non-rail category grid and back to browse', async () => {
+  it('opens a category from the column, and Back there steps to the column, then the menu', async () => {
     // 7 categories: the first RAIL_CATEGORIES (6) become poster rails; the 7th
-    // is a non-rail tile in the "All Categories" rail — the drill-in target.
+    // has none, so only the column reaches it.
     const cats = Array.from({ length: 7 }, (_, i) => ({ id: String(i + 1), name: `Cat ${i + 1}` }));
     const { view, handlers } = await openWith(cats, [vod('10', 'Movie One')]);
-    const cat = container.querySelector('.catalog-cat[data-category-id="7"]') as HTMLElement;
-    expect(cat).not.toBeNull();
-    cat.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    expect(container.querySelector('[data-rail-key="cat:7"]')).toBeNull();
     catalogMock.loadVodStreams.mockResolvedValue([vod('20', 'Movie Two', '7')]);
-    view.handleAction('select');
+    container.querySelector<HTMLElement>('[data-column-id="c:7"]')!.click();
     await Promise.resolve(); await Promise.resolve();
     expect(container.querySelector('.catalog-grid')).not.toBeNull();
     expect(container.querySelector('.catalog-tile[data-item-id="20"]')).not.toBeNull();
+    expect(container.querySelector('.catalog-column-item.selected')?.getAttribute('data-column-id')).toBe('c:7');
     view.handleAction('back');
-    expect(container.querySelector('.catalog-browse')).not.toBeNull();
+    Focus.flush();
+    expect(Focus.owner()?.id).toBe('movies.column');
+    expect(container.querySelector('.catalog-column-item.focused')?.getAttribute('data-column-id')).toBe('c:7');
     expect(handlers.onBack).not.toHaveBeenCalled();
+    Focus.owner()!.handle('back');
+    expect(handlers.onBack).toHaveBeenCalledTimes(1);
   });
 
   it('keeps browse resident under a grid and returns to the same tile', async () => {
     const cats = Array.from({ length: 7 }, (_, i) => ({ id: String(i + 1), name: `Cat ${i + 1}` }));
-    const { view } = await openWith(cats, [vod('10', 'Movie One')]);
+    const items = Array.from({ length: 30 }, (_, i) => vod(String(10 + i), `Movie ${String(10 + i)}`));
+    const { view } = await openWith(cats, items);
     const browse = container.querySelector('.catalog-browse');
-    const cat = container.querySelector('.catalog-cat[data-category-id="7"]') as HTMLElement;
+    const cat = container.querySelector('.catalog-see-all[data-category-id="1"]') as HTMLElement;
     cat.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
-    catalogMock.loadVodStreams.mockResolvedValue([vod('20', 'Movie Two', '7')]);
     view.handleAction('select');
     await Promise.resolve(); await Promise.resolve();
 
@@ -1009,7 +1027,7 @@ describe('Movies browse + grid', () => {
     expect(container.querySelector('.catalog-layer-browse')!.classList)
       .toContain('catalog-layer-hidden');
     expect(container.querySelector('.catalog-layer-grid .focused')?.getAttribute('data-item-id'))
-      .toBe('20');
+      .toBe('10');
     view.handleAction('back');
     expect(container.querySelector('.catalog-browse')).toBe(browse);
     expect(cat.isConnected).toBe(true);
@@ -1254,21 +1272,19 @@ describe('Movies browse + grid', () => {
     expect(catalogMock.loadVodCategories).toHaveBeenLastCalledWith(other, expect.anything());
   });
 
-  it('stays in browse when Back cancels a category grid that is still loading', async () => {
+  it('stays in browse when Featured replaces a category grid that is still loading', async () => {
     const cats = Array.from({ length: 7 }, (_, i) => ({ id: String(i + 1), name: `Cat ${i + 1}` }));
     const { view } = await openWith(cats, [vod('10', 'Movie One')]);
-    const cat = container.querySelector('.catalog-cat[data-category-id="7"]') as HTMLElement;
-    cat.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
     let resolve!: (items: unknown[]) => void;
     catalogMock.loadVodStreams.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
-    view.handleAction('select');
+    container.querySelector<HTMLElement>('[data-column-id="c:7"]')!.click();
     expect(container.querySelector('.catalog-layer-grid .catalog-loading')).not.toBeNull();
-    // The hidden category tile no longer takes OK while the grid loads.
-    expect(container.querySelector('.focused')).toBeNull();
+    // The hidden browse no longer takes OK while the grid loads.
+    expect(container.querySelector('.catalog-layer-browse .focused')).toBeNull();
     const loads = catalogMock.loadVodStreams.mock.calls.length;
     view.handleAction('select');
     expect(catalogMock.loadVodStreams).toHaveBeenCalledTimes(loads);
-    view.handleAction('back');
+    container.querySelector<HTMLElement>('[data-column-id="featured"]')!.click();
     const logs = vi.spyOn(console, 'log');
     resolve([vod('20', 'Movie Two', '7')]);
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
@@ -1280,7 +1296,6 @@ describe('Movies browse + grid', () => {
     expect(container.querySelector('.catalog-grid')).toBeNull();
     expect(container.querySelector('.catalog-layer-browse')!.classList)
       .not.toContain('catalog-layer-hidden');
-    expect(cat.classList).toContain('focused');
   });
 
   it('finds the origin rail of a category id that needs selector escaping', async () => {
@@ -1302,7 +1317,7 @@ describe('Movies browse + grid', () => {
   });
 
   // Issue 77: rails stop at RAIL_ITEMS, so every category's full grid must stay
-  // reachable from browse — through See all on a rail and through All Categories.
+  // reachable — through See all on a rail and through the category column.
   const eightFullCategories = async () => {
     const cats = Array.from({ length: 8 }, (_, i) => ({ id: String(i + 1), name: `Cat ${String(i + 1)}` }));
     catalogMock.loadVodCategories.mockResolvedValue(cats);
@@ -1323,10 +1338,11 @@ describe('Movies browse + grid', () => {
 
   it('opens the full grid of every category from browse', async () => {
     const view = await eightFullCategories();
+    // The grid shares the screen with the category column.
     const fullHeight = new VirtualGrid({
-      columnStride: 244, rowStride: 395, overscanRows: 0, fallbackViewportWidth: 1760, fallbackViewportHeight: 900,
+      columnStride: 244, rowStride: 395, overscanRows: 0, fallbackViewportWidth: 1352, fallbackViewportHeight: 900,
     })
-      .getTotalSize(50, 1760);
+      .getTotalSize(50, 1352);
 
     for (let id = 1; id <= 6; id++) {
       const rail = container.querySelector<HTMLElement>(`.catalog-see-all[data-category-id="${String(id)}"]`)!
@@ -1342,10 +1358,11 @@ describe('Movies browse + grid', () => {
       view.handleAction('back');
     }
 
-    const tiles = Array.from(container.querySelectorAll<HTMLElement>('.catalog-cat'))
-      .map((el) => el.dataset.categoryId);
-    expect(tiles).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
-    await selectAndSettle(view, container.querySelector<HTMLElement>('.catalog-cat[data-category-id="2"]')!);
+    const entries = Array.from(container.querySelectorAll<HTMLElement>('.catalog-column-item'))
+      .map((el) => el.dataset.columnId);
+    expect(entries).toEqual(['featured', 'c:1', 'c:2', 'c:3', 'c:4', 'c:5', 'c:6', 'c:7', 'c:8']);
+    container.querySelector<HTMLElement>('[data-column-id="c:2"]')!.click();
+    await Promise.resolve(); await Promise.resolve();
     expect(container.querySelector('.catalog-grid-title')?.textContent).toBe('Cat 2');
   });
 
@@ -1425,24 +1442,28 @@ describe('Movies browse + grid', () => {
       .toBe('continue');
   });
 
-  it('returns focus to an All Categories tile beyond the first rendered window', async () => {
+  it('returns the keys to a column entry beyond the first rendered window', async () => {
     const cats = Array.from({ length: 60 }, (_, i) => ({ id: String(i + 1), name: `Cat ${String(i + 1)}` }));
     catalogMock.loadVodCategories.mockResolvedValue(cats);
     catalogMock.loadVodStreams.mockResolvedValue([]);
     const view = new Movies(container, { onRevealTabBar: vi.fn(), onBack: vi.fn(), onPlayVod: vi.fn() });
     Focus.setBase(() => view.focusScope);
     await view.open(account);
-    container.querySelector<HTMLElement>('.catalog-cat[data-category-id="1"]')!
-      .dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
-    for (let i = 0; i < 40; i++) view.handleAction('right');
-    expect(focusedKey()).toBe('c:41');
-    expect(container.querySelector('.catalog-cat[data-category-id="1"]')).toBeNull();
-    view.handleAction('select');
+    view.handleAction('back'); // the column takes the keys
+    const column = Focus.owner()!;
+    expect(column.id).toBe('movies.column');
+    for (let i = 0; i < 41; i++) column.handle('down');
+    Focus.flush();
+    expect(focusedKey()).toBe('col:c:41');
+    // Only the rows around the focus render.
+    expect(container.querySelector('[data-column-id="c:1"]')).toBeNull();
+    column.handle('right');
     await Promise.resolve();
     await Promise.resolve();
     expect(container.querySelector('.catalog-grid-title')?.textContent).toBe('Cat 41');
     view.handleAction('back');
-    expect(focusedKey()).toBe('c:41');
+    Focus.flush();
+    expect(focusedKey()).toBe('col:c:41');
   });
 
   describe('rail edge gutter', () => {
@@ -1517,39 +1538,38 @@ describe('Movies browse + grid', () => {
     );
     const { view } = await openWith(cats, streams);
 
-    expect(container.querySelectorAll('.catalog-category-rail-cell').length).toBeLessThan(20);
-    expect(container.querySelector<HTMLElement>('.catalog-category-rail-spacer')?.style.width)
-      .toBe(`${String(50_000 * 320)}px`);
+    // Featured, then every category under its divider, one 64px row each.
+    expect(container.querySelectorAll('.catalog-column-item').length).toBeLessThan(40);
+    expect(container.querySelector<HTMLElement>('.catalog-column-track')?.style.height)
+      .toBe(`${String(50_001 * 64 + 25)}px`);
 
-    const category = container.querySelector<HTMLElement>(
-      '.catalog-cat[data-category-id="7"]',
-    )!;
-    category.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
-    view.handleAction('select');
+    container.querySelector<HTMLElement>('[data-column-id="c:7"]')!.click();
     await Promise.resolve();
     await Promise.resolve();
+    void view;
 
     expect(container.querySelectorAll('.catalog-grid-cell').length).toBeLessThan(60);
+    // Five columns beside the category column.
     expect(container.querySelector<HTMLElement>('.catalog-grid-track')?.style.height)
-      .toBe('2821485px');
+      .toBe(`${String(50_000 / 5 * 395)}px`);
   });
 
-  it('re-renders a scrolled All categories rail only when its window changes', async () => {
+  it('re-renders a scrolled category column only when its window changes', async () => {
     const cats = Array.from({ length: 200 }, (_, i) => ({ id: String(i + 1), name: `Category ${String(i + 1)}` }));
     const { view } = await openWith(cats, [vod('1', 'Movie 1', '1')]);
-    const rail = container.querySelector<HTMLElement>('.catalog-category-rail')!;
-    const render = vi.spyOn(view as unknown as { renderBrowse(restore?: boolean): void }, 'renderBrowse');
-    const scrollTo = async (left: number): Promise<void> => {
-      rail.scrollLeft = left;
-      rail.dispatchEvent(new Event('scroll', { bubbles: true }));
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const column = (view as unknown as { column: { render(): void } }).column;
+    const list = container.querySelector<HTMLElement>('.catalog-column-list')!;
+    const render = vi.spyOn(column, 'render');
+    const scrollTo = (top: number): void => {
+      list.scrollTop = top;
+      list.dispatchEvent(new Event('scroll'));
     };
-    // An edge scroll moves a few pixels a frame; the same cells stay.
-    for (const left of [10, 20, 30]) await scrollTo(left);
+    // A wheel moves a few pixels at a time; the same rows stay.
+    for (const top of [10, 20, 30]) scrollTo(top);
     expect(render).not.toHaveBeenCalled();
-    await scrollTo(320 * 50);
+    scrollTo(64 * 100);
     expect(render).toHaveBeenCalledTimes(1);
-    expect(container.querySelector('[data-category-virtual-index="50"]')).not.toBeNull();
+    expect(container.querySelector('[data-column-id="c:100"]')).not.toBeNull();
   });
 
   // The grid virtualizer is only measured while rendering, so a call to
@@ -1564,11 +1584,11 @@ describe('Movies browse + grid', () => {
       (_, index) => ({ id: String(index + 1), name: `Cat ${String(index + 1)}` }),
     );
     const { view } = await openWith(cats, streams);
-    container.querySelector<HTMLElement>('.catalog-cat[data-category-id="7"]')!
-      .dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
-    view.handleAction('select');
+    container.querySelector<HTMLElement>('[data-column-id="c:7"]')!.click();
     await Promise.resolve();
     await Promise.resolve();
+    // The keys go to the grid the column opened.
+    Focus.owner()!.handle('right');
     return view;
   };
 
@@ -1602,8 +1622,9 @@ describe('Movies browse + grid', () => {
     expect(rendered).not.toHaveBeenCalled();
     view.handleAction('down');
     expect(rendered).toHaveBeenCalled();
+    // Five columns beside the category column.
     expect(container.querySelector(
-      '[data-grid-index="14"] [data-focusable].focused',
+      '[data-grid-index="10"] [data-focusable].focused',
     )).not.toBeNull();
     rendered.mockRestore();
   });
@@ -1660,13 +1681,10 @@ describe('Movies browse + grid', () => {
       (_, index) => vod(String(index), `Movie ${String(index)}`, '7'),
     );
     const { view } = await openWith(cats, streams);
-    const category = container.querySelector<HTMLElement>(
-      '.catalog-cat[data-category-id="7"]',
-    )!;
-    category.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
-    view.handleAction('select');
+    container.querySelector<HTMLElement>('[data-column-id="c:7"]')!.click();
     await Promise.resolve();
     await Promise.resolve();
+    void view;
 
     vi.useFakeTimers();
     try {
@@ -1685,10 +1703,13 @@ describe('Movies browse + grid', () => {
     }
   });
 
-  it('goes back to Live from the browse top level', async () => {
+  it('steps Back from browse to the column, then toward the menu', async () => {
     const { view, handlers } = await openWith();
     view.handleAction('back');
-    expect(handlers.onBack).toHaveBeenCalled();
+    expect(handlers.onBack).not.toHaveBeenCalled();
+    expect(Focus.owner()?.id).toBe('movies.column');
+    Focus.owner()!.handle('back');
+    expect(handlers.onBack).toHaveBeenCalledTimes(1);
   });
 
   it('refreshes the Continue rail from storage on each browse render', async () => {
@@ -2068,8 +2089,9 @@ describe('Movies progressive rails', () => {
     const title = () => container.querySelector('.catalog-hero-title')?.textContent;
     hover(container.querySelector<HTMLElement>('.catalog-tile[data-item-id="20"]')!);
     expect(title()).toBe('Movie 2');
-    container.querySelector<HTMLElement>('.catalog-browse .dropdown-trigger')!.click();
-    container.querySelector<HTMLElement>('.catalog-browse [data-dropdown-value="name"]')!.click();
+    container.querySelector<HTMLElement>('.catalog-layer-browse [data-catalog-tool="filters"]')!.click();
+    container.querySelector<HTMLElement>('.catalog-filters .dropdown-trigger')!.click();
+    container.querySelector<HTMLElement>('.catalog-filters [data-dropdown-value="name"]')!.click();
     expect(title()).toBe('Movie 1');
 
     resolve('3');
@@ -2117,7 +2139,7 @@ describe('Movies progressive rails', () => {
     expect(catalogMock.loadVodCategories).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a grid open when a rail lands under it, and shows the rail on Back', async () => {
+  it('keeps a grid open when a rail lands under it, and shows the rail back on Featured', async () => {
     tallScreen();
     catalogMock.loadVodCategories.mockResolvedValue(cats(7));
     const resolve = deferLoads(['2']);
@@ -2125,8 +2147,7 @@ describe('Movies progressive rails', () => {
     void view.open(account);
     await settle();
     catalogMock.loadVodStreams.mockResolvedValue([vod('70', 'Movie 7', '7')]);
-    hover(container.querySelector<HTMLElement>('.catalog-cat[data-category-id="7"]')!);
-    view.handleAction('select');
+    container.querySelector<HTMLElement>('[data-column-id="c:7"]')!.click();
     await settle();
     expect(container.querySelector('.catalog-layer-grid')?.classList.contains('catalog-layer-hidden')).toBe(false);
 
@@ -2137,7 +2158,7 @@ describe('Movies progressive rails', () => {
     expect(container.querySelectorAll('.catalog-grid .catalog-tile[data-item-id]').length).toBe(1);
     expect(container.querySelector('.catalog-grid .catalog-tile[data-item-id="70"]')).not.toBeNull();
 
-    view.handleAction('back');
+    container.querySelector<HTMLElement>('[data-column-id="featured"]')!.click();
     expect(container.querySelector('.catalog-browse .catalog-tile[data-item-id="20"]')).not.toBeNull();
     expect(container.querySelector('[data-rail-pending]')).toBeNull();
   });
@@ -2177,7 +2198,7 @@ describe('Movies progressive rails', () => {
     expect(view.focusScope.focusKey).toBe(JSON.stringify(['browse', 'cat:3', 'i:3:30']));
   });
 
-  it('moves the focus to All Categories when the last rail landed empty', async () => {
+  it('moves the focus to another rail when the last rail landed empty', async () => {
     tallScreen();
     catalogMock.loadVodCategories.mockResolvedValue(cats(2));
     const resolve = deferLoads(['2']);
@@ -2188,24 +2209,22 @@ describe('Movies progressive rails', () => {
 
     resolve('2', []);
     await settle();
-    expect(view.focusScope.focusKey).toBe(JSON.stringify(['browse', 'all-categories', 'c:1']));
+    expect(view.focusScope.focusKey).toBe(JSON.stringify(['browse', 'cat:1', 'i:1:10']));
   });
 
-  it('drops a rail that landed empty and lists its category under All Categories', async () => {
+  it('drops a rail that landed empty, its category still in the column', async () => {
     tallScreen();
     catalogMock.loadVodCategories.mockResolvedValue(cats(3));
     const resolve = deferLoads(['2']);
     const view = newView();
     const opening = view.open(account);
     await settle();
-    expect(container.querySelector('[data-rail-key="all-categories"]')).toBeNull();
 
     resolve('2', []);
     await opening;
     await settle();
     expect(railKeys()).toEqual(['cat:1', 'cat:3']);
-    expect(container.querySelector('[data-rail-key="all-categories"]')).not.toBeNull();
-    expect(container.querySelector('.catalog-cat[data-category-id="2"]')).not.toBeNull();
+    expect(container.querySelector('[data-column-id="c:2"]')).not.toBeNull();
   });
 
   it('measures the rails once a frame however often they scroll', async () => {
@@ -2238,7 +2257,7 @@ describe('Movies progressive rails', () => {
     expect(view.focusScope.focusKey).toBe(JSON.stringify(['browse', 'cat:2', 'i:2:24']));
   });
 
-  it('moves the focus to All Categories when every rail fails', async () => {
+  it('moves the focus to the filters when every rail fails', async () => {
     tallScreen();
     catalogMock.loadVodCategories.mockResolvedValue(cats(3));
     const failures: Array<(err: Error) => void> = [];
@@ -2253,7 +2272,7 @@ describe('Movies progressive rails', () => {
     await opening;
     await settle();
     expect(railKeys()).toEqual([]);
-    expect(view.focusScope.focusKey).toBe(JSON.stringify(['browse', 'all-categories', 'c:1']));
+    expect(view.focusScope.focusKey).toBe(JSON.stringify(['browse', '', 'tool:filters']));
   });
 
   it('opens a grid on the request of the rail still loading for its category', async () => {
@@ -2264,8 +2283,7 @@ describe('Movies progressive rails', () => {
     void view.open(account);
     await settle();
     expect(requested().filter(id => id === '2')).toHaveLength(1);
-    hover(container.querySelector<HTMLElement>('.catalog-cat[data-category-id="2"]')!);
-    view.handleAction('select');
+    container.querySelector<HTMLElement>('[data-column-id="c:2"]')!.click();
     await settle();
     expect(container.querySelector('.catalog-layer-grid')?.classList.contains('catalog-layer-hidden')).toBe(false);
 
@@ -2283,6 +2301,7 @@ describe('Movies progressive rails', () => {
     const opening = view.open(account);
     await settle();
     const trigger = () => container.querySelector<HTMLElement>('.catalog-sort .dropdown-trigger')!;
+    container.querySelector<HTMLElement>('[data-catalog-tool="filters"]')!.click();
     trigger().click();
     expect(container.querySelector('.catalog-sort .dropdown.open')).not.toBeNull();
 

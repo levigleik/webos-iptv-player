@@ -122,6 +122,7 @@ export const ZH_CN_MESSAGES = {
   'catalog.sortHighest': '最高',
   'catalog.sortLowest': '最低',
   'catalog.allCategories': '全部分类',
+  'catalog.featured': '精选',
   'catalog.seeAll': '查看全部',
   'catalog.movieCount': {
     other: '共 {count} 部',
@@ -143,6 +144,7 @@ export const ZH_CN_MESSAGES = {
   'catalog.watchlistRemoved': '已从稍后观看中移除',
   'catalog.removeContinueWatching': '从继续观看中移除',
   'catalog.genre': '类型',
+  'catalog.filters': '筛选',
   'catalog.allGenres': '全部类型',
   'catalog.show': '显示',
   'catalog.showAll': '全部',

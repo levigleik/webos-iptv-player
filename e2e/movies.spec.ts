@@ -1,4 +1,4 @@
-import { test, expect, routeLiveManifest, neuterVideo, SAMPLE_M3U, enterTab, type Page, pressStepsAndReadPlayer, seedPointer, liveLoaded, openMenu } from './helpers';
+import { test, expect, routeLiveManifest, neuterVideo, SAMPLE_M3U, enterTab, type Page, pressStepsAndReadPlayer, seedPointer, liveLoaded, openMenu, openFilters } from './helpers';
 import { seedXtream } from './fixtures/xtream';
 
 // A minimal ASS body with one dialogue active from t=0, so assjs renders it as
@@ -332,6 +332,7 @@ test('a rail that lands under the open sort menu shows once a click closes it', 
   await enterTab(page, 'movies');
   const movies = page.locator('#view-movies');
   await expect(movies.locator('[data-rail-key="cat:1"] .catalog-tile[data-item-id]').first()).toBeVisible();
+  await openFilters(page);
   const trigger = movies.locator('.catalog-sort .dropdown-trigger');
   const rail = movies.locator('[data-rail-key="cat:2"]');
   await trigger.click();

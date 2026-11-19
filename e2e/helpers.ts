@@ -156,6 +156,17 @@ export async function seedPlaylist(page: Page, url = PLAYLIST_URL): Promise<void
   }, url);
 }
 
+/** Open the Movies/Series filter panel from its icon at the top right. */
+export async function openFilters(page: Page, section: 'movies' | 'series' = 'movies'): Promise<void> {
+  const view = page.locator(`#view-${section}`);
+  if (await view.locator('.catalog-filters').count() > 0) return;
+  await view.locator(
+    '.catalog-layer-browse:not(.catalog-layer-hidden) [data-catalog-tool="filters"], '
+    + '.catalog-layer-grid:not(.catalog-layer-hidden) [data-catalog-tool="filters"]',
+  ).click();
+  await expect(view.locator('.catalog-filters')).toBeVisible();
+}
+
 /** Slide the side menu in with the pointer at the screen's left edge. */
 export async function openMenu(page: Page): Promise<void> {
   if (await page.locator('.tab-bar--open').count() > 0) return;

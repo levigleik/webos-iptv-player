@@ -59,13 +59,6 @@ html.q-no-flex-gap .player-menu .menu-item-value { margin-left: auto; }
  */
 html.q-no-flex-gap .xtream-fields { margin-right: -16px; }
 
-/*
- * The All categories rail shares .catalog-rail-track but is a block, not a
- * flex row: its generated scroll-end spacer would become an inline line box
- * and overflow the rail's fixed height.
- */
-html.q-scroll-end-padding .catalog-category-rail::after { content: none; }
-
 @supports not (backdrop-filter: blur(1px)) {
   .player-sidebar { background: rgb(20, 20, 35); }
   .player-menu,

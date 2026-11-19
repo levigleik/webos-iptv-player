@@ -126,14 +126,6 @@
 .catalog-rails-body .catalog-rail-track { margin-left: -80px; padding-left: 80px; }
 /* The bar starts at the keyline the posters rest on, not the bleed edge. */
 .catalog-rails-body .catalog-rail-track::-webkit-scrollbar-track { margin-left: 80px; }
-.catalog-category-rail { height: 152px; display: block; overflow-anchor: none; }
-.catalog-category-rail-spacer { position: relative; height: 120px; }
-.catalog-category-rail-cell {
-  position: absolute;
-  top: 0;
-  width: 300px;
-  height: 120px;
-}
 
 .catalog-grid-title { margin: 0 0 24px; font-size: 44px; font-weight: 700; color: var(--text-primary); }
 .catalog-grid-count { margin-left: 20px; font-size: 26px; font-weight: 400; color: var(--text-secondary); }
@@ -196,8 +188,7 @@
 /* Room for the fanned cards beside the next tile's focus ring. */
 #view-series [data-rail-key="continue"] .catalog-rail-track { gap: 32px; }
 .catalog-tile-sub { font-size: 18px; line-height: 24px; color: var(--text-muted); }
-.catalog-tile.focused,
-.catalog-cat.focused {
+.catalog-tile.focused {
   box-shadow: none;
   border-color: transparent !important;
 }
@@ -215,18 +206,6 @@
 .catalog-see-all-label { margin-top: 16px; font-size: 26px; }
 .catalog-see-all-count { margin-top: 4px; font-size: 20px; color: var(--text-secondary); }
 
-.catalog-cat {
-  width: 300px; height: 120px; flex: 0 0 auto;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 12px; background: var(--catalog-surface); border: 3px solid transparent;
-  font-size: 26px; color: var(--text-primary); text-align: center; padding: 0 16px;
-  box-sizing: border-box;
-}
-.catalog-cat.focused {
-  outline: 3px solid var(--catalog-focus);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 6px rgb(var(--catalog-focus-rgb) / 0.25);
-}
 
 .movies-detail { display: flex; gap: 56px; }
 .detail-poster-wrap {
@@ -439,4 +418,186 @@
   padding-left: calc(28px + 24px * var(--font-scale));
   font-size: 22px;
   line-height: 1.4;
+}
+
+/* Movies/Series: the category column beside browse and grids. The detail
+   screen covers the whole width, so it hides the column. */
+.catalog-column {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 440px;
+  height: 1080px;
+  box-sizing: border-box;
+  padding: 44px 16px 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border);
+}
+/* A tall list must not squeeze the title, which clips its own overflow. */
+.catalog-column-title {
+  flex: none;
+  margin: 0 0 20px;
+  padding: 0 20px;
+  font-size: 36px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The padding is a gutter, so the scroller never clips the focus ring. */
+.catalog-column-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -8px;
+  padding: 6px 8px 40px;
+}
+.catalog-column-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 60px;
+  padding: 0 20px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: 24px;
+  cursor: pointer;
+}
+.catalog-column-track { position: relative; }
+.catalog-column-slot { position: absolute; left: 0; right: 0; }
+.catalog-column-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.catalog-column-count {
+  flex: none;
+  margin-left: 12px;
+  font-size: 20px;
+  color: var(--text-muted);
+}
+/* What the content shows: a tint and an accent bar, apart from the ring. */
+.catalog-column-item.selected {
+  background: rgb(var(--accent-rgb) / 0.12);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.catalog-column-item.selected::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.catalog-column-item.focused {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+.catalog-column-divider {
+  height: 1px;
+  margin: 8px 20px 16px;
+  background: var(--border);
+}
+
+.catalog-with-column > .catalog-layer-browse,
+.catalog-with-column > .catalog-layer-grid {
+  left: 440px;
+  width: 1480px;
+}
+.catalog-with-column > .catalog-layer-browse .catalog-view,
+.catalog-with-column > .catalog-layer-grid .catalog-view {
+  width: 100%;
+}
+.catalog-with-column > .catalog-layer-grid .catalog-grid {
+  padding-left: 64px;
+  padding-right: 64px;
+}
+.catalog-with-column .catalog-rails-body { padding-left: 64px; }
+.catalog-with-column .catalog-rails-body .catalog-rail-track { margin-left: -64px; padding-left: 64px; }
+.catalog-with-column .catalog-rails-body .catalog-rail-track::-webkit-scrollbar-track { margin-left: 64px; }
+.catalog-with-column .catalog-hero-body { left: 64px; }
+/* The column's title already names the section. */
+.catalog-with-column .catalog-hero-kicker { display: none; }
+
+/* Filters and search at the content's top right, beside the grid title. */
+.catalog-tools {
+  position: absolute;
+  top: 40px;
+  right: 64px;
+  z-index: 5;
+  display: flex;
+  gap: 12px;
+}
+.catalog-tool {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  outline: none;
+}
+.catalog-tool svg { width: 34px; height: 34px; }
+.catalog-tool.open { color: var(--accent); }
+.catalog-tool.focused {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+/* Some filter or sort is in effect while the panel is closed. */
+.catalog-tool-dot {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.catalog-with-column .catalog-grid-title { padding-right: 180px; }
+
+.catalog-filter-scrim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  background: rgb(var(--catalog-hero-scrim-rgb) / 0.62);
+}
+/* One filter per line, labels in a column, under the icons. */
+.catalog-filters {
+  position: absolute;
+  top: 120px;
+  right: 64px;
+  z-index: 5;
+  box-sizing: border-box;
+  width: calc(760px * var(--font-scale));
+  max-width: 1400px;
+  padding: 32px 32px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
+}
+.catalog-filters .catalog-filter-group { flex: none; width: 100%; }
+/* The field lines up with the controls, under them. */
+.catalog-filters .catalog-filter-search { margin-left: calc(170px * var(--font-scale) + 16px); }
+.catalog-filters .catalog-sort-label {
+  flex: none;
+  width: calc(170px * var(--font-scale));
 }

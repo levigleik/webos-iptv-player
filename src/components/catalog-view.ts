@@ -13,13 +13,14 @@ import { FocusRing, ringShown } from '../navigation/focus-ring';
 import { InputMode } from '../navigation/input-mode';
 import { html, raw, Safe, withInstantScroll } from '../utils/dom';
 import { categoryLockBadge, lockBadge } from './parental-badge';
-import { SORT_ASCENDING_ICON, SORT_DESCENDING_ICON, SEE_ALL_ICON, REMOVE_ICON, CHECK_ICON, TRASH_ICON, PENCIL_ICON, SEARCH_ICON } from './icons';
+import { SORT_ASCENDING_ICON, SORT_DESCENDING_ICON, SEE_ALL_ICON, REMOVE_ICON, CHECK_ICON, TRASH_ICON, PENCIL_ICON, SEARCH_ICON, FILTER_ICON } from './icons';
 import { foldSearchText } from '../utils/channel-search';
 import { ConfirmationPrompt } from './confirmation-prompt';
 import { backKey, okHint } from './key-hints';
 import { showToast } from './toast';
 import { dropdown, toggleDropdown, closeDropdown, commitDropdownOption } from './dropdown';
 import { morph } from '../utils/morph';
+import { CatalogColumn, type ColumnEntry } from './catalog-column';
 import { StorageService } from '../services/storage-service';
 import { hiddenAsArabic } from '../utils/arabic-script';
 import {
@@ -31,7 +32,6 @@ import {
 import { CONFIG } from '../config';
 import { getLocale, t } from '../i18n';
 import { VirtualGrid } from '../utils/virtual-grid';
-import { VirtualList } from '../utils/virtual-list';
 import { VirtualScrollGuard } from '../utils/virtual-scroll';
 import { createLogger } from '../utils/logger';
 import {
@@ -63,10 +63,9 @@ const CATALOG_GRID_ROW_STRIDE = 395;
 // A tile with a second caption line (a series' episode code) is one line taller.
 const CATALOG_GRID_CAPTION_LINE = 24;
 const CATALOG_GRID_OVERSCAN_ROWS = 2;
-const CATALOG_GRID_VIEWPORT_WIDTH = 1760;
+// The grid's width beside the category column (css/catalog-view.css).
+const CATALOG_GRID_VIEWPORT_WIDTH = 1352;
 const CATALOG_GRID_VIEWPORT_HEIGHT = 900;
-const CATEGORY_RAIL_STRIDE = 320;
-const CATEGORY_RAIL_VIEWPORT = 1760;
 // Enough skeleton posters to fill a rail's width while it loads.
 const RAIL_PLACEHOLDER_TILES = 8;
 
@@ -195,8 +194,15 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   private managing = false;
   private readonly clearPrompt: ConfirmationPrompt;
   protected deepLinkBack: (() => void) | null = null;
+  // Featured, the collections, and every category, beside browse and grids.
+  protected readonly column: CatalogColumn;
   // Back from a grid another section opened (Home's "See all") returns there.
+  // The filter panel over the content, opened from its icon.
+  private filtersOpen = false;
   private gridBack: (() => void) | null = null;
+  // A grid opened from a browse rail goes back to that rail; one the column
+  // picked goes back to the column.
+  private gridFromBrowse = false;
   private gridFocusIndex = 0;
   private gridReturnKey: string | null = null;
   // The browse tile that opened a grid or detail, refocused on Back.
@@ -216,16 +222,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   // Continue tiles carry a second caption line.
   protected readonly continueCaptionLine: boolean = false;
   private gridScrollFrame: number | null = null;
-  private readonly categoryVirtualizer = new VirtualList({
-    itemSize: CATEGORY_RAIL_STRIDE,
-    overscan: 4,
-    fallbackViewportSize: CATEGORY_RAIL_VIEWPORT,
-  });
-  private categoryScrollFrame: number | null = null;
   private railsScrollFrame: number | null = null;
-  // The All categories window last rendered; its cells sit at fixed offsets,
-  // so a scroll inside the window needs no render.
-  private categoryWindow = '';
   protected readonly scrollGuard = new VirtualScrollGuard();
   private requestController: AbortController | null = null;
   private readonly layers: Record<Mode, HTMLElement>;
@@ -254,6 +251,13 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   protected hiddenIds = new Set<string>();
 
   constructor(protected container: HTMLElement, protected handlers: CatalogHandlers) {
+    this.column = new CatalogColumn(this.scopeName(), () => !container.classList.contains('hidden'), {
+      onPick: id => this.showColumnEntry(id),
+      onEnter: () => this.enterContent(),
+      onBack: () => this.handlers.onBack(),
+    });
+    container.classList.add('catalog-with-column');
+    container.appendChild(this.column.el);
     const layer = (mode: Mode): HTMLElement => {
       const el = document.createElement('div');
       el.className = `catalog-layer catalog-layer-${mode}`;
@@ -268,7 +272,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     this.focusScope = Focus.register({
       id: `${this.scopeName()}.catalog`,
       root: container,
-      leaveFor: { left: 'tabbar' },
+      leaveFor: { left: `${this.scopeName()}.column` },
       defaultKey: () => this.defaultKey(),
       resolve: (key) => this.resolveKey(key),
       has: (key) => this.hasKey(key),
@@ -305,6 +309,16 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       this.notedKey = null;
       input.blur();
       this.place(input, 'key');
+      if (this.filtersOpen) {
+        if (back) this.closeFilters();
+        else if (up) this.routeFilters('up');
+        else {
+          // OK or Down from the field, the panel's last: on to the titles it left.
+          this.closeFilters();
+          this.enterContent();
+        }
+        return;
+      }
       if (up) {
         if (!this.nav.move('up')) this.handlers.onRevealTabBar();
       } else if ((down || enter) && this.gridSource().count) {
@@ -320,6 +334,9 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       if (!target.hasAttribute('data-focusable') || !this.layers[this.mode].contains(target)) return;
       const menu = this.openSortMenu();
       if (menu && !menu.contains(target)) return;
+      // The open panel is modal: the pointer below it lights nothing.
+      const panel = this.filtersOpen ? this.filterPanel() : null;
+      if (panel && !panel.contains(target)) return;
       // The caret keeps the keys; the ring follows the pointer once it leaves.
       const caret = this.filterInput();
       if (caret && document.activeElement === caret && target !== caret) {
@@ -339,7 +356,11 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     });
     this.container.addEventListener('click', (e: MouseEvent) => {
       const target = e.target as HTMLElement;
-      if (!target.closest('.catalog-sort, [data-collection-manage], [data-collection-see-all], [data-collection-action]')) return;
+      if (target.closest('[data-catalog-filter-scrim]')) {
+        this.closeFilters();
+        return;
+      }
+      if (!target.closest('.catalog-sort, .catalog-tools, [data-collection-manage], [data-collection-see-all], [data-collection-action]')) return;
       const el = target.closest<HTMLElement>('[data-focusable]');
       if (!el || !this.layers[this.mode].contains(el)) return;
       this.place(el, 'pointer');
@@ -372,24 +393,6 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
           this.railsScrollFrame = requestAnimationFrame(() => {
             this.railsScrollFrame = null;
             this.requestNearRails();
-          });
-        }
-        return;
-      }
-      if (this.mode === 'browse' && target.classList.contains('catalog-category-rail')) {
-        const offset = this.scrollGuard.readUserOffset(target, 'horizontal');
-        if (offset === null) return;
-        this.categoryVirtualizer.setScrollOffset(offset);
-        if (this.categoryScrollFrame === null) {
-          this.categoryScrollFrame = requestAnimationFrame(() => {
-            this.categoryScrollFrame = null;
-            if (this.mode === 'browse') {
-              const latest = this.scrollGuard.readUserOffset(target, 'horizontal');
-              if (latest !== null) this.categoryVirtualizer.setScrollOffset(latest);
-              if (this.categoryWindow !== this.categoryWindowFor(target.clientWidth)) {
-                this.renderBrowse(false);
-              }
-            }
           });
         }
         return;
@@ -467,6 +470,64 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       this.layers[key].classList.toggle('catalog-layer-hidden', key !== mode);
     });
     this.nav.setRestrict(this.layers[mode]);
+    this.syncColumn();
+  }
+
+  // The column lists what the content can show and marks what it shows.
+  protected syncColumn(): void {
+    const shown = this.mode !== 'detail' && !!this.account;
+    this.column.setShown(shown);
+    if (!shown) return;
+    const entries: ColumnEntry[] = [{ id: 'featured', label: t('catalog.featured') }];
+    (['continue', 'watchlist'] as CollectionKind[]).forEach((kind) => {
+      const count = this.collectionEntries(kind).length;
+      if (count) entries.push({ id: kind, label: this.collectionTitle(kind), count: String(count) });
+    });
+    this.categories.forEach((category, index) => {
+      const items = this.itemsByCategory[category.id];
+      entries.push({
+        id: `c:${category.id}`, label: category.name, divider: index === 0,
+        count: items ? String(items.length) : undefined,
+      });
+    });
+    const selected = this.mode === 'grid' && this.collection ? this.collection
+      : this.mode === 'grid' && this.gridCategory ? `c:${this.gridCategory.id}` : 'featured';
+    this.column.update(this.kicker, entries, selected);
+  }
+
+  // The column picked an entry: the content shows it, the keys stay there.
+  private showColumnEntry(id: string): void {
+    if (!this.account) return;
+    this.dropFilters();
+    this.gridBack = null;
+    if (id === 'featured') {
+      if (this.mode !== 'grid') return;
+      this.gridCategory = null;
+      this.collection = null;
+      this.managing = false;
+      this.returnToBrowse();
+      this.clearLayer('grid');
+      return;
+    }
+    if (id === 'continue' || id === 'watchlist') {
+      this.openCollection(id, false, false);
+      return;
+    }
+    if (id.indexOf('c:') === 0) void this.openGrid(id.slice(2));
+  }
+
+  // Right or OK in the column: the keys go to what the content shows.
+  private enterContent(): void {
+    this.column.blur();
+    if (this.mode === 'grid') {
+      this.revealGridIndex(this.gridFocusIndex);
+      const cell = this.layers.grid.querySelector<HTMLElement>(
+        `[data-grid-index="${this.gridFocusIndex}"] [data-focusable]`,
+      );
+      this.place(cell ?? this.nav.first(), 'key');
+      return;
+    }
+    this.place(this.current() ?? this.nav.first(), 'key');
   }
 
   // Keys embed provider ids, so compare rather than build a selector from them.
@@ -482,6 +543,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
 
   // Detail entry for subclasses: remembers where browse focus was first.
   protected enterDetail(): void {
+    this.dropFilters();
     if (this.mode === 'grid') this.gridReturnKey = this.focusedKey();
     this.showLayer('detail');
     // A new item's detail starts on its first button.
@@ -528,9 +590,6 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     const parsed = parseKey(key);
     if (!parsed || parsed.mode !== this.mode) return false;
     if (parsed.mode === 'grid') return this.gridIndexOf(parsed.key) >= 0;
-    if (parsed.mode === 'browse') {
-      return parsed.rail === 'all-categories' && this.categoryIndexOf(parsed.key) >= 0;
-    }
     return this.hasExtraKey(parsed.key);
   }
 
@@ -559,10 +618,6 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     };
   }
 
-  private categoryIndexOf(key: string): number {
-    return this.categories.findIndex((c) => `c:${c.id}` === key);
-  }
-
   // Keeps the focus in view; a virtualized list scrolls its window first.
   private revealKey(key: string): boolean | null {
     const parsed = parseKey(key);
@@ -584,9 +639,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     if (parsed.mode === 'grid' && this.gridIndexOf(parsed.key) >= 0) {
       return this.revealGridIndex(this.gridIndexOf(parsed.key)) ? true : null;
     }
-    if (parsed.mode === 'browse' && parsed.rail === 'all-categories') {
-      scrolled = this.revealCategoryIndex(this.categoryIndexOf(parsed.key));
-    } else if (parsed.mode === 'detail') {
+    if (parsed.mode === 'detail') {
       const extra = this.revealExtraKey(parsed.key, instant);
       if (extra !== undefined) return extra;
     }
@@ -610,16 +663,6 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       view?.clientHeight || CATALOG_GRID_VIEWPORT_HEIGHT,
     )) return false;
     this.renderGrid(false);
-    return true;
-  }
-
-  private revealCategoryIndex(index: number): boolean {
-    if (index < 0) return false;
-    const rail = this.layers.browse.querySelector<HTMLElement>('.catalog-category-rail');
-    if (!this.categoryVirtualizer.ensureVisible(index, this.categoryRailContentWidth(rail))) {
-      return false;
-    }
-    this.renderBrowse(false);
     return true;
   }
 
@@ -805,6 +848,8 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   }
 
   deactivate(): void {
+    this.dropFilters();
+    this.column.blur();
     this.clearPrompt.hide();
     this.dismissSort(null);
     this.requestController?.abort();
@@ -838,7 +883,6 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     this.browseSortReturn = null;
     this.resetBrowseRailOffsets = false;
     this.gridCategory = null;
-    this.categoryVirtualizer.setScrollOffset(0);
     this.gridVirtualizer.setScrollOffset(0);
     this.resume = this.visibleResume(account.id);
     this.clearLayer('browse');
@@ -974,10 +1018,14 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       else if (action === 'up' || action === 'down') this.nav.move(action);
       return;
     }
+    if (this.filtersOpen && this.filterPanel()) {
+      this.routeFilters(action);
+      return;
+    }
     const current = this.current();
-    const sortRow = current?.closest<HTMLElement>('.catalog-sort, .catalog-collection-actions');
+    const sortRow = current?.closest<HTMLElement>('.catalog-tools, .catalog-collection-actions');
     const horizontalRegion = sortRow ?? (this.mode === 'browse'
-      ? current?.closest<HTMLElement>('.catalog-rail-track:not(.catalog-category-rail)') : null);
+      ? current?.closest<HTMLElement>('.catalog-rail-track') : null);
     if (horizontalRegion && (action === 'left' || action === 'right')) {
       this.nav.setRestrict(horizontalRegion);
       this.nav.move(action);
@@ -992,7 +1040,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
         )
         : (this.browseSortReturn ? this.resolveKey(this.browseSortReturn) : null)
           ?? this.layers.browse.querySelector<HTMLElement>(
-            '[data-rail-key^="cat:"] .catalog-tile[data-focusable], .catalog-category-rail .catalog-cat[data-focusable]',
+            '[data-rail-key^="cat:"] .catalog-tile[data-focusable]',
           );
       if (target) {
         this.place(target, 'key');
@@ -1000,11 +1048,9 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       }
     }
     if (this.moveExtraFocus(action)) return;
-    if (this.mode === 'browse' && (action === 'left' || action === 'right')
-        && this.moveCategoryFocus(action)) return;
     if (this.mode === 'grid'
         && (action === 'up' || action === 'down' || action === 'left' || action === 'right')) {
-      if (this.current()?.closest('.catalog-sort, .catalog-collection-actions')) {
+      if (this.current()?.closest('.catalog-tools, .catalog-collection-actions')) {
         if (!this.nav.move(action) && action === 'up') this.handlers.onRevealTabBar();
         return;
       }
@@ -1015,19 +1061,8 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     switch (action) {
       case 'up': {
         const origin = this.focusScope.focusKey;
-        const firstCategory = this.mode === 'browse' ? this.layers.browse.querySelector(
-          '[data-rail-key^="cat:"], [data-rail-key="all-categories"]',
-        ) : null;
-        if (firstCategory && current?.closest('.catalog-rail') === firstCategory) {
-          const trigger = this.layers.browse.querySelector<HTMLElement>('.catalog-sort .dropdown-trigger');
-          if (trigger) {
-            this.place(trigger, 'key');
-            this.browseSortReturn = origin;
-            return;
-          }
-        }
         if (!this.nav.move('up')) this.handlers.onRevealTabBar();
-        else if (this.mode === 'browse' && !sortRow && this.current()?.closest('.catalog-sort')) {
+        else if (this.mode === 'browse' && !sortRow && this.current()?.closest('.catalog-tools')) {
           this.browseSortReturn = origin;
         }
         return;
@@ -1069,17 +1104,23 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
         this.setManaging(false);
         return;
       }
-      // Opened from another section: Back returns there.
+      // Opened from another section: Back returns there; from a browse rail,
+      // to that rail.
       const back = this.gridBack;
-      this.gridBack = null;
-      this.gridCategory = null;
-      this.collection = null;
-      this.returnToBrowse();
-      this.clearLayer('grid');
-      back?.();
+      if (back || this.gridFromBrowse) {
+        this.gridBack = null;
+        this.gridFromBrowse = false;
+        this.gridCategory = null;
+        this.collection = null;
+        this.returnToBrowse();
+        this.clearLayer('grid');
+        back?.();
+        return;
+      }
+      this.column.focus('key');
       return;
     }
-    this.handlers.onBack();
+    this.column.focus('key');
   }
 
   // Browse shows again holding its rails still, though rails that landed or
@@ -1092,6 +1133,11 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   private onSelect(): void {
     const el = this.current();
     if (!el || !this.account) return;
+    if (el.dataset.catalogTool === 'filters') {
+      if (this.filtersOpen) this.closeFilters();
+      else this.openFilters();
+      return;
+    }
     if (el.closest('.catalog-sort')) {
       const direction = el.dataset.sortDirection;
       if (direction === 'asc' || direction === 'desc') {
@@ -1133,8 +1179,8 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     }
     if (this.selectCollection(el)) return;
     if (el.dataset.categoryId !== undefined
-        && (el.classList.contains('catalog-cat') || el.classList.contains('catalog-see-all'))) {
-      void this.openGrid(el.dataset.categoryId);
+        && el.classList.contains('catalog-see-all')) {
+      void this.openGrid(el.dataset.categoryId, null, true);
       return;
     }
     if (this.selectExtra(el)) return;
@@ -1149,15 +1195,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     const seeAll = el.dataset.collectionSeeAll;
     const kind = manage ?? seeAll;
     if (kind === 'continue' || kind === 'watchlist') {
-      this.gridBack = null;
-      this.gridCategory = null;
-      this.collection = kind;
-      this.managing = manage !== undefined;
-      this.gridRequest++;
-      this.clearLayer('grid');
-      this.gridFocusIndex = 0;
-      this.gridVirtualizer.setScrollOffset(0);
-      this.renderGrid();
+      this.openCollection(kind, manage !== undefined, true);
       return true;
     }
     const action = el.dataset.collectionAction;
@@ -1190,6 +1228,20 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       return true;
     }
     return false;
+  }
+
+  private openCollection(kind: CollectionKind, managing: boolean, fromBrowse: boolean): void {
+    this.dropFilters();
+    this.gridBack = null;
+    this.gridFromBrowse = fromBrowse;
+    this.gridCategory = null;
+    this.collection = kind;
+    this.managing = managing;
+    this.gridRequest++;
+    this.clearLayer('grid');
+    this.gridFocusIndex = 0;
+    this.gridVirtualizer.setScrollOffset(0);
+    this.renderGrid();
   }
 
   private removeCollectionEntry(kind: CollectionKind, id: string): void {
@@ -1300,15 +1352,13 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   // (title + backdrop) in sync with the focused item tile. Category tiles and
   // non-browse modes leave the hero unchanged.
   private onFocusChanged(el: HTMLElement | null): void {
-    if (this.mode === 'browse' && !el?.closest('.catalog-sort')) this.browseSortReturn = null;
+    if (this.mode === 'browse' && !el?.closest('.catalog-tools, .catalog-filters')) this.browseSortReturn = null;
     this.request(el ? this.keyFor(el) : null, this.pickVia);
     const gridCell = el?.closest<HTMLElement>('[data-grid-index]');
     if (this.mode === 'grid' && gridCell?.dataset.gridIndex !== undefined) {
       this.gridFocusIndex = parseInt(gridCell.dataset.gridIndex, 10);
       return;
     }
-    const categoryCell = el?.closest<HTMLElement>('[data-category-virtual-index]');
-    if (this.mode === 'browse' && categoryCell) return;
     if (this.mode !== 'browse' || !el) return;
     this.requestNearRails();
     this.heroFromTile(el);
@@ -1665,9 +1715,11 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     return inCat.find((x) => this.itemId(x) === id) ?? this.fallbackItem(id);
   }
 
-  private async openGrid(categoryId: string, onBack: (() => void) | null = null): Promise<void> {
+  private async openGrid(categoryId: string, onBack: (() => void) | null = null, fromBrowse = false): Promise<void> {
     if (!this.account) return;
+    this.dropFilters();
     this.gridBack = onBack;
+    this.gridFromBrowse = fromBrowse;
     const account = this.account;
     const signal = this.requestSignal;
     if (!signal || signal.aborted) return;
@@ -1814,13 +1866,6 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   private railHidden(slot: RailSlot<C, I>): boolean {
     return slot.state === 'failed' || (slot.state === 'loaded' && !slot.items.length
       && !(this.serverItemsByCategory[slot.category.id]?.length));
-  }
-
-  // Once some categories have no rail, "All Categories" lists every category,
-  // rails included, so it is the one complete index of the catalog.
-  private allCategoriesShown(): boolean {
-    return this.categories.length > this.railSlots.length
-      || this.railSlots.some(slot => this.railHidden(slot));
   }
 
   // Loads the rails on screen, the first one below it, and the one after the
@@ -2046,6 +2091,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     const by = this.sort.by;
     return html`
       <div class="catalog-sort" data-nav-container data-self-activate>
+        <div class="catalog-filter-group catalog-filter-sort">
         <span class="catalog-sort-label">${t('catalog.sortBy')}</span>
         ${dropdown(`${this.scopeName()}-${this.mode}-sort`, [
           { value: 'default', label: t('catalog.sortDefault') },
@@ -2054,7 +2100,10 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
           { value: 'rating', label: t('catalog.sortRating') },
           { value: 'year', label: t('catalog.sortYear') },
         ], by)}
+        </div>
         ${by !== 'default' ? html`
+          <div class="catalog-filter-group catalog-filter-direction">
+          <span class="catalog-sort-label" aria-hidden="true"></span>
           <div class="toggle-group" role="radiogroup"
                aria-label="${sortDirections(by).map(direction => sortDirectionLabel(by, direction)).join(' / ')}">
             ${sortDirections(by).map(direction => html`
@@ -2067,10 +2116,81 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
               </button>
             `)}
           </div>
+          </div>
         ` : ''}
         ${this.mode === 'grid' && !this.collection ? this.filterControls() : ''}
       </div>
     `;
+  }
+
+  // The filters, at the content's top right. They wait in a panel the
+  // icon opens; a dot marks any in effect.
+  private headerTools(filters: boolean): Safe | '' {
+    if (!filters) return '';
+    const active = this.sort.by !== 'default' || (this.mode === 'grid' && this.filtersActive());
+    return html`
+      <div class="catalog-tools" data-nav-container data-self-activate>
+        <button class="catalog-tool${this.filtersOpen ? ' open' : ''}" type="button" data-focusable
+                data-key="tool:filters" data-catalog-tool="filters" aria-label="${t('catalog.filters')}"
+                aria-expanded="${this.filtersOpen ? 'true' : 'false'}">${raw(FILTER_ICON)}${active
+                  ? html`<span class="catalog-tool-dot" aria-hidden="true"></span>` : ''}</button>
+      </div>
+      ${this.filtersOpen ? html`
+        <div class="catalog-filter-scrim" data-key="filter-scrim" data-catalog-filter-scrim></div>
+        <div class="catalog-filters" role="dialog" aria-label="${t('catalog.filters')}">${this.sortControls()}</div>
+      ` : ''}
+    `;
+  }
+
+  private filterPanel(): HTMLElement | null {
+    return this.layers[this.mode].querySelector<HTMLElement>('.catalog-filters');
+  }
+
+  private rerenderContent(): void {
+    if (this.mode === 'grid') this.renderGrid(false);
+    else this.renderBrowse(false);
+  }
+
+  private openFilters(): void {
+    if (this.filtersOpen) return;
+    this.filtersOpen = true;
+    this.rerenderContent();
+    this.place(this.filterPanel()?.querySelector<HTMLElement>('[data-focusable]') ?? null, this.placementVia());
+  }
+
+  // Back in the panel: it closes and the keys return to its icon.
+  private closeFilters(): void {
+    if (!this.filtersOpen) return;
+    this.dismissSort(null);
+    this.filtersOpen = false;
+    this.rerenderContent();
+    this.place(this.layers[this.mode].querySelector<HTMLElement>('[data-catalog-tool="filters"]'), this.placementVia());
+  }
+
+  // Leaving the content (another entry, a detail) leaves the panel closed.
+  private dropFilters(): void {
+    this.filtersOpen = false;
+  }
+
+  private routeFilters(action: Action): void {
+    switch (action) {
+      case 'back':
+        this.closeFilters();
+        return;
+      case 'select':
+        this.onSelect();
+        return;
+      case 'up':
+      case 'down':
+      case 'left':
+      case 'right':
+        this.nav.setRestrict(this.filterPanel());
+        this.nav.move(action);
+        this.nav.setRestrict(this.layers[this.mode]);
+        return;
+      default:
+        return;
+    }
   }
 
   protected renderBrowse(restoreFocus = true): void {
@@ -2086,16 +2206,6 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     // entity encoding is decoded before CSS parses it; percent-encode the
     // characters that could break out of the string.
     const heroBg = hero ? this.itemPoster(hero).replace(/["'()\\\s]/g, encodeURIComponent) : '';
-    // Once some categories have no rail, "All Categories" lists every category,
-    // rails included, so it is the one complete index of the catalog.
-    const moreCats = this.allCategoriesShown() ? this.categories : [];
-    const previousCategoryRail = browse.querySelector<HTMLElement>('.catalog-category-rail');
-    if (restoreFocus && previousCategoryRail) {
-      this.categoryVirtualizer.setScrollOffset(previousCategoryRail.scrollLeft);
-    }
-    const categoryViewport = previousCategoryRail?.clientWidth || CATEGORY_RAIL_VIEWPORT;
-    const categoryRange = this.categoryVirtualizer.getRange(moreCats.length, categoryViewport);
-    this.categoryWindow = `${String(moreCats.length)}:${String(categoryRange.start)}:${String(categoryRange.end)}`;
 
     morph(browse, html`
       <div class="catalog-view catalog-browse" data-nav-container>
@@ -2105,59 +2215,26 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
             <div class="catalog-hero" style="background-image: url('${heroBg}')">
               <div class="catalog-hero-scrim"></div>
             </div>
-            <div class="catalog-hero-body">
-              <div class="catalog-hero-kicker">${this.kicker}</div>
-              <h1 class="catalog-hero-title">${hero ? this.itemName(hero) : this.kicker}</h1>
-            </div>
             <div class="catalog-rails">
-              <div class="catalog-rails-spacer"></div>
+              <div class="catalog-rails-spacer">
+                <div class="catalog-hero-body">
+                  <div class="catalog-hero-kicker">${this.kicker}</div>
+                  <h1 class="catalog-hero-title">${hero ? this.itemName(hero) : this.kicker}</h1>
+                </div>
+              </div>
               <div class="catalog-rails-body">
                 ${continueRail}
                 ${watchlistRail}
-                ${this.categories.length ? this.sortControls() : ''}
                 ${this.railSlots.map((slot) => {
                   if (this.railHidden(slot)) return '';
                   return slot.state === 'loaded' ? this.categoryRail(slot) : this.placeholderRail(slot.category);
                 })}
-                ${moreCats.length ? html`
-                  <div class="catalog-rail" data-key="rail:all-categories"
-                       data-rail-key="all-categories">
-                    <h2 class="catalog-rail-title">${t('catalog.allCategories')}</h2>
-                    <div class="catalog-rail-track catalog-category-rail" data-edge-scroll>
-                      <div class="catalog-category-rail-spacer"
-                           style="width:${this.categoryVirtualizer.getTotalSize(moreCats.length)}px">
-                        ${moreCats.slice(categoryRange.start, categoryRange.end)
-                          .map((c, offset) => {
-                            const index = categoryRange.start + offset;
-                            return html`
-                              <div class="catalog-category-rail-cell"
-                                   data-key="category-cell:${c.id}"
-                                   data-category-virtual-index="${index}"
-                                   style="left:${this.categoryVirtualizer.getItemOffset(index)}px">
-                                <div class="catalog-cat" data-focusable
-                                     data-key="c:${c.id}" data-category-id="${c.id}">${
-                                  raw(categoryLockBadge(this.parentalKind, this.account!.id, c.id))
-                                }${c.name}</div>
-                              </div>
-                            `;
-                          })}
-                      </div>
-                    </div>
-                  </div>
-                ` : ''}
               </div>
             </div>
           `}
       </div>
+      ${hasContent ? this.headerTools(this.categories.length > 0) : ''}
     `);
-    const categoryRail = browse.querySelector<HTMLElement>('.catalog-category-rail');
-    if (categoryRail) {
-      this.scrollGuard.syncOffset(
-        categoryRail,
-        'horizontal',
-        this.categoryVirtualizer.scrollOffset,
-      );
-    }
     if (this.resetBrowseRailOffsets) {
       browse.querySelectorAll<HTMLElement>(
         '[data-rail-key^="cat:"] .catalog-rail-track',
@@ -2249,7 +2326,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
         <h1 class="catalog-grid-title">${kind ? html`
           ${this.collectionTitle(kind)} <span class="catalog-grid-count">${this.itemCount(count)}</span>
         ` : cat ? cat.name : this.kicker}</h1>
-        ${kind ? this.collectionActions(actionWidth) : this.sortControls()}
+        ${kind ? this.collectionActions(actionWidth) : ''}
         ${count === 0
           ? html`<p class="catalog-hint">${kind
             ? t(kind === 'continue' ? 'catalog.continueWatchingEmpty' : 'catalog.watchlistEmpty')
@@ -2262,6 +2339,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
             </div>
           `}
       </div>
+      ${managing ? '' : this.headerTools(!kind)}
       ${managing ? html`
         <div class="edit-hints catalog-manage-hints">
           ${okHint(t('common.remove'))}
@@ -2326,40 +2404,6 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     this.renderGrid(false);
     this.place(
       this.layers.grid.querySelector<HTMLElement>(`[data-grid-index="${next}"] [data-focusable]`),
-      'key',
-    );
-    return true;
-  }
-
-  private categoryWindowFor(viewport: number): string {
-    const count = this.allCategoriesShown() ? this.categories.length : 0;
-    const range = this.categoryVirtualizer.getRange(count, viewport || CATEGORY_RAIL_VIEWPORT);
-    return `${String(count)}:${String(range.start)}:${String(range.end)}`;
-  }
-
-  // The cells sit inside the rail's padding, which bleeds under the margin.
-  private categoryRailContentWidth(rail: HTMLElement | null): number {
-    if (!rail?.clientWidth) return CATEGORY_RAIL_VIEWPORT;
-    const style = getComputedStyle(rail);
-    return rail.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-  }
-
-  private moveCategoryFocus(direction: 'left' | 'right'): boolean {
-    const parsed = parseKey(this.focusScope.focusKey);
-    if (!parsed || parsed.mode !== 'browse' || parsed.rail !== 'all-categories') return false;
-    const categories = this.categories;
-    const current = this.categoryIndexOf(parsed.key);
-    if (current < 0) return false;
-    const next = current + (direction === 'left' ? -1 : 1);
-    // At either end, stay put: SpatialNav would jump to another rail's tile.
-    if (next < 0 || next >= categories.length) return true;
-    const rail = this.layers.browse.querySelector<HTMLElement>('.catalog-category-rail');
-    this.categoryVirtualizer.ensureVisible(next, this.categoryRailContentWidth(rail));
-    this.renderBrowse(false);
-    this.place(
-      this.layers.browse.querySelector<HTMLElement>(
-        `[data-category-virtual-index="${next}"] [data-focusable]`,
-      ),
       'key',
     );
     return true;

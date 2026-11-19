@@ -1,4 +1,4 @@
-import { test, expect, enterTab, liveLoaded, type Page } from './helpers';
+import { test, expect, enterTab, liveLoaded, type Page, openFilters } from './helpers';
 import { seedXtream } from './fixtures/xtream';
 
 // One category with enough titles for See all, in three genres.
@@ -39,11 +39,14 @@ test('a category narrows by genre and by a search typed with the remote', async 
   await openCategory(page);
   await expect(names(page)).toHaveCount(24);
 
+  await openFilters(page);
   const genre = page.locator('#movies-grid-genre');
+  await openFilters(page);
   await genre.locator('.dropdown-trigger').click();
   await genre.locator('.dropdown-option').filter({ hasText: /^g3$/ }).click();
   await expect(names(page)).toHaveCount(16);
 
+  await openFilters(page);
   const input = page.locator('#view-movies .catalog-filter-input');
   await input.click();
   await expect(input).toBeFocused();
@@ -70,7 +73,9 @@ test('a hidden title leaves its category until it is unhidden from Hidden', asyn
   await expect(names(page)).toHaveCount(23);
   await expect(first).toHaveCount(0);
 
+  await openFilters(page);
   const show = page.locator('#movies-grid-show');
+  await openFilters(page);
   await show.locator('.dropdown-trigger').click();
   await show.locator('.dropdown-option').filter({ hasText: 'Hidden' }).click();
   await expect(names(page)).toHaveText(['Bravo 0']);
@@ -98,7 +103,9 @@ test('a long genre menu scrolls on its own and stays open', async ({ page }) => 
     return route.fallback();
   });
   await openCategory(page);
+  await openFilters(page);
   const genre = page.locator('#movies-grid-genre');
+  await openFilters(page);
   await genre.locator('.dropdown-trigger').click();
   await expect(genre).toHaveClass(/open/);
   for (let i = 0; i < 25; i++) await page.keyboard.press('ArrowDown');
@@ -120,6 +127,7 @@ test('Down from the search box lands on the first title after the grid scrolled 
     return route.fallback();
   });
   await openCategory(page);
+  await openFilters(page);
   const input = page.locator('#view-movies .catalog-filter-input');
   await input.click();
   await page.locator('#view-movies .catalog-grid').evaluate((el) => {

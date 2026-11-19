@@ -122,6 +122,7 @@ export const TR_MESSAGES = {
   'catalog.sortHighest': 'En yüksek',
   'catalog.sortLowest': 'En düşük',
   'catalog.allCategories': 'Tüm Kategoriler',
+  'catalog.featured': 'Öne çıkanlar',
   'catalog.seeAll': 'Tümünü gör',
   'catalog.movieCount': {
     other: '{count} film',
@@ -143,6 +144,7 @@ export const TR_MESSAGES = {
   'catalog.watchlistRemoved': 'İzleme Listesinden kaldırıldı',
   'catalog.removeContinueWatching': 'İzlemeye Devam Et Listesinden Kaldır',
   'catalog.genre': 'Tür',
+  'catalog.filters': 'Filtreler',
   'catalog.allGenres': 'Tüm türler',
   'catalog.show': 'Göster',
   'catalog.showAll': 'Tüm başlıklar',

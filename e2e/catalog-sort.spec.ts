@@ -1,4 +1,4 @@
-import { test, expect, enterTab, type Page } from './helpers';
+import { test, expect, enterTab, type Page, openFilters } from './helpers';
 import { THEMES } from '../src/config/themes';
 
 async function seedCatalog(page: Page): Promise<void> {
@@ -54,7 +54,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const section of ['movies', 'series'] as const) {
-  test(`${section}: category sorting follows the saved rails and Down enters the sortable category`, async ({ page }) => {
+  test(`${section}: category sorting leaves the saved rails, and the panel closes onto its icon`, async ({ page }) => {
     await page.addInitScript((kind) => {
       const resume: Record<string, unknown> = {};
       const watchlist: Record<string, unknown> = {};
@@ -78,25 +78,24 @@ for (const section of ['movies', 'series'] as const) {
     const layer = browse(page, section);
     await expect(layer.locator('[data-rail-key="cat:1"] .catalog-tile').first()).toBeAttached();
     const order = await layer.locator('.catalog-rails-body').evaluate(el => Array.from(el.children)
-      .map(row => row.classList.contains('catalog-sort') ? 'sort' : row.getAttribute('data-rail-key')));
-    expect(order.slice(0, 4)).toEqual(['continue', 'watchlist', 'sort', 'cat:1']);
+      .map(row => row.getAttribute('data-rail-key')));
+    expect(order.slice(0, 3)).toEqual(['continue', 'watchlist', 'cat:1']);
     const savedNames = () => layer.locator(
       '[data-rail-key="continue"] .catalog-tile-name, [data-rail-key="watchlist"] .catalog-tile-name',
     ).allTextContents();
     const saved = await savedNames();
+    await openFilters(page, section);
     const trigger = layer.locator('.catalog-sort .dropdown-trigger');
     await trigger.click();
     await layer.locator('[data-dropdown-value="name"]').click();
     await expect(tiles(page, section).first()).toHaveText('Title 1');
     expect(await savedNames()).toEqual(saved);
-    await trigger.hover();
     await expect(trigger).toHaveClass(/focused/);
+    await page.keyboard.press('Escape');
+    await expect(layer.locator('.catalog-filters')).toHaveCount(0);
+    await expect(layer.locator('[data-catalog-tool="filters"]')).toHaveClass(/focused/);
     await page.keyboard.press('ArrowDown');
     await expect(layer.locator('[data-rail-key="cat:1"] .catalog-tile.focused')).toHaveCount(1);
-    await page.keyboard.press('ArrowUp');
-    await expect(layer.locator('.catalog-sort .focused')).toHaveCount(1);
-    await page.keyboard.press('ArrowUp');
-    await expect(layer.locator('[data-rail-key="watchlist"] .focused')).toHaveCount(1);
   });
 }
 
@@ -110,6 +109,7 @@ test('sorts whole previews, uses explicit radio directions, and restores server 
   const layer = browse(page);
   await expect(tiles(page).first()).toHaveText('Title 50');
   await expect(layer.getByRole('radio')).toHaveCount(0);
+  await openFilters(page);
   await layer.locator('.dropdown-trigger').click();
   await layer.locator('[data-dropdown-value="name"]').click();
   await expect(tiles(page)).toHaveText(Array.from({ length: 20 }, (_, i) => `Title ${i + 1}`));
@@ -124,6 +124,7 @@ test('sorts whole previews, uses explicit radio directions, and restores server 
   await desc.click();
   await expect(desc).toHaveAttribute('aria-checked', 'true');
   await expect(tiles(page).first()).toHaveText('Title 50');
+  await openFilters(page);
   await layer.locator('.dropdown-trigger').click();
   await layer.locator('[data-dropdown-value="name"]').click();
   await expect(desc).toHaveAttribute('aria-checked', 'true');
@@ -132,6 +133,7 @@ test('sorts whole previews, uses explicit radio directions, and restores server 
     ['rating', 'Title 49', ['Highest', 'Lowest']],
     ['year', 'Title 50', ['Newest', 'Oldest']],
   ] as const) {
+    await openFilters(page);
     await layer.locator('.dropdown-trigger').click();
     await layer.locator(`[data-dropdown-value="${by}"]`).click();
     await expect(layer.getByRole('radio')).toHaveText([...labels]);
@@ -143,6 +145,7 @@ test('sorts whole previews, uses explicit radio directions, and restores server 
   await oldest.click();
   await expect(oldest).toHaveAttribute('aria-checked', 'true');
   await expect(tiles(page).first()).toHaveText('Title 1');
+  await openFilters(page);
   await layer.locator('.dropdown-trigger').click();
   await layer.locator('[data-dropdown-value="default"]').click();
   await expect(layer.getByRole('radio')).toHaveCount(0);
@@ -154,6 +157,7 @@ test('traps only the open menu, restores the trigger, and navigates both radios 
   await page.goto('/');
   await enterTab(page, 'movies');
   const layer = browse(page);
+  await openFilters(page);
   const trigger = layer.locator('.dropdown-trigger');
   await trigger.hover();
   await page.keyboard.press('Enter');
@@ -183,55 +187,62 @@ test('traps only the open menu, restores the trigger, and navigates both radios 
   await page.keyboard.press('Enter');
   await expect(desc).toHaveAttribute('aria-checked', 'true');
   await expect(desc).toHaveClass(/focused/);
+  // The panel keeps the keys: Down has nowhere below it to go.
   await page.keyboard.press('ArrowDown');
-  await expect(layer.locator('.catalog-tile.focused')).toHaveCount(1);
-  await page.keyboard.press('ArrowUp');
-  await expect(layer.locator('.catalog-sort .focused')).toHaveCount(1);
+  await expect(layer.locator('.catalog-tile.focused')).toHaveCount(0);
   await trigger.click();
   await page.keyboard.press('ArrowLeft');
   await expect(trigger).toHaveClass(/focused/);
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  await trigger.click();
-  await layer.locator('.catalog-rails-spacer').click({ position: { x: 1600, y: 100 } });
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  // A click on the dimmed titles closes the panel.
+  await layer.locator('.catalog-filter-scrim').click({ position: { x: 200, y: 900 } });
+  await expect(layer.locator('.catalog-filters')).toHaveCount(0);
 });
 
 test('keeps virtual grids and newly loaded categories sorted, independently for each section', async ({ page }) => {
   await page.goto('/');
   await enterTab(page, 'movies');
   const layer = browse(page);
+  await openFilters(page);
   await layer.locator('.dropdown-trigger').click();
   await layer.locator('[data-dropdown-value="name"]').click();
-  await layer.locator('[data-category-id="7"].catalog-cat').click();
+  await page.locator('#view-movies [data-column-id="c:7"]').click();
   const full = grid(page);
   await expect(full.locator('.catalog-grid-title')).toHaveText('Category 7');
   await expect(full.locator('.catalog-tile-name').first()).toHaveText('Title 1');
   await full.locator('.catalog-tile').first().hover();
+  // Five titles a row beside the category column.
   for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
-  await expect(full.locator('.catalog-tile.focused .catalog-tile-name')).toHaveText('Title 43');
+  await expect(full.locator('.catalog-tile.focused .catalog-tile-name')).toHaveText('Title 31');
   await page.keyboard.press('ArrowDown');
-  await expect(full.locator('.catalog-tile.focused .catalog-tile-name')).toHaveText('Title 50');
+  await expect(full.locator('.catalog-tile.focused .catalog-tile-name')).toHaveText('Title 36');
   for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
-  await expect(full.locator('.catalog-sort .focused')).toHaveCount(1);
+  await expect(full.locator('[data-catalog-tool="filters"]')).toHaveClass(/focused/);
+  await page.keyboard.press('Enter');
   await full.getByRole('radio', { name: 'Z–A' }).click();
   await expect(full.locator('.catalog-tile-name').first()).toHaveText('Title 50');
   await expect(full.getByRole('radio', { name: 'Z–A' })).toHaveClass(/focused/);
   await page.keyboard.press('Escape');
+  await page.locator('#view-movies [data-column-id="featured"]').click();
   await expect(layer).toBeVisible();
+  await openFilters(page);
   await expect(layer.getByRole('radio', { name: 'Z–A' })).toHaveAttribute('aria-checked', 'true');
   await enterTab(page, 'series');
   const series = browse(page, 'series');
   await expect(series.getByRole('radio')).toHaveCount(0);
+  await openFilters(page, 'series');
   await series.locator('.dropdown-trigger').click();
   await series.locator('[data-dropdown-value="rating"]').click();
   await series.getByRole('radio', { name: 'Lowest', exact: true }).click();
   await expect(tiles(page, 'series').first()).toHaveText('Title 50');
   await page.reload();
   await enterTab(page, 'movies');
+  await openFilters(page);
   await expect(browse(page).getByRole('radio', { name: 'Z–A' })).toHaveAttribute('aria-checked', 'true');
   await expect(browse(page).locator('.dropdown-current')).toHaveText('Name');
   await enterTab(page, 'series');
+  await openFilters(page, 'series');
   await expect(browse(page, 'series').getByRole('radio', { name: 'Lowest', exact: true }))
     .toHaveAttribute('aria-checked', 'true');
   await expect(browse(page, 'series').locator('.dropdown-current')).toHaveText('Rating');
@@ -259,14 +270,15 @@ for (const mode of ['browse', 'grid']) {
     const focused = content.locator('.catalog-tile.focused');
     await expect(focused).toHaveAttribute('data-item-id', String(100 + offset));
     await page.keyboard.press('ArrowUp');
-    await expect(layer.locator('.catalog-sort .focused')).toHaveCount(1);
+    await expect(layer.locator('.catalog-tools .focused')).toHaveCount(1);
     await page.keyboard.press('ArrowDown');
     await expect(focused).toHaveAttribute('data-item-id', String(100 + offset));
-    // The grid's filters share the sort row, so Up may land on one of them.
     await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
     await layer.locator('.catalog-sort [data-key$="-sort:trigger"]').click();
     await layer.locator('[data-dropdown-value="name"]').click();
     await layer.locator('[data-sort-direction="desc"]').click();
+    await page.keyboard.press('Escape');
     await page.keyboard.press('ArrowDown');
     await expect(focused).toHaveAttribute('data-item-id', '100');
   });
@@ -278,6 +290,7 @@ test('keeps direction labels and selection readable in every theme', async ({ pa
   });
   await page.goto('/');
   await enterTab(page, 'movies');
+  await openFilters(page);
   const row = browse(page).locator('.catalog-sort');
   for (const theme of THEMES) {
     await page.evaluate(id => { document.documentElement.dataset.theme = id; }, theme.id);
@@ -314,7 +327,9 @@ for (const size of ['80', '150']) {
     }, size);
     await page.goto('/');
     await enterTab(page, 'movies');
+    await openFilters(page);
     const row = browse(page).locator('.catalog-sort');
+    await openFilters(page);
     const trigger = row.locator('.dropdown-trigger');
     const width = await row.locator('.dropdown').evaluate(el => el.getBoundingClientRect().width);
     await trigger.click();
@@ -334,21 +349,27 @@ for (const size of ['80', '150']) {
         width: dd.getBoundingClientRect().width,
         // Focus scales the trigger without changing the row's layout.
         heights: buttons.map(button => parseFloat(getComputedStyle(button).height)),
-        centers: buttons.map(button => {
+        // The directions share their own row, under the field and lined up with it.
+        centers: Array.from(el.querySelectorAll<HTMLElement>('[role="radio"]')).map(button => {
           const box = button.getBoundingClientRect();
           return box.y + box.height / 2;
         }),
+        directionsLeft: el.querySelector('[role="radiogroup"]')!.getBoundingClientRect().left,
+        triggerLeft: dd.getBoundingClientRect().left,
         clipped: Array.from(dd.querySelectorAll<HTMLElement>('.dropdown-option'))
           .some(option => option.scrollWidth > option.clientWidth),
         right: el.getBoundingClientRect().right,
+        // The filter panel's content box: inside its padding and border.
         availableRight: el.parentElement!.getBoundingClientRect().right
-          - parseFloat(getComputedStyle(el.parentElement!).paddingRight),
+          - parseFloat(getComputedStyle(el.parentElement!).paddingRight)
+          - parseFloat(getComputedStyle(el.parentElement!).borderRightWidth),
       };
     });
     expect(measurements.width).toBeCloseTo(measurements.expected, 0);
     expect(measurements.clipped).toBe(false);
     expect(Math.max(...measurements.heights) - Math.min(...measurements.heights)).toBeLessThan(1);
     expect(Math.max(...measurements.centers) - Math.min(...measurements.centers)).toBeLessThan(1);
+    expect(measurements.directionsLeft).toBeCloseTo(measurements.triggerLeft, 0);
     expect(measurements.right).toBeCloseTo(measurements.availableRight, 0);
     for (const by of ['added', 'year', 'rating', 'name', 'default']) {
       if (by !== 'added') await trigger.click();
@@ -364,6 +385,7 @@ test('keeps a minimum width when every option is short', async ({ page }) => {
   });
   await page.goto('/');
   await enterTab(page, 'movies');
+  await openFilters(page);
   const dd = browse(page).locator('.catalog-sort .dropdown');
   const { width, content } = await dd.evaluate(el => {
     const style = getComputedStyle(el.querySelector('.dropdown-sizer')!);

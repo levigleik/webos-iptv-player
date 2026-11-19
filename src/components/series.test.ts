@@ -156,12 +156,14 @@ describe('Series browse + grid', () => {
     expect(Array.from(container.querySelectorAll<HTMLElement>(
       '[data-rail-key="cat:1"] .catalog-tile',
     )).map(el => el.dataset.itemId)).toEqual(['s10', 's2', 's1']);
+    container.querySelector<HTMLElement>('[data-catalog-tool="filters"]')!.click();
     expect(container.querySelector('[data-sort-direction="desc"]')?.getAttribute('aria-checked')).toBe('true');
   });
 
   it('writes series direction changes without changing movie preferences', async () => {
     const { view } = await openWith(undefined, [series('s2', 'Title 2'), series('s1', 'Title 1')]);
-    container.querySelector<HTMLElement>('.dropdown-trigger')!.click();
+    container.querySelector<HTMLElement>('[data-catalog-tool="filters"]')!.click();
+    container.querySelector<HTMLElement>('.catalog-filters .dropdown-trigger')!.click();
     container.querySelector<HTMLElement>('[data-dropdown-value="name"]')!.click();
     container.querySelector<HTMLElement>('[data-sort-direction="desc"]')!.click();
     expect(storageMock.setCatalogSort).toHaveBeenLastCalledWith('series', { by: 'name', direction: 'desc' });
@@ -256,28 +258,25 @@ describe('Series browse + grid', () => {
 
   it('reveals the tab bar when Up cannot move within the view', async () => {
     const { view, handlers } = await openWith();
-    view.handleAction('up');
-    expect(container.querySelector('.catalog-sort .focused')).not.toBeNull();
-    expect(handlers.onRevealTabBar).not.toHaveBeenCalled();
+    // Up from the filters at the top has nowhere left to go in the view.
+    container.querySelector<HTMLElement>('[data-catalog-tool="filters"]')!
+      .dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
     view.handleAction('up');
     expect(handlers.onRevealTabBar).toHaveBeenCalled();
   });
 
-  it('drills into a non-rail category grid and back to browse', async () => {
+  it('opens a non-rail category from the column, and Back there hands the keys to the column', async () => {
     // 7 categories: the first RAIL_CATEGORIES (6) become poster rails; the 7th
-    // is a non-rail tile in the "All Categories" rail — the drill-in target.
+    // has none, so only the column reaches it.
     const cats = Array.from({ length: 7 }, (_, i) => ({ id: String(i + 1), name: `Cat ${i + 1}` }));
     const { view, handlers } = await openWith(cats, [series('s1', 'Series One')]);
-    const cat = container.querySelector('.catalog-cat[data-category-id="7"]') as HTMLElement;
-    expect(cat).not.toBeNull();
-    cat.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
     catalogMock.loadSeries.mockResolvedValue([series('s2', 'Series Two', '7')]);
-    view.handleAction('select');
+    container.querySelector<HTMLElement>('[data-column-id="c:7"]')!.click();
     await Promise.resolve(); await Promise.resolve();
     expect(container.querySelector('.catalog-grid')).not.toBeNull();
     expect(container.querySelector('.catalog-tile[data-item-id="s2"]')).not.toBeNull();
     view.handleAction('back');
-    expect(container.querySelector('.catalog-browse')).not.toBeNull();
+    expect(Focus.owner()?.id).toBe('series.column');
     expect(handlers.onBack).not.toHaveBeenCalled();
   });
 
@@ -321,10 +320,13 @@ describe('Series browse + grid', () => {
     expect(focused?.dataset.itemId).toBe('s2');
   });
 
-  it('goes back to Live from the browse top level', async () => {
+  it('steps Back from browse to the column, then toward the menu', async () => {
     const { view, handlers } = await openWith();
     view.handleAction('back');
-    expect(handlers.onBack).toHaveBeenCalled();
+    expect(handlers.onBack).not.toHaveBeenCalled();
+    expect(Focus.owner()?.id).toBe('series.column');
+    Focus.owner()!.handle('back');
+    expect(handlers.onBack).toHaveBeenCalledTimes(1);
   });
 
   it('refreshes the Continue rail from storage on each browse render', async () => {

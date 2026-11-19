@@ -128,6 +128,7 @@ export const UK_MESSAGES = {
   'catalog.sortHighest': 'Високий рейтинг',
   'catalog.sortLowest': 'Низький рейтинг',
   'catalog.allCategories': 'Усі категорії',
+  'catalog.featured': 'Рекомендоване',
   'catalog.seeAll': 'Показати всі',
   'catalog.movieCount': {
     one: '{count} фільм',
@@ -155,6 +156,7 @@ export const UK_MESSAGES = {
   'catalog.watchlistRemoved': 'Видалено з «Переглянути пізніше»',
   'catalog.removeContinueWatching': 'Видалити з «Продовжити перегляд»',
   'catalog.genre': 'Жанр',
+  'catalog.filters': 'Фільтри',
   'catalog.allGenres': 'Усі жанри',
   'catalog.show': 'Показати',
   'catalog.showAll': 'Усі',

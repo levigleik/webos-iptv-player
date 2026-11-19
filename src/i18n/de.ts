@@ -124,6 +124,7 @@ export const DE_MESSAGES = {
   'catalog.sortHighest': 'Höchste',
   'catalog.sortLowest': 'Niedrigste',
   'catalog.allCategories': 'Alle Kategorien',
+  'catalog.featured': 'Empfohlen',
   'catalog.seeAll': 'Alle anzeigen',
   'catalog.movieCount': {
     one: '{count} Film',
@@ -147,6 +148,7 @@ export const DE_MESSAGES = {
   'catalog.watchlistRemoved': 'Von der Merkliste entfernt',
   'catalog.removeContinueWatching': 'Aus „Weiterschauen“ entfernen',
   'catalog.genre': 'Genre',
+  'catalog.filters': 'Filter',
   'catalog.allGenres': 'Alle Genres',
   'catalog.show': 'Anzeigen',
   'catalog.showAll': 'Alle Titel',

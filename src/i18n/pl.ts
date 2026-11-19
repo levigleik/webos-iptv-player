@@ -128,6 +128,7 @@ export const PL_MESSAGES = {
   'catalog.sortHighest': 'Najwyżej oceniane',
   'catalog.sortLowest': 'Najniżej oceniane',
   'catalog.allCategories': 'Wszystkie kategorie',
+  'catalog.featured': 'Polecane',
   'catalog.seeAll': 'Zobacz wszystko',
   'catalog.movieCount': {
     one: '{count} film',
@@ -155,6 +156,7 @@ export const PL_MESSAGES = {
   'catalog.watchlistRemoved': 'Usunięto z listy',
   'catalog.removeContinueWatching': 'Usuń z sekcji Oglądaj dalej',
   'catalog.genre': 'Gatunek',
+  'catalog.filters': 'Filtry',
   'catalog.allGenres': 'Wszystkie gatunki',
   'catalog.show': 'Pokaż',
   'catalog.showAll': 'Wszystkie tytuły',
