@@ -52,6 +52,7 @@ import { $ } from '../utils/dom';
 import { t } from '../i18n';
 import { showToast } from './toast';
 import { subtitleSearchService } from '../services/subtitle-search/subtitle-search-service';
+import { subtitleSearchTitle } from '../services/subtitle-search/search-title';
 import { SubtitleSearchOverlay } from './subtitle-search-overlay';
 import { SubtitleOffsetOverlay } from './subtitle-offset-overlay';
 import type {
@@ -317,12 +318,13 @@ export class PlayerTracks {
 
   private buildSubtitleQuery(vod: VodPlayback): SubtitleQuery {
     const meta = vod.searchMeta ?? {};
+    const name = subtitleSearchTitle(vod.title, vod.kind);
     return {
       type: vod.kind === 'episode' ? 'episode' : 'movie',
-      title: vod.title,
+      title: name.title,
       imdbId: meta.imdbId,
       tmdbId: meta.tmdbId,
-      year: meta.year,
+      year: meta.year || name.year || undefined,
       season: meta.season,
       episode: meta.episode,
     };
@@ -336,7 +338,8 @@ export class PlayerTracks {
     const overlay = this.ensureSubsOverlay();
     const vod = this.options.getVod();
     if (!overlay || !vod) return;
-    overlay.setQuery(vod.title); // prefill the box with the detected title
+    // Prefill the box with the title the search runs on, its copy tags gone.
+    overlay.setQuery(subtitleSearchTitle(vod.title, vod.kind).title);
     await this.runSubtitleSearch(null);
   }
 

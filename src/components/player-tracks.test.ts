@@ -1587,6 +1587,33 @@ describe('PlayerTracks', () => {
       host.remove();
     });
 
+    it('searches and prefills the title without its copy tags', async () => {
+      subtitleSearchServiceMock.setAvailable(true);
+      const host = document.createElement('div');
+      host.id = 'subtitle-search';
+      document.body.appendChild(host);
+      subtitleSearchServiceMock.search.mockResolvedValueOnce([]);
+      vod = {
+        accountId: 'a',
+        kind: 'vod',
+        itemId: 'm1',
+        title: 'Video 1 (2019) 4K [DV][HDR]',
+        url: 'http://host/m',
+        poster: '',
+        resumeSecs: 0,
+        onBack: vi.fn(),
+        searchMeta: {},
+        subtitles: [],
+      };
+
+      await tracks.openSubtitleSearch();
+      expect(subtitleSearchServiceMock.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title: 'Video 1', year: 2019 }),
+      );
+      expect(host.querySelector<HTMLInputElement>('input')?.value).toBe('Video 1');
+      host.remove();
+    });
+
     it('applies an online SRT result as a shown text track', async () => {
       subtitleSearchServiceMock.setAvailable(true);
       vod = {
