@@ -10,6 +10,7 @@ import { CONFIG } from '../config';
 import { isPackedCatalog, unpackCatalog } from '../services/catalog-cache-codec';
 import { catalogConcealmentTest } from '../utils/catalog-concealment';
 import { mayBeVersionOf, movieVersionName } from '../utils/movie-versions';
+import { relatedMovies } from '../utils/related-titles';
 import type { SeriesItem, VodItem } from '../types';
 import {
   cacheEntryMetaId,
@@ -46,6 +47,8 @@ import type {
   CatalogMembersResponse,
   CatalogNamesakesRequest,
   CatalogNamesakesResponse,
+  CatalogRelatedRequest,
+  CatalogRelatedResponse,
   SearchCacheRecord,
   SearchCatalogRecord,
   SearchDeliveredItems,
@@ -431,6 +434,12 @@ export class SearchWorkerIndex {
       if (mayBeVersionOf(name, title) && movieVersionName(name).title === title) items.push(item);
     }
     return { items };
+  }
+
+  async catalogRelated(request: CatalogRelatedRequest): Promise<CatalogRelatedResponse | null> {
+    const list = await this.catalogList(request.record);
+    if (!list) return null;
+    return { items: relatedMovies(request.target, list as VodItem[], request.picks, request.limit) };
   }
 
   /** Keeps a catalog record the worker just wrote, so search need not read it back. */

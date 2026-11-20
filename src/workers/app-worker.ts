@@ -41,6 +41,7 @@ const handlers: WorkerTaskHandlers<AppWorkerTasks> = {
   'search.persist': request => searchIndex.persist(request),
   'catalog.members': request => searchIndex.catalogMembers(request),
   'catalog.namesakes': request => searchIndex.catalogNamesakes(request),
+  'catalog.related': request => searchIndex.catalogRelated(request),
   'list-search.index': request => scopedSearchIndex.indexList(request),
   'list-search.query': request => scopedSearchIndex.queryList(request),
   'list-search.release': request => scopedSearchIndex.releaseList(request),

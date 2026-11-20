@@ -3,13 +3,17 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { Action, PlaylistEntry, ResumeEntry, VodItem, WatchlistEntry, WatchlistKind } from '../types';
 import type { CatalogSortPreference } from '../utils/catalog-sort';
 
-const { catalogMock, storageMock, watchlistState, toastMock } = vi.hoisted(() => {
+const { catalogMock, storageMock, watchlistState, toastMock, tmdbMock } = vi.hoisted(() => {
   const watchlistState = {
     entries: [] as WatchlistEntry[],
     marks: {} as Record<string, { watched?: boolean; hidden?: boolean }>,
   };
   return {
-    catalogMock: { loadVodCategories: vi.fn(), loadVodStreams: vi.fn(), loadVodInfo: vi.fn() },
+    catalogMock: {
+      loadVodCategories: vi.fn(), loadVodStreams: vi.fn(), loadVodInfo: vi.fn(),
+      loadRelatedMovies: vi.fn(async (): Promise<VodItem[] | null> => null),
+    },
+    tmdbMock: { similarMovies: vi.fn(async (_id: string) => [] as unknown[]) },
     watchlistState,
     storageMock: {
       getCatalogSort: vi.fn((): CatalogSortPreference => ({ by: 'default', direction: 'asc' })),
@@ -49,6 +53,7 @@ const { catalogMock, storageMock, watchlistState, toastMock } = vi.hoisted(() =>
 vi.mock('../services/xtream-catalog', () => catalogMock);
 vi.mock('../services/storage-service', () => ({ StorageService: storageMock }));
 vi.mock('./toast', () => ({ showToast: toastMock.showToast }));
+vi.mock('../services/tmdb', () => ({ Tmdb: tmdbMock }));
 
 import { Movies } from './movies';
 import { Focus, Tier } from '../navigation/focus-scope';
@@ -1868,6 +1873,45 @@ describe('Movies detail', () => {
     view.refreshPlaybackState();
     expect(hero().getAttribute('style')).toContain('http://host/p.jpg');
     vi.unstubAllGlobals();
+  });
+
+  it('shows More like this from TMDB picks and the catalog, and opens a title from it', async () => {
+    const info = (tmdbId: string) => ({
+      plot: '', cast: '', director: '', genre: 'Drama', releaseDate: '', durationSecs: 0,
+      poster: '', imdbId: '', tmdbId, year: 2020,
+    });
+    catalogMock.loadVodInfo.mockResolvedValue(info('7'));
+    const pick = { title: 'Movie Two', originalTitle: 'Movie Two', year: 2019 };
+    tmdbMock.similarMovies.mockResolvedValueOnce([pick]);
+    const related = (id: string, name: string): VodItem => ({
+      accountId: 'x1', streamId: id, name, poster: '', rating: '', categoryId: '1', containerExtension: 'mp4',
+    });
+    watchlistState.marks['vod|31'] = { hidden: true };
+    catalogMock.loadRelatedMovies.mockResolvedValueOnce([related('30', 'Movie Two'), related('31', 'Movie Three')]);
+    const { view } = await openWith();
+    const tile = container.querySelector('.catalog-tile[data-item-id="10"]') as HTMLElement;
+    tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    await vi.waitFor(() => expect(container.querySelector('.detail-related')).not.toBeNull());
+
+    expect(tmdbMock.similarMovies).toHaveBeenCalledWith('7');
+    expect(catalogMock.loadRelatedMovies).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ genre: 'Drama', year: 2020, categoryId: '1' }),
+      [pick], expect.any(Number), expect.anything(),
+    );
+    expect(container.querySelector('.detail-related .catalog-rail-title')?.textContent).toBe('More like this');
+    // A title the viewer hid stays out.
+    expect(Array.from(container.querySelectorAll<HTMLElement>('[data-related-item]'))
+      .map(el => el.dataset.relatedItem)).toEqual(['30']);
+
+    catalogMock.loadVodInfo.mockClear();
+    const next = container.querySelector('[data-related-item="30"]') as HTMLElement;
+    next.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    await vi.waitFor(() => expect(container.querySelector('.detail-title')?.textContent).toBe('Movie Two'));
+    expect(catalogMock.loadVodInfo).toHaveBeenCalledWith(expect.anything(), '30', expect.anything());
+    delete watchlistState.marks['vod|31'];
   });
 
   it('refreshes the detail actions when playback creates a resume point', async () => {

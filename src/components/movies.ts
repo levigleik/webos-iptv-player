@@ -2,7 +2,12 @@ import type { PlaylistEntry, VodCategory, VodItem, VodInfo, ResumeKind, Watchlis
 import { html, raw, Safe } from '../utils/dom';
 import { morph } from '../utils/morph';
 import { StorageService } from '../services/storage-service';
-import { loadVodCategories, loadVodStreams, loadVodInfo, loadMovieNamesakes } from '../services/xtream-catalog';
+import {
+  loadVodCategories, loadVodStreams, loadVodInfo, loadMovieNamesakes, loadRelatedMovies,
+} from '../services/xtream-catalog';
+import { Tmdb } from '../services/tmdb';
+import { relatedTitleKey } from '../utils/related-titles';
+import { CONFIG } from '../config';
 import { isVodConcealed, ParentalControlService } from '../services/parental-control';
 import { hiddenAsArabic } from '../utils/arabic-script';
 import { movieVersions, type MovieVersion, type VersionLabel } from '../utils/movie-versions';
@@ -30,6 +35,10 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
   private detailController: AbortController | null = null;
   private versions: MovieVersion[] = [];
   private versionsController: AbortController | null = null;
+  // "More like this": one list per movie, kept while its versions switch.
+  private related: VodItem[] = [];
+  private relatedFor = '';
+  private relatedController: AbortController | null = null;
 
   protected loadCategories(
     account: PlaylistEntry,
@@ -53,6 +62,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     this.detailController?.abort();
     this.detailController = null;
     this.resetVersions();
+    this.resetRelated();
     this.currentVod = null;
     this.openedFromWatchlist = false;
   }
@@ -60,6 +70,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     this.detailController?.abort();
     this.detailController = null;
     this.resetVersions();
+    this.resetRelated();
   }
 
   // Continue and Watchlist tiles may not be in a preloaded category, so
@@ -145,6 +156,11 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
       this.selectVersion(el.dataset.version);
       return true;
     }
+    if (el.dataset.relatedItem !== undefined) {
+      const vod = this.related.find(item => item.streamId === el.dataset.relatedItem);
+      if (vod) this.openRelated(vod);
+      return true;
+    }
     if (el.dataset.action === 'play' || el.dataset.action === 'resume') {
       this.play(el.dataset.action === 'resume');
       return true;
@@ -222,6 +238,62 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
       this.currentInfo = null;
     }
     if (this.mode === 'detail' && this.currentVod === vod) this.renderDetail();
+    if (this.currentVod === vod && this.relatedFor !== relatedTitleKey(vod.name)) {
+      void this.loadRelated(account, vod, this.currentInfo);
+    }
+  }
+
+  // A title from "More like this" replaces the page, from its top.
+  private openRelated(vod: VodItem): void {
+    const page = this.layer('detail').querySelector<HTMLElement>('.movies-detail');
+    if (page) page.scrollTop = 0;
+    void this.openDetail(vod);
+  }
+
+  private resetRelated(): void {
+    this.relatedController?.abort();
+    this.relatedController = null;
+    this.related = [];
+    this.relatedFor = '';
+  }
+
+  // TMDB's picks for the movie lead when a key is set; the catalog fills the rest.
+  private async loadRelated(account: PlaylistEntry, vod: VodItem, info: VodInfo | null): Promise<void> {
+    this.resetRelated();
+    const key = relatedTitleKey(vod.name);
+    const controller = new AbortController();
+    this.relatedController = controller;
+    this.relatedFor = key;
+    const picks = info?.tmdbId ? await Tmdb.similarMovies(info.tmdbId) : [];
+    if (controller.signal.aborted) return;
+    let items: VodItem[] | null;
+    try {
+      items = await loadRelatedMovies(account, {
+        name: vod.name,
+        categoryId: vod.categoryId,
+        genre: info?.genre || vod.genre,
+        year: info?.year || vod.year,
+      }, picks, CONFIG.XTREAM.RAIL_ITEMS * 2, controller.signal);
+    } catch {
+      return;
+    }
+    if (controller.signal.aborted || this.relatedFor !== key || !items) return;
+    const hideArabic = StorageService.getHideArabic();
+    const concealing = ParentalControlService.concealing;
+    this.related = items.filter(item => !this.hiddenIds.has(item.streamId)
+      && !(hideArabic && hiddenAsArabic(item.name)) && !(concealing && isVodConcealed(item)))
+      .slice(0, CONFIG.XTREAM.RAIL_ITEMS);
+    if (this.related.length && this.mode === 'detail') this.renderDetail();
+  }
+
+  private relatedTile(vod: VodItem): Safe {
+    return html`
+      <div class="catalog-tile" data-focusable data-key="rel:${vod.streamId}" data-related-item="${vod.streamId}">
+        <div class="catalog-poster-wrap">${this.posterCell(vod.name, vod.poster)}${
+          this.itemLockBadge(vod.categoryId, vod.streamId)}${this.watchedBadge(vod.streamId)}</div>
+        <div class="catalog-tile-name">${vod.name}</div>
+      </div>
+    `;
   }
 
   private resetVersions(): void {
@@ -364,6 +436,13 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
                         data-focusable data-key="version:${item.streamId}"
                         data-version="${item.streamId}">${this.versionText(label)}</button>
               `)}
+            </div>
+          ` : ''}
+          ${this.related.length ? html`
+            <div class="catalog-rail detail-related" data-rail-key="related" data-nav-container
+                 data-nav-enter="last-focused">
+              <h2 class="catalog-rail-title">${t('catalog.moreLikeThis')}</h2>
+              <div class="catalog-rail-track" data-edge-scroll>${this.related.map(item => this.relatedTile(item))}</div>
             </div>
           ` : ''}
         </div>

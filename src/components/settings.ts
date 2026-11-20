@@ -1218,6 +1218,17 @@ export class Settings {
                       )}
                       </div>
                     </div>
+                    <div class="settings-advanced-row">
+                      <div class="settings-advanced-group" aria-hidden="true"></div>
+                      <div class="settings-advanced-description">
+                        <div class="settings-item-title"><span class="settings-domain">TMDB</span> ${t('settings.apiKey')}</div>
+                        <div class="settings-item-hint">${t('settings.tmdbHint')}</div>
+                      </div>
+                      <div class="settings-advanced-control">
+                        <input type="text" class="settings-input" data-focusable id="tmdb-key"
+                               value="${StorageService.getTmdbApiKey()}" placeholder="api_key">
+                      </div>
+                    </div>
                   ` : ''}
                 </div>
               </div>
@@ -3137,6 +3148,9 @@ export class Settings {
         Number(xtreamCatalogRefresh.dataset.value),
       );
     }
+
+    const tmdbKey = $('#tmdb-key', this.container) as HTMLInputElement | null;
+    if (tmdbKey) StorageService.setTmdbApiKey(tmdbKey.value.trim());
 
     const prevOs = StorageService.getOnlineSubtitleConfig();
     const osVal = (id: string) => ($(`#${id}`, this.container) as HTMLInputElement | null)?.value.trim() ?? '';

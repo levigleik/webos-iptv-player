@@ -102,6 +102,7 @@ This is the complete active key inventory:
 | `iptv_aspect_dirty` | `true` (absent when clear) | The app left a non-`original` TV aspect ratio for itself that it has not restored; set before the write goes out, removed once an `original` write succeeds; Reset App keeps it | Playback state |
 | `iptv_epg_tz_offset` | `number \| null` | Last known feed offset in minutes east of UTC | Small derived state |
 | `iptv_epg_offsets` | `Record<string, number>` | User time correction in minutes, keyed by EPG source URL | Preference |
+| `iptv_tmdb_api_key` | `string` | TMDB API key or read access token for a movie's similar titles | Configuration and credentials |
 | `iptv_online_subtitles` | `OnlineSubtitleConfig` | Preferred language; SubDL and Assrt API keys; OpenSubtitles API key, username, password, access token, and token timestamp | Configuration and credentials |
 | `iptv_log_level` | `string` | Optional runtime logger threshold used by diagnostics | Developer preference |
 

@@ -23,6 +23,7 @@ import { sameCatalogItems } from '../utils/catalog-items';
 import { CONFIG } from '../config';
 import { createLogger } from '../utils/logger';
 import { mayBeVersionOf, movieVersionName } from '../utils/movie-versions';
+import { relatedMovies, type RelatedPick, type RelatedTarget } from '../utils/related-titles';
 import { runAppWorkerTask } from '../workers/app-worker-client';
 import { StorageService } from './storage-service';
 
@@ -954,6 +955,39 @@ export async function loadMovieNamesakes(
     log.warn(
       'Movie versions unavailable',
       'event=xtream.versions.failed',
+      `reason=${error instanceof XtreamRequestError ? error.code : 'worker_failed'}`,
+    );
+    return null;
+  }
+}
+
+/** "More like this" for a movie from the account's whole catalog; null when
+ *  the catalog can't be read. Runs in the worker, which already holds it. */
+export async function loadRelatedMovies(
+  account: PlaylistEntry,
+  target: RelatedTarget,
+  picks: RelatedPick[],
+  limit: number,
+  signal?: AbortSignal,
+): Promise<VodItem[] | null> {
+  try {
+    const record = await syncAllVodStreams(account, signal);
+    ensureActive(signal);
+    if (record) {
+      const response = await runAppWorkerTask('catalog.related', { record, target, picks, limit });
+      ensureActive(signal);
+      if (response) return response.items;
+      log.warn('Related movies unavailable', 'event=xtream.related.failed', 'reason=unreadable');
+      return null;
+    }
+    const all = await loadAllVodStreams(account, signal);
+    ensureActive(signal);
+    return relatedMovies(target, all, picks, limit);
+  } catch (error) {
+    if (isXtreamRequestCancelled(error)) throw error;
+    log.warn(
+      'Related movies unavailable',
+      'event=xtream.related.failed',
       `reason=${error instanceof XtreamRequestError ? error.code : 'worker_failed'}`,
     );
     return null;

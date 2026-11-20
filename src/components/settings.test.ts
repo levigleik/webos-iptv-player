@@ -114,6 +114,8 @@ const {
       getEpgOffsets: vi.fn(() => ({ ...state.epgOffsets })),
       getLocalePreference: vi.fn(() => state.locale),
       getOnlineSubtitleConfig: vi.fn(() => state.onlineSubtitles),
+      getTmdbApiKey: vi.fn(() => ''),
+      setTmdbApiKey: vi.fn(),
       getSelectedXtreamAccountId: vi.fn((): string | null => null),
       getLiveCategorySnapshot: vi.fn(() => null),
       setLiveCategorySnapshot: vi.fn(),
@@ -654,7 +656,7 @@ describe('Settings.render', () => {
     expect(container.querySelector('#xtream-catalog-refresh-interval')).toBeNull();
   });
 
-  it('shows the Xtream catalog refresh interval only for an enabled account', () => {
+  it('shows the Xtream catalog refresh interval and TMDB key only for an enabled account', () => {
     state.playlists = [{
       id: 'x1',
       name: 'Account',
@@ -666,7 +668,8 @@ describe('Settings.render', () => {
     settings.render();
 
     expect(container.querySelectorAll('#settings-advanced .settings-advanced-row'))
-      .toHaveLength(8);
+      .toHaveLength(9);
+    expect(container.querySelector('#tmdb-key')).not.toBeNull();
     expect(container.querySelector('#xtream-catalog-refresh-interval')
       ?.getAttribute('data-value')).toBe('6');
     expect(Array.from(container.querySelectorAll<HTMLElement>(
@@ -1830,6 +1833,16 @@ describe('Settings.save', () => {
     expect(cfg.subdl.apiKey).toBe('SK');
     expect(cfg.opensubtitles).toMatchObject({ apiKey: 'OK', username: 'u', password: 'p' });
     expect(cfg.preferredLanguage).toBe('zh-CN');
+  });
+
+  it('saves the TMDB key, trimmed', () => {
+    state.playlists = [{
+      id: 'x1', name: 'Account', url: 'http://host', source: 'xtream', xtream: { username: 'u', password: 'p' },
+    }];
+    settings.render();
+    (container.querySelector('#tmdb-key') as HTMLInputElement).value = ' k1 ';
+    click('#save-settings');
+    expect(storageMock.setTmdbApiKey).toHaveBeenCalledWith('k1');
   });
 
   it('saves the Assrt token', () => {

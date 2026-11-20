@@ -1536,6 +1536,16 @@ export const StorageService = {
     return set('online_subtitles', cfg);
   },
 
+  // A TMDB v3 API key or v4 read access token for "More like this".
+  getTmdbApiKey(): string {
+    const key = get<unknown>('tmdb_api_key', '');
+    return typeof key === 'string' ? key : '';
+  },
+
+  setTmdbApiKey(key: string): boolean {
+    return set('tmdb_api_key', key);
+  },
+
   getCatalogMark(accountId: string, kind: CatalogMarkKind, itemId: string): CatalogMark | null {
     const all = userData ? userData.marks : get<Record<string, CatalogMark>>('catalog_marks', {});
     const mark = all[`${accountId}|${kind}|${itemId}`];

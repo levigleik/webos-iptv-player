@@ -1,3 +1,4 @@
+import type { RelatedPick, RelatedTarget } from '../utils/related-titles';
 import type {
   Channel,
   ParsedEpg,
@@ -223,6 +224,18 @@ export interface CatalogNamesakesResponse {
   items: VodItem[];
 }
 
+export interface CatalogRelatedRequest {
+  record: SearchCacheRecord;
+  target: RelatedTarget;
+  picks: RelatedPick[];
+  limit: number;
+}
+
+/** null: the record is gone or unreadable. */
+export interface CatalogRelatedResponse {
+  items: VodItem[];
+}
+
 export interface SearchCatalogRecord {
   record: SearchCacheRecord;
   concealment: CatalogConcealment | null;
@@ -441,6 +454,10 @@ export interface AppWorkerTasks {
   'catalog.namesakes': {
     request: CatalogNamesakesRequest;
     response: CatalogNamesakesResponse | null;
+  };
+  'catalog.related': {
+    request: CatalogRelatedRequest;
+    response: CatalogRelatedResponse | null;
   };
   'search.query': {
     request: SearchQueryRequest;

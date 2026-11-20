@@ -1142,3 +1142,32 @@ test('a tile the pointer left under the account menu stays dark once the menu cl
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await expect(page.locator('#view-movies .focused:not(.focused-parked)')).toHaveCount(0);
 });
+
+// More like this: the franchise first, other copies of the movie never; Down
+// from the actions reaches the rail and OK opens a title from it.
+test('a movie detail lists More like this and opens a title from it with the remote', async ({ page }) => {
+  await seedMovies(page, { list: [
+    { stream_id: 10, name: 'Movie One', stream_icon: '', container_extension: 'mp4', category_id: '1' },
+    { stream_id: 11, name: 'Movie Two', stream_icon: '', container_extension: 'mp4', category_id: '1' },
+    { stream_id: 12, name: 'Movie One 2', stream_icon: '', container_extension: 'mp4', category_id: '1' },
+    { stream_id: 13, name: 'Movie One 4K', stream_icon: '', container_extension: 'mp4', category_id: '1' },
+  ] });
+  await routeLiveManifest(page);
+  await page.goto('/');
+  await liveLoaded(page);
+
+  await enterTab(page, 'movies');
+  await page.locator('#view-movies .catalog-tile[data-item-id="10"]').first().click();
+  await expect(page.locator('#view-movies .detail-plot')).toContainText('A plot.');
+  const rail = page.locator('#view-movies .detail-related');
+  await expect(rail.locator('.catalog-rail-title')).toHaveText('More like this');
+  await expect(rail.locator('.catalog-tile-name')).toHaveText(['Movie One 2', 'Movie Two']);
+
+  // Down passes the versions row ("Movie One 4K" is a copy) on its way to the rail.
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#view-movies .detail-versions .series-season-btn.focused')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await expect(rail.locator('.catalog-tile.focused')).toHaveAttribute('data-related-item', '12');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#view-movies .detail-title')).toHaveText('Movie One 2');
+});
