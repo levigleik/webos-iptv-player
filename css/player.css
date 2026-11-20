@@ -43,17 +43,104 @@
   pointer-events: none;
 }
 
+/* The info bar has no panel or scrim: text and controls sit straight on the
+   video with a soft shadow, as streaming apps draw them, so it stays white in
+   either overlay style. */
 .player-osd {
   position: absolute;
-  bottom: 20px;
-  left: 40px;
-  right: 40px;
-  background: rgba(30, 30, 50, 0.75);
-  border-radius: 12px;
-  padding: 16px 32px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(16px);
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 0 80px 48px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.6);
   z-index: 60;
+}
+
+.player-osd svg {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8));
+}
+
+/* Movies and episodes: title up top, transport centered, bar along the
+   bottom. The full-screen box lets pointer input through to the video except
+   on its controls. */
+#view-player .player-osd.osd-vod {
+  top: 0;
+  padding: 56px 80px 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+#view-player .osd-vod-top,
+#view-player .osd-vod-heading,
+#view-player .osd-transport,
+#view-player .osd-vod .osd-progress-row {
+  pointer-events: none;
+}
+
+#view-player .osd-vod button,
+#view-player .osd-vod [data-seekbar] {
+  pointer-events: auto;
+}
+
+.osd-vod-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.osd-vod-heading {
+  min-width: 0;
+}
+
+.osd-vod-tools {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin-left: 24px;
+}
+
+.osd-vod-tools .osd-stream-info {
+  margin-right: 24px;
+}
+
+/* The settings panel's button floats at the top right while the OSD shows;
+   the live bar sits at the bottom, so there it leaves the flow. */
+.player-osd .osd-menu-btn {
+  width: 56px;
+  height: 56px;
+}
+
+.player-osd .osd-menu-btn svg {
+  width: 44px;
+  height: 44px;
+}
+
+.player-osd:not(.osd-vod) .osd-menu-btn {
+  position: fixed;
+  top: 56px;
+  right: 80px;
+}
+
+.osd-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.osd-transport [data-playpause] {
+  width: 112px;
+  height: 112px;
+}
+
+.osd-transport [data-playpause] svg {
+  width: 104px;
+  height: 104px;
+}
+
+.osd-vod .osd-progress-row {
+  margin: 0;
 }
 
 /* Player overlays use a fixed dark palette for video readability; accents still
@@ -77,9 +164,16 @@
   color: var(--text-primary);
 }
 
+/* With no panel behind it, the info bar's grays sit straight on the video,
+   so they run lighter than the panels' to hold up over bright scenes. */
+.player-osd {
+  --text-primary: #fff;
+  --text-secondary: #dcdce4;
+  --text-muted: #b8b8c4;
+}
+
 /* Frosted — opaque light glass. Cohesive with light themes; over dark video it
    reads as a bright card. */
-[data-overlay="frosted"] .player-osd,
 [data-overlay="frosted"] .player-sidebar,
 [data-overlay="frosted"] .player-menu,
 [data-overlay="frosted"] .subs-overlay,
@@ -105,14 +199,14 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .osd-channel-number {
-  font-size: 42px;
-  font-weight: 700;
-  color: var(--accent);
-  min-width: 60px;
+  font-size: 32px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .osd-channel-logo {
@@ -123,40 +217,34 @@
 }
 
 .osd-channel-name {
-  font-size: 36px;
+  font-size: 40px;
   font-weight: 600;
 }
 
+/* Format facts read as quiet outlined tags, the way streaming apps label
+   4K / HDR / Atmos: no fills, one color. */
 .osd-stream-info {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-left: 16px;
-  border-left: 2px solid var(--overlay-divider);
 }
 
-.si-badge {
-  font-size: 18px;
-  font-weight: 700;
-  padding: 2px 10px;
-  border-radius: 4px;
-  color: #fff;
-  letter-spacing: 0.5px;
+/* Extra room before the format tags; on the name, so webOS 4's gap
+   fallback, which sets the tags' left margin, keeps it too. */
+.osd-channel-name {
+  margin-right: 8px;
 }
 
-.si-badge--uhd { background: #6c4cd6; }
-.si-badge--fhd { background: #2b7de9; }
-.si-badge--hd  { background: #1aa3a3; }
-.si-badge--sd  { background: #5a6472; }
-.si-badge--hdr { background: #c9971c; }
-
+.si-badge,
 .si-pill {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
-  padding: 2px 10px;
+  line-height: 1.4;
+  padding: 1px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
   border-radius: 4px;
-  background: var(--overlay-chip);
   color: var(--text-primary);
+  letter-spacing: 0.5px;
 }
 
 .si-text {
@@ -169,12 +257,12 @@
 }
 
 .osd-now-label {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--accent);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 2px;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
 }
 
 .osd-programme-detail {
@@ -197,9 +285,9 @@
 }
 
 .osd-programme-title {
-  font-size: 30px;
-  font-weight: 500;
-  margin-bottom: 2px;
+  font-size: 32px;
+  font-weight: 600;
+  margin-bottom: 4px;
 }
 
 .osd-programme-time {
@@ -211,15 +299,15 @@
 }
 
 .osd-remaining {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: 22px;
 }
 
 .osd-progress-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 12px 0;
+  gap: 16px;
+  margin: 16px 0 12px;
 }
 
 .osd-time-current,
@@ -231,29 +319,28 @@
 }
 
 .osd-time-current {
-  color: var(--accent);
-  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .osd-progress {
-  height: 6px;
-  background: var(--bg-tertiary);
-  border-radius: 3px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.35);
+  border-radius: 2px;
   overflow: hidden;
   flex: 1;
 }
 
 .osd-progress-bar {
   height: 100%;
-  background: linear-gradient(90deg, var(--accent), var(--accent-dim));
-  border-radius: 3px;
+  background: var(--accent);
+  border-radius: 2px;
   transition: width 1s linear;
 }
 
 .osd-progress[data-seekbar] {
   cursor: pointer;
   height: 36px;
-  padding: 15px 0;
+  padding: 16px 0;
   background-clip: content-box;
   overflow: visible;
   position: relative;
@@ -274,8 +361,8 @@
   height: 18px;
   transform: translateY(-50%);
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent-glow);
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
 /* Seek preview: a hollow knob at the pending target (held Left/Right or the
@@ -382,13 +469,6 @@
   display: block;
 }
 
-/* Episode skips flank play/pause; at either end of the series one stays,
-   disabled, so play/pause doesn't move. */
-.osd-episode-btn:disabled {
-  cursor: default;
-  opacity: 0.38;
-}
-
 /* Resync A/V button — reuses the play/pause icon-button sizing. */
 .osd-resync-btn {
   display: inline-flex;
@@ -442,7 +522,8 @@
 }
 
 .osd-description {
-  font-size: 24px;
+  max-width: 1200px;
+  font-size: 22px;
   color: var(--text-secondary);
   margin-top: 4px;
   line-height: 1.3;

@@ -603,7 +603,6 @@ test('VOD playback suppresses the live channel sidebar and shows a VOD-only menu
   await page.mouse.move(1900, 540);
   const menu = page.locator('#player-menu');
   await expect(menu).toBeVisible();
-  await expect(menu).toContainText('Title Info');
   await expect(menu).toContainText('Settings');
   await expect(menu).toContainText('Playback Speed');
   expect(await menu.textContent()).not.toContain('Program Guide');
@@ -616,7 +615,7 @@ test('VOD playback suppresses the live channel sidebar and shows a VOD-only menu
     .evaluate((video: HTMLVideoElement) => video.playbackRate)).toBe(1.5);
 });
 
-test('VOD Right opens the menu while the OSD is hidden and seeks while it shows', async ({ page }) => {
+test('VOD Right seeks even with the OSD hidden; Yellow opens the menu', async ({ page }) => {
   await seedMovies(page);
   await routeLiveManifest(page);
   await neuterVideo(page);
@@ -635,7 +634,7 @@ test('VOD Right opens the menu while the OSD is hidden and seeks while it shows'
   const osd = page.locator('#player-osd');
   await expect(osd.locator('.osd-channel-name')).toBeVisible();
 
-  // With no duration yet canSeek() is false, so OK toggles the (paused, so
+  // With no duration yet nothing can seek, so OK toggles the (paused, so
   // persistent) OSD off instead of pausing.
   await page.keyboard.press('Enter');
   await expect(osd).toHaveClass(/hidden/);
@@ -649,26 +648,21 @@ test('VOD Right opens the menu while the OSD is hidden and seeks while it shows'
   });
   const seeks = () => page.evaluate(() => (window as unknown as { seeks: number[] }).seeks);
 
+  // Right over bare video starts a seek and reveals the OSD; the menu stays shut.
   const menu = page.locator('#player-menu');
   await page.keyboard.press('ArrowRight');
-  await expect(menu).toBeVisible();
-  await expect(menu).toContainText('Title Info');
-  expect(await seeks()).toEqual([]);
-
-  // Right closes the open menu, as during live playback.
-  await page.keyboard.press('ArrowRight');
-  await expect(menu).toBeHidden();
-  expect(await seeks()).toEqual([]);
-
-  // OK with the OSD hidden reveals it: canSeek() is false while the OSD is
-  // hidden, so OK runs osd.toggle() rather than pausing. With the OSD up,
-  // Right marks a seek target, leaves the menu shut, and seeks once the
-  // presses settle.
-  await page.keyboard.press('Enter');
   await expect(osd).not.toHaveClass(/hidden/);
-  await page.keyboard.press('ArrowRight');
   await expect(osd.locator('.osd-scrub-time')).toHaveText('0:10');
   await expect.poll(seeks).toEqual([10]);
+  await expect(menu).toBeHidden();
+
+  // Yellow opens the settings panel and closes it again.
+  const yellow = () => page.evaluate(() =>
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
+  await yellow();
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText('Playback Speed');
+  await yellow();
   await expect(menu).toBeHidden();
 });
 
@@ -713,7 +707,7 @@ const [ENTER, RIGHT, BACK, YELLOW] = [13, 39, 461, 405];
 
 test('VOD Back leaves playback even with the OSD up', async ({ page }) => {
   await startFakeVod(page);
-  const [shown, left] = await pressStepsAndReadPlayer(page, [[YELLOW], [BACK]]);
+  const [shown, left] = await pressStepsAndReadPlayer(page, [[], [BACK]]);
   expect(shown).toMatchObject({ osd: true, paused: false });
   expect(left).toMatchObject({ osdBefore: true, player: false });
   await expect(page.locator('#view-movies')).toBeVisible();
@@ -721,7 +715,7 @@ test('VOD Back leaves playback even with the OSD up', async ({ page }) => {
 
 test('VOD Back drops a pending seek and keeps playing in place', async ({ page }) => {
   await startFakeVod(page);
-  const [, marked, dropped] = await pressStepsAndReadPlayer(page, [[YELLOW], [RIGHT, RIGHT], [BACK]]);
+  const [, marked, dropped] = await pressStepsAndReadPlayer(page, [[], [RIGHT, RIGHT], [BACK]]);
   expect(marked).toMatchObject({ osd: true, menu: false, currentTime: 0 });
   expect(dropped).toMatchObject({ osd: true, player: true, currentTime: 0 });
   const osd = page.locator('#player-osd');
@@ -730,10 +724,10 @@ test('VOD Back drops a pending seek and keeps playing in place', async ({ page }
   expect(await page.locator('#video-player').evaluate((v: HTMLVideoElement) => v.currentTime)).toBe(0);
 });
 
-test('VOD Back hides a paused OSD, so Right reaches the menu, then leaves', async ({ page }) => {
+test('VOD Back hides a paused OSD, so Yellow reaches the menu, then leaves', async ({ page }) => {
   await startFakeVod(page);
   const [paused, hidden, menu, closed, left] = await pressStepsAndReadPlayer(page, [
-    [YELLOW, ENTER], [BACK], [RIGHT], [BACK], [BACK],
+    [ENTER], [BACK], [YELLOW], [BACK], [BACK],
   ]);
   expect(paused).toMatchObject({ osd: true, paused: true, currentTime: 0 });
   expect(hidden).toMatchObject({ osdBefore: true, osd: false, player: true, paused: true });
@@ -774,7 +768,6 @@ test('a VOD sidecar subtitle creates its application track when selected', async
   await page.mouse.move(1900, 540);
   const menu = page.locator('#player-menu');
   await expect(menu).toBeVisible();
-  await page.keyboard.press('ArrowDown'); // Title Info -> Settings
   await page.keyboard.press('ArrowDown'); // Settings -> Subtitles
   await page.keyboard.press('Enter');     // open the Subtitles sub-menu
   await expect(menu).toContainText('Track 1');
@@ -819,7 +812,6 @@ test('a VOD ASS sidecar renders through the assjs overlay when selected', async 
   await page.mouse.move(1900, 540);
   const menu = page.locator('#player-menu');
   await expect(menu).toBeVisible();
-  await page.keyboard.press('ArrowDown'); // Title Info -> Settings
   await page.keyboard.press('ArrowDown'); // Settings -> Subtitles
   await page.keyboard.press('Enter');     // open the Subtitles sub-menu
   await expect(menu).toContainText('ASS 1');
@@ -1141,6 +1133,62 @@ test('a tile the pointer left under the account menu stays dark once the menu cl
   await page.evaluate(() => new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await expect(page.locator('#view-movies .focused:not(.focused-parked)')).toHaveCount(0);
+});
+
+// The movie OSD spans the screen to center its transport; only its bottom bar
+// may hold back the pointer-opened player menu.
+test('the right edge opens the player menu beside the movie OSD', async ({ page }) => {
+  await seedMovies(page);
+  await routeLiveManifest(page);
+  await neuterVideo(page);
+  await page.goto('/');
+  await liveLoaded(page);
+
+  await enterTab(page, 'movies');
+  await page.locator('#view-movies .catalog-tile[data-item-id="10"]').first().click();
+  await expect(page.locator('#view-movies .detail-plot')).toContainText('A plot.');
+  await page.locator('#view-movies .detail-btn').first().click();
+  const osd = page.locator('#player-osd');
+  await expect(osd).toBeVisible();
+  await expect(osd.locator('.osd-transport [data-playpause]')).toBeVisible();
+
+  await seedPointer(page);
+  await page.mouse.move(1900, 540);
+  await expect(page.locator('#player-menu')).toHaveClass(/visible/);
+});
+
+// Yellow toggles the settings panel; the OSD's settings button opens it and
+// shows only while the OSD does.
+test('Yellow and the OSD settings button open the movie player settings', async ({ page }) => {
+  await seedMovies(page);
+  await routeLiveManifest(page);
+  await neuterVideo(page);
+  await page.goto('/');
+  await liveLoaded(page);
+
+  await enterTab(page, 'movies');
+  await page.locator('#view-movies .catalog-tile[data-item-id="10"]').first().click();
+  await expect(page.locator('#view-movies .detail-plot')).toContainText('A plot.');
+  await page.locator('#view-movies .detail-btn').first().click();
+  const osd = page.locator('#player-osd');
+  const menu = page.locator('#player-menu');
+  const yellow = () => page.evaluate(() =>
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
+  await expect(osd).toBeVisible();
+
+  await yellow();
+  await expect(menu).toHaveClass(/visible/);
+  await expect(menu.locator('[data-menu-action="__aspect_open__"]')).toBeVisible();
+  await yellow();
+  await expect(menu).not.toHaveClass(/visible/);
+
+  const button = osd.locator('[data-open-menu]');
+  const box = await button.boundingBox();
+  if (!box) throw new Error('settings button has no box');
+  expect(box.y).toBeLessThan(200);
+  expect(box.x + box.width).toBeGreaterThan(1700);
+  await button.click();
+  await expect(menu).toHaveClass(/visible/);
 });
 
 // More like this: the franchise first, other copies of the movie never; Down

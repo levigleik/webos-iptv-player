@@ -12,6 +12,7 @@ import {
   SEARCH_M3U,
   pressStepsAndReadPlayer,
   seedPointer,
+  pressYellow,
 } from './helpers';
 
 // The player view: playback start, sidebar, action menu, OSD, and live DVR.
@@ -32,7 +33,7 @@ async function pressRemoteBack(page: Page): Promise<void> {
     document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
 }
 
-const [ENTER, RIGHT, BACK, YELLOW] = [13, 39, 461, 405];
+const [ENTER, BACK, YELLOW] = [13, 461, 405];
 
 test('remote arrow keys move focus and Enter starts playback', async ({ page }) => {
   await routePlaylist(page);
@@ -555,22 +556,22 @@ test('the group panel lights the group it slides in under a pointer moved mid-sl
   await expect(page.locator('.focused')).toHaveCount(1);
 });
 
-test('the right-edge player menu opens and lists its color actions', async ({ page }) => {
+test('Yellow opens the player menu and lists its color actions', async ({ page }) => {
   // Smoke-exercises player-menu.ts at runtime (it has no other e2e coverage).
   await routePlaylist(page);
   await seedPlaylist(page);
   await page.goto('/');
   await liveLoaded(page);
 
-  // Enter the list and start playback, then ArrowRight opens the action menu.
+  // Enter the list and start playback, then Yellow opens the action menu.
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.locator('#view-player')).toBeVisible();
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
 
   const menu = page.locator('#player-menu');
   await expect(menu).toBeVisible();
-  await expect(menu.locator('.menu-item')).toHaveCount(5);
+  await expect(menu.locator('.menu-item')).toHaveCount(4);
   await expect(menu).toContainText('Program Guide');
   await expect(menu).toContainText('Settings');
 
@@ -631,7 +632,7 @@ test('the player menu reopens with one ring, on its first row', async ({ page })
   await gotoLivePlayer(page);
   const menu = page.locator('#player-menu');
   const rows = menu.locator('.menu-item');
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
   await expect(menu).toHaveClass(/visible/);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -640,7 +641,7 @@ test('the player menu reopens with one ring, on its first row', async ({ page })
   await expect(menu).not.toHaveClass(/visible/);
   await expect(page.locator('[data-ring-owner]')).toHaveAttribute('data-focus-scope', 'view.player');
 
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
   await expect(menu).toHaveClass(/visible/);
   await expect(page.locator('[data-ring-owner]')).toHaveAttribute('data-focus-scope', 'player.menu');
   await expect(rows.nth(0)).toHaveClass(/focused/);
@@ -691,7 +692,7 @@ test('the player menu lights the row it slides out under', async ({ page }) => {
   const menu = page.locator('#player-menu');
   const rows = menu.locator('.menu-item');
   await page.mouse.move(960, 300);
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
   await expect.poll(() => menu.evaluate((el) => el.getBoundingClientRect().right)).toBe(1920);
   const box = await rows.nth(2).boundingBox();
   if (!box) throw new Error('row has no bounding box');
@@ -894,12 +895,10 @@ test('pointer-opened player panels do not reveal or hide the OSD', async ({ page
   const menu = page.locator('#player-menu');
   await expect(menu).toBeVisible();
   await expect(osd).not.toBeVisible();
-
-  await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
-  await expect(menu).toBeVisible();
-  await expect(osd).toBeVisible();
   await page.keyboard.press('ArrowRight');
+  await expect(menu).not.toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(osd).toBeVisible();
 
   await page.mouse.move(30, 1000);
   await page.keyboard.press('Enter');
@@ -909,10 +908,11 @@ test('pointer-opened player panels do not reveal or hide the OSD', async ({ page
   await expect(sidebar).toBeVisible();
   await expect(osd).not.toBeVisible();
 
+  // Yellow swaps the channel list for the settings panel.
   await page.evaluate(() =>
     document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
-  await expect(sidebar).toBeVisible();
-  await expect(osd).toBeVisible();
+  await expect(menu).toBeVisible();
+  await expect(sidebar).not.toBeVisible();
 });
 
 test('keeps pseudo-localized player menu labels within the panel', async ({ page }) => {
@@ -931,12 +931,11 @@ test('keeps pseudo-localized player menu labels within the panel', async ({ page
   await expect(search).toBeVisible();
   await expect(search).toHaveAttribute('placeholder', /^\[!! /);
   await expect(search).toHaveCSS('text-overflow', 'ellipsis');
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
 
   const menu = page.locator('#player-menu');
   await expect(menu).toBeVisible();
-  await expect(menu.locator('.menu-item')).toHaveCount(5);
+  await expect(menu.locator('.menu-item')).toHaveCount(4);
   await expect(menu.locator('.menu-item').first()).toContainText('[!!');
   const menuWidth = await menu.evaluate(element => element.getBoundingClientRect().width);
   expect(menuWidth).toBeGreaterThan(340);
@@ -966,7 +965,7 @@ test('a long player-menu list scrolls with the Magic-Remote wheel, not the chann
   await expect(page.locator('#view-player')).toBeVisible();
   await expect(page.locator('.osd-channel-number')).toHaveText('1');
 
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
   const menu = page.locator('#player-menu');
   await expect(menu).toBeVisible();
 
@@ -990,7 +989,7 @@ test('a long player-menu list scrolls with the Magic-Remote wheel, not the chann
   await expect(page.locator('.osd-channel-number')).toHaveText('1');
 });
 
-test('starting playback shows the OSD with channel info; the yellow key re-opens it', async ({ page }) => {
+test('starting playback shows the OSD with channel info and its settings button', async ({ page }) => {
   // Smoke-exercises the player OSD render path (player.ts renderOSD) at runtime.
   await routePlaylist(page);
   // Serve a minimal segment-less *live* manifest so hls.js reaches MANIFEST_PARSED
@@ -1012,10 +1011,9 @@ test('starting playback shows the OSD with channel info; the yellow key re-opens
   await expect(osd.locator('.osd-channel-name')).toHaveText('Channel One');
   await expect(osd.locator('.osd-channel-number')).toHaveText('1');
 
-  // The yellow remote key (Channel Info) re-renders/re-shows the OSD.
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
-  await expect(osd).toBeVisible();
-  await expect(osd.locator('.osd-channel-name')).toHaveText('Channel One');
+  // The OSD's settings button opens the player settings panel.
+  await osd.locator('[data-open-menu]').click();
+  await expect(page.locator('#player-menu')).toHaveClass(/visible/);
 });
 
 test.describe('DVR', () => {
@@ -1042,8 +1040,8 @@ test.describe('DVR', () => {
       Object.defineProperty(v, 'paused', { configurable: true, get: () => paused });
       (v as unknown as { play: () => Promise<void> }).play = () => { paused = false; return Promise.resolve(); };
       (v as unknown as { pause: () => void }).pause = () => { paused = true; };
-      // Yellow (Channel Info) re-shows/re-renders the OSD; the DVR bar now appears.
-      document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true }));
+      // The pointer at the bottom edge re-shows/re-renders the OSD; the DVR bar now appears.
+      document.dispatchEvent(new CustomEvent('nav:pointermove', { detail: { clientX: 960, clientY: 1000 } }));
     });
   }
 
@@ -1053,7 +1051,7 @@ test.describe('DVR', () => {
    *  Re-shows the OSD first (it auto-hides). */
   async function okAndReadVideo(page: Page, selector: string): Promise<{ paused: boolean; currentTime: number }> {
     return page.evaluate((sel) => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })); // yellow → showOSD (sync render)
+      document.dispatchEvent(new CustomEvent('nav:pointermove', { detail: { clientX: 960, clientY: 1000 } })); // bottom-edge pointer → showOSD (sync render)
       const el = document.querySelector(sel);
       if (!el) throw new Error(`no control ${sel}`);
       const r = el.getBoundingClientRect();
@@ -1105,16 +1103,16 @@ test.describe('DVR', () => {
 
   test('Back leaves a playing DVR stream even with the OSD up', async ({ page }) => {
     await gotoDvrPlayer(page);
-    const [shown, left] = await pressStepsAndReadPlayer(page, [[YELLOW], [BACK]]);
+    const [shown, left] = await pressStepsAndReadPlayer(page, [[], [BACK]]);
     expect(shown).toMatchObject({ osd: true, paused: false });
     expect(left).toMatchObject({ osdBefore: true, player: false });
     await liveLoaded(page);
   });
 
-  test('Back hides a paused DVR OSD, so Right reaches the menu, then leaves', async ({ page }) => {
+  test('Back hides a paused DVR OSD, so Yellow reaches the menu, then leaves', async ({ page }) => {
     await gotoDvrPlayer(page);
     const [paused, hidden, menu, closed, left] = await pressStepsAndReadPlayer(page, [
-      [YELLOW, ENTER], [BACK], [RIGHT], [BACK], [BACK],
+      [ENTER], [BACK], [YELLOW], [BACK], [BACK],
     ]);
     expect(paused).toMatchObject({ osd: true, message: false, paused: true });
     expect(hidden).toMatchObject({ osdBefore: true, osd: false, player: true, paused: true });
@@ -1153,7 +1151,7 @@ test('the player menu sets the aspect ratio and each channel remembers its own',
   const fit = () => video.evaluate(element => getComputedStyle(element).objectFit);
   await expect.poll(fit).toBe('contain');
 
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
   const menu = page.locator('#player-menu');
   await expect(menu).toHaveClass(/visible/);
   const row = menu.locator('[data-menu-action="__aspect_open__"]');

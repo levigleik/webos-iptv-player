@@ -26,7 +26,7 @@ import type { PlaybackRateState } from '../services/playback-rate';
 import type { AspectRatio } from '../services/aspect-ratio';
 
 // Number of colour actions before the "Audio Track" row in the main menu.
-const MENU_ACTIONS = 4;
+const MENU_ACTIONS = 3;
 
 type MenuArgs = ConstructorParameters<typeof PlayerMenu>;
 
@@ -95,7 +95,7 @@ describe('PlayerMenu', () => {
   it('renders the action items and the playing channel name on show', () => {
     menu.show();
     expect(menu.visible).toBe(true);
-    expect(items().map(i => i.dataset.menuAction)).toEqual(['red', 'green', 'yellow', 'blue']);
+    expect(items().map(i => i.dataset.menuAction)).toEqual(['red', 'green', 'blue']);
     expect(el.textContent).toContain('Alpha');
     expect(items()[0].classList.contains('focused')).toBe(true);
   });
@@ -122,7 +122,7 @@ describe('PlayerMenu', () => {
       menu.handleAction('up'); // already at 0
       expect(items()[0].classList.contains('focused')).toBe(true);
       for (let i = 0; i < 10; i++) menu.handleAction('down');
-      expect(items()[3].classList.contains('focused')).toBe(true);
+      expect(items()[2].classList.contains('focused')).toBe(true);
     });
 
     it('scrolls only the menu list to reveal the focused row', () => {
@@ -243,19 +243,19 @@ describe('PlayerMenu', () => {
     });
 
     it('hovering moves the focus highlight', () => {
-      el.querySelector<HTMLElement>('[data-menu-action="yellow"]')!
+      el.querySelector<HTMLElement>('[data-menu-action="green"]')!
         .dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
-      expect(items()[2].classList.contains('focused')).toBe(true);
+      expect(items()[1].classList.contains('focused')).toBe(true);
       expect(el.querySelectorAll('.focused')).toHaveLength(1);
       menu.handleAction('down');
-      expect(items()[3].classList.contains('focused')).toBe(true);
+      expect(items()[2].classList.contains('focused')).toBe(true);
     });
 
     it('leaves a raw mouseover, which a resting pointer fires in key mode, to the key handler', () => {
-      el.querySelector<HTMLElement>('[data-menu-action="yellow"]')!
+      el.querySelector<HTMLElement>('[data-menu-action="green"]')!
         .dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
       expect(items()[0].classList.contains('focused')).toBe(true);
-      expect(items()[2].classList.contains('focused')).toBe(false);
+      expect(items()[1].classList.contains('focused')).toBe(false);
     });
 
     it('does not stack listeners across re-renders (single emit per click)', () => {
@@ -748,28 +748,22 @@ describe('PlayerMenu', () => {
       const actions = items().map(i => i.dataset.menuAction);
       expect(actions).not.toContain('red');   // Program Guide — no EPG for VOD
       expect(actions).not.toContain('green');  // Toggle Favorite — channels only
-      expect(actions).toContain('yellow');     // Title Info
+      expect(actions).not.toContain('yellow'); // Yellow opens this panel
       expect(actions).toContain('blue');       // Settings
-      expect(el.textContent).toContain('Title Info');
-      expect(el.textContent).not.toContain('Channel Info'); // relabeled for VOD
       expect(el.textContent).toContain('Settings');
       expect(el.textContent).toContain('Audio Track');
       expect(el.textContent).toContain('Subtitles');
       expect(el.textContent).not.toContain('Playing:'); // no channel name
     });
 
-    it('still shows Info and Settings even without any tracks', () => {
+    it('still shows Settings even without any tracks', () => {
       menu.show();
-      expect(items().map(i => i.dataset.menuAction)).toEqual(['yellow', 'blue']);
+      expect(items().map(i => i.dataset.menuAction)).toEqual(['blue']);
     });
 
-    it('selecting Info or Settings emits the color action to the host', () => {
+    it('selecting Settings emits the color action to the host', () => {
       menu.show();
-      menu.handleAction('select'); // Info (first row)
-      expect(onAction).toHaveBeenCalledWith('yellow');
-      menu.show();
-      menu.handleAction('down');
-      menu.handleAction('select'); // Settings (second row)
+      menu.handleAction('select');
       expect(onAction).toHaveBeenCalledWith('blue');
     });
   });

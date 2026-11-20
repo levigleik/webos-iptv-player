@@ -24,6 +24,7 @@ html.q-scroll-end-padding .catalog-rail-track::after { content: ''; flex: 0 0 1p
 html.q-scroll-end-padding .playlist-tabs.epg-playlist-tabs::after { content: ''; flex: 0 0 1px; width: 1px; height: 1px; margin-left: 9px; margin-right: -12px; }
 html.q-scroll-end-padding .playlist-tabs.parental-tabs::after { content: none; }
 html.q-scroll-end-padding #view-series [data-rail-key="continue"] .catalog-rail-track::after { content: ''; flex: 0 0 1px; width: 1px; height: 1px; margin-left: -21px; margin-right: -12px; }
+html.q-scroll-end-padding .detail-related .catalog-rail-track::after { content: ''; flex: 0 0 1px; width: 1px; height: 1px; margin-left: 59px; margin-right: -80px; }
 html.q-no-flex-gap .live-badge > * + * { margin-left: 6px; }
 html.q-no-flex-gap .reminder-buttons > * + *, html.q-no-flex-gap .catchup-resume-buttons > * + *, html.q-no-flex-gap .confirmation-buttons > * + * { margin-left: 24px; }
 html.q-no-flex-gap .playlist-tabs > * + * { margin-left: 4px; }
@@ -50,7 +51,7 @@ html.q-no-flex-gap .osd-channel > * + * { margin-left: 16px; }
 html.q-no-flex-gap .osd-stream-info > * + * { margin-left: 8px; }
 html.q-no-flex-gap .osd-programme-detail > * + * { margin-left: 16px; }
 html.q-no-flex-gap .osd-programme-time > * + * { margin-left: 16px; }
-html.q-no-flex-gap .osd-progress-row > * + * { margin-left: 12px; }
+html.q-no-flex-gap .osd-progress-row > * + * { margin-left: 16px; }
 html.q-no-flex-gap .osd-dvr-live > * + * { margin-left: 8px; }
 html.q-no-flex-gap .osd-next > * + * { margin-left: 12px; }
 html.q-no-flex-gap .osd-next-episode > * + * { margin-left: 24px; }
@@ -165,3 +166,4 @@ html.q-no-flex-gap .epg-date-list::after { margin-left: 15px; }
 html.q-no-flex-gap .catalog-rail-track::after { margin-left: 11px; }
 html.q-no-flex-gap .playlist-tabs.epg-playlist-tabs::after { margin-left: 11px; }
 html.q-no-flex-gap #view-series [data-rail-key="continue"] .catalog-rail-track::after { margin-left: 11px; }
+html.q-no-flex-gap .detail-related .catalog-rail-track::after { margin-left: 79px; }

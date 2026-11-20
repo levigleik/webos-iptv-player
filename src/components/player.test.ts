@@ -2429,30 +2429,28 @@ describe('Player VOD mode', () => {
     ]);
   });
 
-  it('lets Right open the menu only over bare video', () => {
+  it('starts seeking on Right over bare video, revealing the OSD', () => {
     const video = fakeVideo(3600);
     player.init(video);
     player.playVod(req());
     const internals = player as unknown as {
-      osd: { hide(): void };
-      tracks: { subsOverlay: { visible: boolean } | null };
+      osd: { hide(): void; isVisible(): boolean };
+      scrub: { target: number; dir: 1 | -1 } | null;
     };
-    expect(player.vodRightOpensMenu()).toBe(false); // the OSD shows
     internals.osd.hide();
-    expect(player.vodRightOpensMenu()).toBe(true);
-    internals.tracks.subsOverlay = { visible: true };
-    expect(player.vodRightOpensMenu()).toBe(false);
+    player.handleAction('right');
+    expect(internals.osd.isVisible()).toBe(true);
+    expect(internals.scrub?.dir).toBe(1);
   });
 
-  it('lets Right open the menu over the OSD until the duration is usable', () => {
-    const video = fakeVideo(NaN);
+  it('brings up the OSD on Up, with no channels to step through', () => {
+    const video = fakeVideo(3600);
     player.init(video);
-    player.playVod(req()); // the OSD shows before loadedmetadata
-    expect(player.vodRightOpensMenu()).toBe(true);
-    (video as { duration: number }).duration = Infinity;
-    expect(player.vodRightOpensMenu()).toBe(true);
-    (video as { duration: number }).duration = 3600;
-    expect(player.vodRightOpensMenu()).toBe(false);
+    player.playVod(req());
+    const osd = (player as unknown as { osd: { hide(): void; isVisible(): boolean } }).osd;
+    osd.hide();
+    player.handleAction('up');
+    expect(osd.isVisible()).toBe(true);
   });
 
   it('is seekable while the OSD is up (finite duration)', () => {
@@ -2469,7 +2467,6 @@ describe('Player VOD mode', () => {
     remoteKeys();
     expect(player.hideOsdForBack()).toBe(false); // playing: Back stops
     player.handleAction('select'); // pause
-    expect(player.vodRightOpensMenu()).toBe(false);
     const internals = player as unknown as {
       tracks: { subsOverlay: { visible: boolean } | null };
       upNextTimer: ReturnType<typeof setInterval> | null;
@@ -2482,7 +2479,6 @@ describe('Player VOD mode', () => {
     internals.upNextTimer = null;
     expect(player.hideOsdForBack()).toBe(true);
     expect(video.paused).toBe(true);
-    expect(player.vodRightOpensMenu()).toBe(true);
   });
 
   // A cursor on screen re-reveals the OSD, so hiding it would trap Back.
@@ -2681,7 +2677,6 @@ describe('Player VOD mode', () => {
     video.dispatchEvent(new Event('ended'));
     expect(container.textContent).toContain('Starts in 10 seconds');
     (player as unknown as { osd: { hide(): void } }).osd.hide();
-    expect(player.vodRightOpensMenu()).toBe(false);
     player.stop();
   });
 
@@ -3049,7 +3044,6 @@ describe('Player VOD mode', () => {
       player.handleAction('channel_up');
       expect(info()).not.toContain('HEVC');
       expect(stopTracks).toHaveBeenCalled();
-      expect(player.vodRightOpensMenu()).toBe(false);
     });
 
     it('starts a skip pending when the app hides only once it is back', async () => {

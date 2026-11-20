@@ -5,7 +5,7 @@ import { type DvrState } from '../utils/dvr';
 import { morph } from '../utils/morph';
 import { formatDuration, formatPosition, formatTime, getProgress } from '../utils/time';
 import { t, tp } from '../i18n';
-import { NEXT_EPISODE_ICON, PAUSE_ICON, PLAY_ICON, PREVIOUS_EPISODE_ICON, RESYNC_ICON } from './icons';
+import { PAUSE_ICON, PLAY_ICON, PLAYER_SETTINGS_ICON, RESYNC_ICON } from './icons';
 import type { SeekThumbnail } from '../services/seek-preview';
 import { CONFIG } from '../config';
 import { InputMode } from '../navigation/input-mode';
@@ -28,7 +28,6 @@ export interface PlayerOsdSnapshot {
   upNextSeconds: number;
   upNext: PlayerOsdUpNext | null;
   /** Which episode skips are open; null when the VOD isn't an episode. */
-  episodeNav: { previous: boolean; next: boolean } | null;
   dvr: DvrState | null;
   nowPlaying: Programme | null;
   upcoming: Programme | null;
@@ -102,7 +101,7 @@ export interface PlayerOsdOptions {
   onResync: () => void;
   onPlayNext: () => void;
   onCancelNext: () => void;
-  onSkipEpisode: (step: 1 | -1) => void;
+  onOpenMenu: () => void;
 }
 
 function audioTrackText(name: string): string {
@@ -229,6 +228,7 @@ export class PlayerOsd {
     if (!osd) return;
     this.message = false;
     const state = this.callbacks.getSnapshot();
+    osd.classList.toggle('osd-vod', state.vodTitle !== null && state.upNextSeconds <= 0);
     if (state.vodTitle !== null) {
       this.renderVod(osd, state);
       return;
@@ -327,6 +327,7 @@ export class PlayerOsd {
         ${this.renderStreamInfo(state.streamInfo)}
       </div>
       ${programmeHtml}
+      ${this.menuButton()}
     `);
   }
 
@@ -502,16 +503,23 @@ export class PlayerOsd {
     const playback = state.playback;
     const dur = playback && Number.isFinite(playback.duration) ? playback.duration : 0;
     const pos = playback ? Math.min(playback.position, dur || Infinity) : 0;
+    // Title up top, transport in the middle, the bar along the bottom: drawn
+    // straight on the video, as streaming apps do.
     morph(osd, html`
-      <div class="osd-channel">
-        <div class="osd-channel-name">${state.vodTitle ?? ''}</div>
-        ${this.renderStreamInfo(state.streamInfo)}
+      <div class="osd-vod-top">
+        <div class="osd-vod-heading">
+          <div class="osd-channel-name">${state.vodTitle ?? ''}</div>
+          ${state.vodDetail ? html`<div class="osd-vod-detail">${state.vodDetail}</div>` : ''}
+        </div>
+        <div class="osd-vod-tools">
+          ${this.renderStreamInfo(state.streamInfo)}
+          ${this.menuButton()}
+        </div>
       </div>
-      ${state.vodDetail ? html`<div class="osd-vod-detail">${state.vodDetail}</div>` : ''}
-      <div class="osd-progress-row">
-        ${state.episodeNav ? this.episodeButton(-1, state.episodeNav.previous) : ''}
+      <div class="osd-transport">
         ${this.playPauseButton(playback?.paused ?? false)}
-        ${state.episodeNav ? this.episodeButton(1, state.episodeNav.next) : ''}
+      </div>
+      <div class="osd-progress-row">
         <span class="osd-time-current">${formatPosition(pos)}</span>
         <div class="osd-progress" data-seekbar>
           <div class="osd-progress-bar" style="width: ${dur > 0 ? (pos / dur) * 100 : 0}%"></div>
@@ -542,14 +550,10 @@ export class PlayerOsd {
     `;
   }
 
-  // Kept, disabled, at either end of the season list so play/pause never moves.
-  private episodeButton(step: 1 | -1, enabled: boolean): Safe {
-    return html`
-      <button class="osd-dvr-btn osd-episode-btn" data-skip-episode="${step}" ${raw(enabled ? '' : 'disabled')}
-        aria-label="${t(step > 0 ? 'player.nextEpisode' : 'player.previousEpisode')}">
-        ${raw(step > 0 ? NEXT_EPISODE_ICON : PREVIOUS_EPISODE_ICON)}
-      </button>
-    `;
+  // Opens the player's settings panel (aspect ratio, tracks, speed). It
+  // floats at the top right, so on the live bar it leaves the flow.
+  private menuButton(): Safe {
+    return html`<button class="osd-dvr-btn osd-menu-btn" data-open-menu>${raw(PLAYER_SETTINGS_ICON)}</button>`;
   }
 
   /** The OSD "Resync A/V" button (catch-up + VOD only). Pointer-hit-tested by
@@ -633,9 +637,8 @@ export class PlayerOsd {
       return;
     }
     if (this.seekAtPointer(x, y)) return;
-    if (this.hitsControl('[data-playpause]', x, y)) this.callbacks.onPauseToggle();
-    else if (this.hitsControl('[data-skip-episode="-1"]:not([disabled])', x, y)) this.callbacks.onSkipEpisode(-1);
-    else if (this.hitsControl('[data-skip-episode="1"]:not([disabled])', x, y)) this.callbacks.onSkipEpisode(1);
+    if (this.hitsControl('[data-open-menu]', x, y)) this.callbacks.onOpenMenu();
+    else if (this.hitsControl('[data-playpause]', x, y)) this.callbacks.onPauseToggle();
     else if (this.hitsControl('[data-golive]', x, y)) this.callbacks.onGoLive();
     else if (this.hitsControl('[data-resync]', x, y)) this.callbacks.onResync();
   }

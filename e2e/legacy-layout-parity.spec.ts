@@ -710,8 +710,7 @@ const XTREAM_SCREENS: Screen[] = [
         .evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
       await p.keyboard.press('Enter');
       await expect(p.locator('#player-osd .osd-vod-detail')).toContainText('S1 E2');
-      await expect(p.locator('#player-osd [data-skip-episode="-1"]')).toBeEnabled();
-      await expect(p.locator('#player-osd [data-skip-episode="1"]')).toBeEnabled();
+      await expect(p.locator('#player-osd [data-playpause]')).toBeVisible();
     },
   },
   {

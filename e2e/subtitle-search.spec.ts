@@ -1,4 +1,4 @@
-import { test, expect, routeLiveManifest, SAMPLE_M3U, enterTab, type Page, pressAndReadPlayer, liveLoaded } from './helpers';
+import { test, expect, routeLiveManifest, SAMPLE_M3U, enterTab, type Page, pressAndReadPlayer, liveLoaded, pressYellow } from './helpers';
 import { seedXtream } from './fixtures/xtream';
 
 // Online-subtitle search for Xtream VOD. The player's "Search online…" subtitle
@@ -121,7 +121,6 @@ async function openSearchOverlay(page: Page): Promise<void> {
   await page.mouse.move(1900, 540);
   const menu = page.locator('#player-menu');
   await expect(menu).toBeVisible();
-  await page.keyboard.press('ArrowDown'); // Title Info -> Settings
   await page.keyboard.press('ArrowDown'); // Settings -> Subtitles
   await page.keyboard.press('Enter');     // open the Subtitles sub-menu (focus lands on "Off")
   await expect(menu).toContainText('Search online');
@@ -181,9 +180,8 @@ test('Right over the overlay stays with it while the OSD is hidden', async ({ pa
   const menu = page.locator('#player-menu');
   await page.keyboard.press('Enter'); // no duration, so OK hides the OSD
   await expect(osd).toHaveClass(/hidden/);
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
   await expect(menu).toBeVisible();
-  await page.keyboard.press('ArrowDown'); // Title Info -> Settings
   await page.keyboard.press('ArrowDown'); // Settings -> Subtitles
   await page.keyboard.press('Enter');
   await expect(menu).toContainText('Search online');

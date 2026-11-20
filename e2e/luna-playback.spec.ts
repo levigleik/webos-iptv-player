@@ -1,4 +1,4 @@
-import { test, expect, routePlaylist, seedPlaylist, seedPointer, type Page, liveLoaded } from './helpers';
+import { test, expect, routePlaylist, seedPlaylist, seedPointer, type Page, liveLoaded, pressYellow, revealOsd } from './helpers';
 
 // A channel that declares HTTP headers plays on webOS through
 // luna://com.webos.media/load, borrowing the placeholder <video>'s window.
@@ -315,7 +315,7 @@ test('a header channel plays through Luna and a channel switch releases its pipe
   // The page's <video> holds only the placeholder clip.
   expect(await page.locator('#video-player').getAttribute('src')).toContain('black.mp4');
 
-  await pressKey(page, 405); // yellow: OSD
+  await revealOsd(page);
   const osd = page.locator('#player-osd');
   await expect(osd).toBeVisible();
   await expect(osd.locator('.osd-channel-name')).toHaveText('Alpha');
@@ -363,7 +363,7 @@ test('Luna audio names come from the master and an audio pick switches the UMS t
   await waitForPlaying(page, 'lm-1');
 
   await seedPointer(page);
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
   const menu = page.locator('#player-menu');
   await expect(menu).toBeVisible();
   const audioRow = menu.locator('[data-menu-action="__audio_open__"]');
@@ -406,7 +406,7 @@ test('picking CC on Luna enables the compositor on the Luna mediaId and reads on
   });
 
   await seedPointer(page);
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
   const menu = page.locator('#player-menu');
   const subsRow = menu.locator('[data-menu-action="__subs_open__"]');
   await expect(subsRow.locator('.menu-item-value')).toHaveText('Off');
@@ -466,7 +466,7 @@ test('Luna DASH lists only the first native subtitle AdaptationSet', async ({ pa
   });
 
   await seedPointer(page);
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
   const menu = page.locator('#player-menu');
   await menu.locator('[data-menu-action="__subs_open__"]').click();
   const tracks = menu.locator('[data-menu-action="__subs_track__"]:not([data-track-index="-1"])');
@@ -530,7 +530,7 @@ for (const kind of ['finite', 'live'] as const) {
       await expect(page.locator('#view-player')).toBeVisible();
       expect(await page.evaluate(() =>
         (document.getElementById('video-player') as HTMLVideoElement).paused)).toBe(true);
-      await pressKey(page, 405);
+      await revealOsd(page);
       await expect(page.locator('#player-osd .osd-channel-name')).toHaveText('Alpha');
       await expect(page.locator('#player-osd .osd-message')).toHaveCount(0);
       // Play resumes the reloaded pipeline, not the released one.

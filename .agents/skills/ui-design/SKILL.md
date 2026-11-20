@@ -195,9 +195,12 @@ broken.
 
 ## Overlays and glass styles
 
-Player overlays (OSD, sidebar, menu, subtitle panels, number entry, live
-preview message) follow the user's **Player overlay** style, Dark or
-Frosted, not the theme (`css/player.css`).
+Player panels (sidebar, menu, subtitle panels, number entry, live preview
+message) follow the user's **Player overlay** style, Dark or Frosted, not
+the theme (`css/player.css`). The info bar (OSD) is the exception: it has
+no panel or scrim, only white text and controls with a shadow straight on
+the video, in either style — movies and episodes center their transport,
+as streaming apps do.
 
 - Text, icons, dividers, and chips inside an overlay take color only from
   the overlay-scoped tokens — `--text-*`, `--overlay-divider`,

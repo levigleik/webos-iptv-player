@@ -301,7 +301,7 @@ for (const drm of [
       __shakaE2E: { loadedUrl: string };
     }).__shakaE2E.loadedUrl.length > 0);
     await page.evaluate(() =>
-      document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
+      document.dispatchEvent(new CustomEvent('nav:pointermove', { detail: { clientX: 960, clientY: 1000 } })));
     const pills = page.locator('#player-osd .osd-stream-info');
     await expect(pills).not.toContainText(drm.label);
     await page.evaluate(() => (window as unknown as {
@@ -406,7 +406,7 @@ test('configures Widevine and forwards license headers to Shaka', async ({ page 
   expect(state.licenseHeaders).toEqual({ authorization: 'Bearer token' });
 
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
+    document.dispatchEvent(new CustomEvent('nav:pointermove', { detail: { clientX: 960, clientY: 1000 } })));
   await expect(page.locator('#player-osd .osd-stream-info')).toContainText('Widevine');
 });
 
@@ -550,7 +550,7 @@ test.describe('PlayReady native webOS contract (no browser decryption)', () => {
         expect(first.calls[2].parameters.msg).toContain('<LA_URL>http://host/license?a=1&amp;b=2</LA_URL>');
         await expect(page.locator('#video-player source')).toHaveCount(0);
         await page.evaluate(() =>
-          document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
+          document.dispatchEvent(new CustomEvent('nav:pointermove', { detail: { clientX: 960, clientY: 1000 } })));
         await expect(page.locator('#player-osd')).not.toContainText('PlayReady');
         await finishPlayReadyRequest(page);
         if (customData) {
@@ -570,7 +570,7 @@ test.describe('PlayReady native webOS contract (no browser decryption)', () => {
         await expect(page.locator('#video-player source')).toHaveAttribute('src', DASH_URL);
         await expect(page.locator('#video-player source')).toHaveAttribute('type', protectedType);
         await page.evaluate(() =>
-          document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
+          document.dispatchEvent(new CustomEvent('nav:pointermove', { detail: { clientX: 960, clientY: 1000 } })));
         await expect(page.locator('#player-osd .osd-stream-info')).toContainText('PlayReady');
         await page.keyboard.press('Escape');
         await liveLoaded(page);
@@ -630,7 +630,7 @@ test.describe('PlayReady native webOS contract (no browser decryption)', () => {
       await expect(page.locator('#video-player source')).toHaveAttribute('type',
         'video/mp4;mediaOption=' + encodeURIComponent(JSON.stringify({ mediaTransportType: 'MPEG-DASH' })));
       await page.evaluate(() =>
-        document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
+        document.dispatchEvent(new CustomEvent('nav:pointermove', { detail: { clientX: 960, clientY: 1000 } })));
       await expect(page.locator('#player-osd')).not.toContainText('PlayReady');
       await page.keyboard.press('Escape');
     });

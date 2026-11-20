@@ -43,7 +43,6 @@ function snapshot(overrides: Partial<PlayerOsdSnapshot> = {}): PlayerOsdSnapshot
     vodDetail: '',
     upNextSeconds: 0,
     upNext: null,
-    episodeNav: null,
     dvr: null,
     nowPlaying: null,
     upcoming: null,
@@ -88,7 +87,7 @@ describe('PlayerOsd', () => {
       onResync: vi.fn(),
       onPlayNext: vi.fn(),
       onCancelNext: vi.fn(),
-      onSkipEpisode: vi.fn(),
+      onOpenMenu: vi.fn(),
     };
     osd = new PlayerOsd(container, callbacks);
   });
@@ -490,38 +489,48 @@ describe('PlayerOsd', () => {
   });
 });
 
-describe('PlayerOsd episode skips', () => {
-  it('flanks play/pause with skips for an episode, disabled at the series\' ends', () => {
+describe('PlayerOsd movie transport', () => {
+  it('centers play/pause alone; episodes skip from the remote, not the OSD', () => {
     const container = document.createElement('div');
     container.innerHTML = '<div id="player-osd"></div>';
     document.body.appendChild(container);
-    let state = snapshot({ playback: playback(120, 30), channel: null, vodTitle: 'Video 1',
-      episodeNav: { previous: false, next: true } });
-    const onSkipEpisode = vi.fn();
+    const state = snapshot({ playback: playback(120, 30), channel: null, vodTitle: 'Video 1' });
     const osd = new PlayerOsd(container, {
       getSnapshot: () => state, canAutoReveal: () => true, canSeek: () => true,
       onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
-      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onSkipEpisode,
+      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onOpenMenu: vi.fn(),
     });
     osd.show();
-    const row = Array.from(container.querySelectorAll('.osd-progress-row > button'))
-      .map((b) => b.getAttribute('data-skip-episode') ?? (b.hasAttribute('data-playpause') ? 'play' : 'other'));
-    expect(row.slice(0, 3)).toEqual(['-1', 'play', '1']);
-    const previous = container.querySelector<HTMLElement>('[data-skip-episode="-1"]')!;
-    const next = container.querySelector<HTMLElement>('[data-skip-episode="1"]')!;
-    expect(previous.hasAttribute('disabled')).toBe(true);
-    expect(next.getAttribute('aria-label')).toBe('Next episode');
+    const transport = Array.from(container.querySelectorAll('.osd-transport > button'));
+    expect(transport.map((b) => b.hasAttribute('data-playpause'))).toEqual([true]);
+    container.remove();
+  });
+});
 
-    previous.getBoundingClientRect = () => rect(10, 10, 30, 30);
-    next.getBoundingClientRect = () => rect(90, 10, 30, 30);
-    container.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 20, clientY: 20 }));
-    expect(onSkipEpisode).not.toHaveBeenCalled();
-    container.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 100, clientY: 20 }));
-    expect(onSkipEpisode).toHaveBeenCalledWith(1);
+describe('PlayerOsd settings button', () => {
+  it('opens the player settings panel from live and movie OSDs', () => {
+    const container = document.createElement('div');
+    container.innerHTML = '<div id="player-osd"></div>';
+    document.body.appendChild(container);
+    let state = snapshot({ playback: playback(120, 30), channel: null, vodTitle: 'Video 1' });
+    const onOpenMenu = vi.fn();
+    const osd = new PlayerOsd(container, {
+      getSnapshot: () => state, canAutoReveal: () => true, canSeek: () => true,
+      onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
+      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onOpenMenu,
+    });
+    osd.show();
+    const button = () => container.querySelector<HTMLElement>('[data-open-menu]')!;
+    button().getBoundingClientRect = () => rect(1780, 56, 56, 56);
+    container.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 1800, clientY: 80 }));
+    expect(onOpenMenu).toHaveBeenCalledTimes(1);
 
-    state = { ...state, episodeNav: null };
+    state = snapshot();
     osd.render();
-    expect(container.querySelector('[data-skip-episode]')).toBeNull();
+    expect(container.querySelector('.osd-channel')).not.toBeNull();
+    button().getBoundingClientRect = () => rect(1780, 56, 56, 56);
+    container.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 1800, clientY: 80 }));
+    expect(onOpenMenu).toHaveBeenCalledTimes(2);
     container.remove();
   });
 });
@@ -536,11 +545,13 @@ describe('PlayerOsd VOD heading', () => {
     const osd = new PlayerOsd(container, {
       getSnapshot: () => state, canAutoReveal: () => true, canSeek: () => true,
       onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
-      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onSkipEpisode: vi.fn(),
+      onPlayNext: vi.fn(), onCancelNext: vi.fn(),
+      onOpenMenu: vi.fn(),
     });
     osd.show();
     expect(container.querySelector('.osd-channel-name')?.textContent).toBe('Series One');
-    expect(container.querySelector('.osd-channel + .osd-vod-detail')?.textContent).toBe('S1 E2 · Episode Two');
+    expect(container.querySelector('.osd-vod-heading .osd-channel-name + .osd-vod-detail')?.textContent)
+      .toBe('S1 E2 · Episode Two');
     state = { ...state, vodTitle: 'Movie One', vodDetail: '' };
     osd.render();
     expect(container.querySelector('.osd-vod-detail')).toBeNull();

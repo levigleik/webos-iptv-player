@@ -177,7 +177,7 @@ const rect = (el: Element) => {
     bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) };
 };
 
-test('CH+ and CH- step through a series\' episodes, as the OSD skips do', async ({ page }) => {
+test('CH+ and CH- step through a series\' episodes', async ({ page }) => {
   await seedSeries(page);
   await neuterVideo(page);
   await routeThreeEpisodes(page);
@@ -186,28 +186,15 @@ test('CH+ and CH- step through a series\' episodes, as the OSD skips do', async 
 
   const osd = page.locator('#player-osd');
   const title = osd.locator('.osd-vod-detail');
-  const previous = osd.locator('[data-skip-episode="-1"]');
-  const next = osd.locator('[data-skip-episode="1"]');
-  const playPause = osd.locator('[data-playpause]');
   await expect(title).toContainText('S1 E2');
-  await expect(previous).toBeEnabled();
-  await expect(next).toBeEnabled();
-  // The skips sit a row gap either side of play/pause, which never moves.
-  const [before, middle, after] = await Promise.all([previous, playPause, next].map((l) => l.evaluate(rect)));
-  expect(middle.left - before.right).toBe(12);
-  expect(after.left - middle.right).toBe(12);
+  // The OSD centers play/pause alone; episodes skip from the remote.
+  await expect(osd.locator('.osd-transport > button')).toHaveCount(1);
 
   await page.keyboard.press('PageUp');
   await expect(title).toContainText('S1 E3');
-  await expect(next).toBeDisabled();
-  expect((await playPause.evaluate(rect)).left).toBe(middle.left);
   await page.keyboard.press('PageDown');
   await page.keyboard.press('PageDown');
   await expect(title).toContainText('S1 E1');
-  await expect(previous).toBeDisabled();
-  expect((await playPause.evaluate(rect)).left).toBe(middle.left);
-  await next.click();
-  await expect(title).toContainText('S1 E2');
 });
 
 test('Up Next sets the next episode\'s still beside its text and spaces its actions', async ({ page }) => {
@@ -374,7 +361,6 @@ test('episode playback suppresses the live channel sidebar and shows a VOD-only 
   await page.mouse.move(1900, 540);
   const menu = page.locator('#player-menu');
   await expect(menu).toBeVisible();
-  await expect(menu).toContainText('Title Info');
   await expect(menu).toContainText('Settings');
   await expect(menu).toContainText('Playback Speed');
   expect(await menu.textContent()).not.toContain('Program Guide');

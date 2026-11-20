@@ -1,7 +1,7 @@
 import {
   liveLoaded,
   enterTab, test, expect, isChromium53, neuterVideo, routeLiveManifest, routePlaylist,
-  seedPlaylist, type Page,
+  seedPlaylist, pressYellow, type Page,
 } from './helpers';
 import { POLYFILLED_APIS } from '../scripts/polyfilled-apis.mjs';
 import { seedXtream } from './fixtures/xtream';
@@ -270,7 +270,7 @@ test('no flex-gap container separates an element from loose text', async ({ page
   await expect(page.locator('#player-osd')).toBeVisible();
   await collect();
 
-  await page.keyboard.press('ArrowRight');
+  await pressYellow(page);
   await expect(page.locator('#player-menu')).toBeVisible();
   await collect();
 

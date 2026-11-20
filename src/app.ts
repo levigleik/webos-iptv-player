@@ -204,6 +204,10 @@ class App {
         action();
       },
     ));
+    this.player.onOpenMenu = () => {
+      this.sidebar.hide();
+      this.menu.show();
+    };
     this.epgGrid = new EpgGrid(
       this.views.epg,
       (idx, catchup, scope) => this.playChannel(idx, catchup, scope),
@@ -1960,8 +1964,10 @@ class App {
       this.togglePlayingFavorite();
       return;
     }
+    // Yellow is the remote's shortcut to the player's settings panel, as the
+    // OSD's settings button is for the pointer.
     if (action === 'yellow' && currentView === 'player') {
-      this.player.showOSD();
+      this.togglePlayerMenu();
       return;
     }
 
@@ -2043,23 +2049,22 @@ class App {
         break;
       case 'player':
         if (this.player.isVod()) {
-          // An open VOD menu captures D-pad nav; Left or Right closes it. Right
-          // opens it unless the player can seek; with the OSD up (kept up while
-          // paused, until Back hides it), Left/Right seek and D-pad drives playback.
+          // An open VOD menu captures D-pad nav; Left or Right closes it.
+          // Otherwise Left/Right seek and the D-pad drives playback; only
+          // Yellow and the OSD's settings button open the menu.
           if (this.menu.visible) {
             if (action === 'up' || action === 'down' || action === 'select') this.menu.handleAction(action);
             else if (action === 'left' || action === 'right') this.menu.hide();
-          } else if (action === 'right' && this.player.vodRightOpensMenu()) {
-            this.menu.show();
           } else {
             this.player.handleAction(action, event);
           }
           break;
         }
-        // While the OSD is up on seekable catch-up, Left/Right seek instead of
-        // opening the sidebar/menu (which stay reachable once the OSD hides).
+        // Catch-up seeks on Left/Right, revealing the OSD; a live DVR window
+        // only while the OSD is up. Otherwise they open the sidebar/menu.
         if ((action === 'left' || action === 'right')
-            && !this.sidebar.visible && !this.menu.visible && this.player.canSeek()) {
+            && !this.sidebar.visible && !this.menu.visible
+            && (this.player.canSeek() || this.player.seeksOnArrows())) {
           this.player.handleAction(action, event);
           break;
         }
@@ -2068,9 +2073,11 @@ class App {
           else if (this.sidebar.visible) this.sidebar.handleAction(action);
           else this.sidebar.show();
         } else if (action === 'right') {
+          // Only Yellow and the OSD's settings button open the menu; with
+          // nothing to seek, Right brings up the OSD.
           if (this.sidebar.visible) this.sidebar.handleAction(action);
           else if (this.menu.visible) this.menu.hide();
-          else this.menu.show();
+          else this.player.showOSD();
         } else if (this.sidebar.visible && (
           action === 'up' || action === 'down' ||
           action === 'channel_up' || action === 'channel_down' ||
@@ -2111,8 +2118,13 @@ class App {
       const currentView = this.viewStack[this.viewStack.length - 1];
       if (currentView !== 'player') return;
 
+      // Measured from the OSD's content, not its box: the movie OSD spans the
+      // screen to center its transport, and only its bottom bar sits by the edges.
       const osd = $('#player-osd', this.views.player);
-      const osdRect = osd?.getBoundingClientRect();
+      const osdContent = osd?.classList.contains('osd-vod')
+        ? $('.osd-progress-row', osd)
+        : osd?.firstElementChild;
+      const osdRect = osdContent?.getBoundingClientRect();
       const overOsd = !!osd && !osd.classList.contains('hidden') && !!osdRect
         && e.clientY >= osdRect.top;
 
@@ -2162,11 +2174,20 @@ class App {
     });
   }
 
+  private togglePlayerMenu(): void {
+    if (this.menu.visible) {
+      this.menu.hide();
+      return;
+    }
+    this.sidebar.hide();
+    this.menu.show();
+  }
+
   private onMenuAction(action: Action): void {
     if (action === 'green') {
       this.togglePlayingFavorite();
     } else if (action === 'yellow') {
-      this.player.showOSD();
+      this.togglePlayerMenu();
     } else {
       this.handleKey(action);
     }

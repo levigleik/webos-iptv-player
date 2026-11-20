@@ -144,6 +144,18 @@ export async function pressStepsAndReadPlayer(page: Page, steps: number[][]): Pr
   }, steps);
 }
 
+/** Reveal the player OSD the way the Magic Remote does, at the bottom edge. */
+export async function revealOsd(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    document.dispatchEvent(new CustomEvent('nav:pointermove', { detail: { clientX: 960, clientY: 1000 } })));
+}
+
+/** The Yellow key: opens or closes the player settings panel during playback. */
+export async function pressYellow(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
+}
+
 // KeyHandler takes the first mousemove as a seed, not a move.
 export async function seedPointer(page: Page): Promise<void> {
   await page.mouse.move(960, 300);

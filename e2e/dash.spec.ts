@@ -38,8 +38,9 @@ test('routes an MPD through Shaka and renders its stream info', async ({ page })
   expect(state.settings?.streaming?.bufferingGoal).toBe(30);
   expect(state.currentText).toBeNull();
 
-  await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
+  // The pointer at the bottom edge reveals the OSD with its stream info.
+  await page.mouse.move(960, 300);
+  await page.mouse.move(960, 1000);
   const info = page.locator('#player-osd .osd-stream-info');
   await expect(info).toBeVisible();
   await expect(info).toContainText('720p');

@@ -237,17 +237,17 @@ const [ENTER, RIGHT, BACK, YELLOW] = [13, 39, 461, 405];
 
 test('catch-up Back leaves playback even with the OSD up', async ({ page }) => {
   await startFakeCatchup(page);
-  const [shown, left] = await pressStepsAndReadPlayer(page, [[YELLOW], [BACK]]);
+  const [shown, left] = await pressStepsAndReadPlayer(page, [[], [BACK]]);
   expect(shown).toMatchObject({ osd: true, paused: false });
   expect(left).toMatchObject({ osdBefore: true, player: false });
   await liveLoaded(page);
 });
 
-test('catch-up Back hides a paused OSD, so Right reaches the menu, then leaves', async ({ page }) => {
+test('catch-up Back hides a paused OSD, so Yellow reaches the menu, then leaves', async ({ page }) => {
   await startFakeCatchup(page);
   const [paused, seeked, hidden, menu, closed, left] = await pressStepsAndReadPlayer(page, [
     // OK applies the pending seek target without unpausing.
-    [YELLOW, ENTER], [RIGHT, ENTER], [BACK], [RIGHT], [BACK], [BACK],
+    [ENTER], [RIGHT, ENTER], [BACK], [YELLOW], [BACK], [BACK],
   ]);
   expect(paused).toMatchObject({ osd: true, message: false, paused: true, currentTime: 0 });
   expect(seeked).toMatchObject({ osd: true, menu: false, paused: true });

@@ -196,6 +196,9 @@ export class Player {
   private aspectListener: () => void = () => {};
   // Bumped by stop(): a pick that fails after the player closed stays silent.
   private aspectSession = 0;
+  // Opens the player's settings panel, which App owns.
+  onOpenMenu: () => void = () => {};
+
   constructor(
     container: HTMLElement,
     onBack: () => void,
@@ -287,7 +290,7 @@ export class Player {
       onResync: () => this.resyncAV(),
       onPlayNext: () => this.playNextItem(),
       onCancelNext: () => this.cancelNextItem(),
-      onSkipEpisode: (step) => this.skipEpisode(step),
+      onOpenMenu: () => this.onOpenMenu(),
     });
     this.stallWatchdog = new StallWatchdog({
       probe: (): StallProbe => {
@@ -999,15 +1002,8 @@ export class Player {
 
   isVod(): boolean { return this.vod !== null; }
 
-  // Right opens the VOD menu unless it can seek (OSD up with a usable
-  // duration), or the subtitle search overlay or up-next countdown owns the key.
-  vodRightOpensMenu(): boolean {
-    return !this.canSeek() && !this.tracks.isSubtitleSearchOpen() && this.upNextTimer === null
-      && this.skipTimer === null;
-  }
-
   // Back hides the OSD of a stream the user paused before it stops playback:
-  // that OSD never auto-hides, and with it hidden Right reaches the menu. A
+  // that OSD never auto-hides, and leaves the picture clear while paused. A
   // playing or still-starting stream's OSD hides by itself, a reconnect or
   // error message would only re-show, and a cursor still on screen re-reveals
   // it, so Back stops right away then.
@@ -1187,8 +1183,12 @@ export class Player {
         // A wheel flick sends several notches; only a deliberate key skips.
         if (!KeyHandler.isWheelAction()) this.skipEpisode(action === 'channel_up' ? 1 : -1);
         break;
+      case 'up':
+        // No channels to step through: Up brings up the OSD.
+        this.showOSD();
+        break;
       default:
-        break; // up/down are no-ops (no channels in VOD)
+        break; // Down is a no-op (no channels in VOD)
     }
   }
 
@@ -1817,12 +1817,19 @@ export class Player {
 
   /** Seekable while the OSD (the seek UI) shows: catch-up VOD, or live DVR. */
   canSeek(): boolean {
+    return this.osd.isVisible() && (this.seeksOnArrows() || this.isLiveDvr());
+  }
+
+  // A movie, episode, or catch-up program: Left/Right seek even with the OSD
+  // hidden, revealing it. A live DVR window seeks only once the OSD is up, so
+  // Left and Right keep opening the channel list and the menu.
+  seeksOnArrows(): boolean {
     const v = this.videoEl;
-    if (!this.osd.isVisible() || !v) return false;
+    if (!v) return false;
     if (this.vod) return Number.isFinite(v.duration) && v.duration > 0;
     if (this.catchupInfo && this.catchupUnbounded) return this.catchupDuration() > 0;
     if (this.catchupInfo) return Number.isFinite(v.duration) && v.duration > 0;
-    return this.isLiveDvr();
+    return false;
   }
 
   /** The [min, max] media time a seek may land on: the DVR window's playable
@@ -2147,10 +2154,6 @@ export class Player {
       vodDetail: this.vod ? vodHeading(this.vod).detail : '',
       upNextSeconds: this.upNextSeconds,
       upNext: this.vod && this.upNextSeconds > 0 ? upNextCard(this.vod) : null,
-      episodeNav: this.vod?.kind === 'episode' ? {
-        previous: (this.vod.previousEpisodes?.length ?? 0) > 0,
-        next: (this.vod.episodeQueue?.length ?? 0) > 0,
-      } : null,
       dvr: win && video
         ? dvrState(win, position, CONFIG.PLAYER.DVR_LIVE_EDGE)
         : null,

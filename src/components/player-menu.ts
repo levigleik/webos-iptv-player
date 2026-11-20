@@ -17,12 +17,10 @@ const AUTO_HIDE_MS = 5000;
 const MENU_ITEMS = [
   { action: 'red', color: 'red', labelKey: 'player.guide' },
   { action: 'green', color: 'green', labelKey: 'player.toggleFavorite' },
-  { action: 'yellow', color: 'yellow', labelKey: 'player.channelInfo' },
   { action: 'blue', color: 'blue', labelKey: 'common.settings' },
 ] as const;
 
 const VOD_MENU_ITEMS = [
-  { action: 'yellow', color: 'yellow', labelKey: 'player.titleInfo' },
   { action: 'blue', color: 'blue', labelKey: 'common.settings' },
 ] as const;
 

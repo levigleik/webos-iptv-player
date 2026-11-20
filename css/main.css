@@ -308,8 +308,8 @@ button:not(:disabled):not(.account-avatar):not(.toggle-option):not(.source-toggl
   top: 108px;
   right: 64px;
   padding: 20px 26px 16px;
-  /* Same surface as the player OSD (palette in player.css), which it shares the
-     screen with; `[data-overlay]` swaps both to frosted at once. */
+  /* Same surface as the player panels (palette in player.css), which it shares
+     the screen with; `[data-overlay]` swaps them to frosted at once. */
   background: rgba(30, 30, 50, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(16px);

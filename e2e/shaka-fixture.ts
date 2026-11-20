@@ -238,8 +238,9 @@ export async function expectDrmPills(page: Page, label: string): Promise<void> {
   await page.waitForFunction(() => (window as unknown as {
     __shakaE2E: { loadSettled: boolean };
   }).__shakaE2E.loadSettled);
+  // The pointer at the bottom edge reveals the OSD with its stream info.
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })));
+    document.dispatchEvent(new CustomEvent('nav:pointermove', { detail: { clientX: 960, clientY: 1000 } })));
   const pills = page.locator('#player-osd .osd-stream-info');
   for (const value of ['720p', 'HDR', '25', 'H.264', 'AAC', 'Audio Track: Track 1', 'Subtitles: Off', label]) {
     await expect(pills).toContainText(value);
