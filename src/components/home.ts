@@ -1,4 +1,5 @@
 import { cssUrlValue } from '../utils/css-url';
+import { setHeroBackground } from '../utils/hero-transition';
 import type { Action, PlaylistEntry, ResumeEntry, SeriesItem, VodItem } from '../types';
 import { SpatialNav, isFocusMove } from '../navigation/spatial-nav';
 import { Focus, type FocusScope, type Via } from '../navigation/focus-scope';
@@ -81,7 +82,9 @@ export class Home {
   private generation = 0;
   private hero: HomeTile | null = null;
   private pickVia: Via | null = null;
+  private lastRevealKey: string | null = null;
   private lastRevealAt = 0;
+  private lastRevealInstant = false;
 
   constructor(private readonly container: HTMLElement, private readonly handlers: HomeHandlers) {
     this.focusScope = Focus.register({
@@ -111,6 +114,9 @@ export class Home {
     this.account = account;
     this.categoriesLoaded = false;
     this.hero = null;
+    this.lastRevealKey = null;
+    this.lastRevealAt = 0;
+    this.lastRevealInstant = false;
     this.railsByKind = { vod: this.continueRails(account, 'vod'), series: this.continueRails(account, 'series') };
     this.nav.resetRecovery();
     this.focusScope.track(null);
@@ -154,6 +160,9 @@ export class Home {
     this.generation++;
     this.railsByKind = { vod: [], series: [] };
     this.hero = null;
+    this.lastRevealKey = null;
+    this.lastRevealAt = 0;
+    this.lastRevealInstant = false;
     this.focusScope.track(null);
     morph(this.container, html``);
   }
@@ -385,6 +394,7 @@ export class Home {
       <div class="catalog-view catalog-browse home-browse" data-nav-container>
         ${empty ? html`<p class="catalog-hint catalog-empty">${t('home.empty')}</p>` : html`
           <div class="catalog-hero" style="background-image: url('${heroBg}')">
+            <div class="catalog-hero-prev" aria-hidden="true"></div>
             <div class="catalog-hero-scrim"></div>
           </div>
           <div class="catalog-rails">
@@ -571,9 +581,19 @@ export class Home {
     const el = this.byKey(key);
     if (!el) return null;
     const now = Date.now();
-    // A held key steps faster than a smooth scroll settles; each step jumps.
-    const instant = now - this.lastRevealAt <= CONFIG.NAVIGATION.FOCUS_REPEAT_WINDOW_MS;
-    this.lastRevealAt = now;
+    const elapsed = now - this.lastRevealAt;
+    if (key !== this.lastRevealKey) {
+      // A held key steps faster than a smooth scroll settles; each step jumps.
+      this.lastRevealInstant = this.lastRevealAt !== 0
+        && elapsed >= 0
+        && elapsed <= CONFIG.NAVIGATION.FOCUS_REPEAT_WINDOW_MS;
+      this.lastRevealKey = key;
+      this.lastRevealAt = now;
+    } else if (elapsed < 0 || elapsed > CONFIG.NAVIGATION.FOCUS_REPEAT_WINDOW_MS) {
+      // A later input that only reveals the same key scrolls smoothly again.
+      this.lastRevealInstant = false;
+    }
+    const instant = this.lastRevealInstant;
     const scroll = (node: HTMLElement, apply: () => void): void => {
       if (instant) withInstantScroll([node], apply);
       else apply();
@@ -623,7 +643,6 @@ export class Home {
     if (title) title.textContent = tile.name;
     const kicker = this.container.querySelector<HTMLElement>('.catalog-hero-kicker');
     if (kicker) kicker.textContent = this.kicker(tile);
-    const bg = tile.poster ? cssUrlValue(tile.poster) : '';
-    if (hero) hero.style.backgroundImage = bg ? `url('${bg}')` : 'none';
+    if (hero) setHeroBackground(hero, tile.poster);
   }
 }

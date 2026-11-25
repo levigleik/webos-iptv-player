@@ -155,6 +155,8 @@ export const UK_MESSAGES = {
   'catalog.moreLikeThis': 'Схожі',
   'catalog.versionStandard': 'Стандартна',
   'catalog.versionSubtitled': 'З субтитрами',
+  'catalog.versionsMayStutter': 'Позначені версії можуть відтворюватися ривками на цьому телевізорі',
+  'catalog.movieMayStutter': 'Цей фільм може відтворюватися ривками на цьому телевізорі',
   'catalog.play': 'Дивитися',
   'catalog.playFromStart': 'Дивитися спочатку',
   'catalog.addWatchlist': 'Додати до «Переглянути пізніше»',

@@ -3317,6 +3317,74 @@ describe('Player VOD mode', () => {
     expect(r.onBack).not.toHaveBeenCalled();
   });
 
+  describe('saving a place without leaving the title', () => {
+    // Players from earlier tests keep their document listeners, so each test
+    // reads only the calls its own title made.
+    const saves = (id: string) => vi.mocked(StorageService.setResume).mock.calls
+      .map(([entry]) => entry).filter((entry) => entry.itemId === id);
+    const playing = (id: string, over: Parameters<typeof req>[0] = {}) => {
+      const video = fakeVideo(3600);
+      player.init(video);
+      player.playVod(req({ itemId: id, ...over }));
+      video.dispatchEvent(new Event('loadedmetadata'));
+      vi.mocked(StorageService.setResume).mockClear();
+      return video;
+    };
+    const hide = () => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    afterEach(() => { Reflect.deleteProperty(document, 'hidden'); });
+
+    it('saves the place when the app goes to the background', () => {
+      const video = playing('bg');
+      video.currentTime = 1200;
+      hide();
+      expect(saves('bg')).toEqual([expect.objectContaining({ position: 1200, duration: 3600 })]);
+    });
+
+    it('saves the place when the page closes', () => {
+      const video = playing('close');
+      video.currentTime = 900;
+      window.dispatchEvent(new Event('pagehide'));
+      expect(saves('close')).toEqual([expect.objectContaining({ position: 900 })]);
+    });
+
+    it('saves the place as it plays, once per interval', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(100_000);
+      const video = playing('tick');
+      video.currentTime = 400;
+      video.dispatchEvent(new Event('timeupdate'));
+      video.currentTime = 405;
+      video.dispatchEvent(new Event('timeupdate'));
+      expect(saves('tick').map((entry) => entry.position)).toEqual([400]);
+      vi.setSystemTime(100_000 + CONFIG.PLAYER.VOD_PROGRESS_SAVE_MS + 1);
+      video.currentTime = 420;
+      video.dispatchEvent(new Event('timeupdate'));
+      expect(saves('tick').map((entry) => entry.position)).toEqual([400, 420]);
+    });
+
+    it('leaves the credits to leaving the title', () => {
+      const video = playing('credits');
+      video.currentTime = 3600 - CONFIG.XTREAM.RESUME_FINISH_PAD;
+      hide();
+      window.dispatchEvent(new Event('pagehide'));
+      video.dispatchEvent(new Event('timeupdate'));
+      expect(saves('credits')).toEqual([]);
+    });
+
+    it('waits for a resume seek to land before saving', () => {
+      const video = fakeVideo(3600);
+      player.init(video);
+      player.playVod(req({ itemId: 'seek', resumeSecs: 1500 }));
+      vi.mocked(StorageService.setResume).mockClear();
+      video.dispatchEvent(new Event('timeupdate')); // the seek has not landed: currentTime is still 0
+      window.dispatchEvent(new Event('pagehide'));
+      expect(saves('seek')).toEqual([]);
+    });
+  });
+
   it('does not clobber the resume point when Back is pressed before metadata loads', () => {
     const video = fakeVideo(NaN); // duration NaN — metadata not loaded yet
     player.init(video);

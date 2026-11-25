@@ -145,6 +145,8 @@ export const IT_MESSAGES = {
   'catalog.moreLikeThis': 'Titoli simili',
   'catalog.versionStandard': 'Standard',
   'catalog.versionSubtitled': 'Sottotitolata',
+  'catalog.versionsMayStutter': 'Le versioni contrassegnate potrebbero non essere fluide su questo televisore',
+  'catalog.movieMayStutter': 'Questo film potrebbe non essere fluido su questo televisore',
   'catalog.play': 'Riproduci',
   'catalog.playFromStart': 'Riproduci dall’inizio',
   'catalog.addWatchlist': 'Aggiungi alla mia lista',

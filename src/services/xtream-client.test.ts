@@ -589,14 +589,18 @@ describe('XtreamClient VOD', () => {
     });
   });
 
-  it('keeps a listed genre on movies and series', async () => {
+  it('keeps a listed genre on movies and series and repairs lost accents', async () => {
     fetchTextMock.mockResolvedValue(JSON.stringify([
-      { stream_id: 1, series_id: 1, name: 'a', category_id: '1', genre: ' g1, g2 ' },
-      { stream_id: 2, series_id: 2, name: 'b', category_id: '1', genre: '' },
+      { stream_id: 1, series_id: 1, name: 'a', category_id: '1', genre: ' g1, g2 ', tmdb_id: '', tmdb: '77' },
+      { stream_id: 2, series_id: 2, name: 'b', category_id: '1', genre: '', tmdb_id: '0', tmdb: '0' },
+      { stream_id: 3, series_id: 3, name: 'c', category_id: '1', genre: 'A??o, Fic??o cient?fica', tmdb_id: '0', tmdb: '88' },
     ]));
     const client = createXtreamClient(creds);
-    expect((await client.getVodStreams('1')).map(item => item.genre)).toEqual(['g1, g2', undefined]);
-    expect((await client.getSeries('1')).map(item => item.genre)).toEqual(['g1, g2', undefined]);
+    const vods = await client.getVodStreams('1');
+    expect(vods.map(item => item.genre)).toEqual(['g1, g2', undefined, 'Ação, Ficção científica']);
+    expect(vods.map(item => item.tmdbId)).toEqual(['77', undefined, '88']);
+    expect((await client.getSeries('1')).map(item => item.genre))
+      .toEqual(['g1, g2', undefined, 'Ação, Ficção científica']);
   });
 
   it('getVodStreams with no category omits the category_id param', async () => {

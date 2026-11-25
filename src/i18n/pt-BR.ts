@@ -147,6 +147,8 @@ export const PT_BR_MESSAGES = {
   'catalog.moreLikeThis': 'Títulos semelhantes',
   'catalog.versionStandard': 'Padrão',
   'catalog.versionSubtitled': 'Legendado',
+  'catalog.versionsMayStutter': 'As versões marcadas podem engasgar nesta TV',
+  'catalog.movieMayStutter': 'Este filme pode engasgar nesta TV',
   'catalog.play': 'Assistir',
   'catalog.playFromStart': 'Assistir do início',
   'catalog.addWatchlist': 'Adicionar à Minha lista',

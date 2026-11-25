@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { Action, PlaylistEntry, ResumeEntry, VodItem, WatchlistEntry, WatchlistKind } from '../types';
 import type { CatalogSortPreference } from '../utils/catalog-sort';
 
-const { catalogMock, storageMock, watchlistState, toastMock, tmdbMock } = vi.hoisted(() => {
+const { catalogMock, storageMock, watchlistState, toastMock, tmdbMock, mp4Mock } = vi.hoisted(() => {
   const watchlistState = {
     entries: [] as WatchlistEntry[],
     marks: {} as Record<string, { watched?: boolean; hidden?: boolean }>,
@@ -12,8 +12,13 @@ const { catalogMock, storageMock, watchlistState, toastMock, tmdbMock } = vi.hoi
     catalogMock: {
       loadVodCategories: vi.fn(), loadVodStreams: vi.fn(), loadVodInfo: vi.fn(),
       loadRelatedMovies: vi.fn(async (): Promise<VodItem[] | null> => null),
+      loadMovieNamesakes: vi.fn(async (): Promise<VodItem[] | null> => null),
     },
-    tmdbMock: { similarMovies: vi.fn(async (_id: string) => [] as unknown[]) },
+    mp4Mock: { vodMayStutter: vi.fn(async (_accountId: string, _itemId: string, _url: string): Promise<boolean | null> => null) },
+    tmdbMock: {
+      similarMovies: vi.fn(async (_id: string, _lookup?: unknown) => [] as unknown[]),
+      overview: vi.fn(async (_kind: 'movie' | 'tv', _id: string) => ''),
+    },
     watchlistState,
     storageMock: {
       getCatalogSort: vi.fn((): CatalogSortPreference => ({ by: 'default', direction: 'asc' })),
@@ -54,6 +59,7 @@ vi.mock('../services/xtream-catalog', () => catalogMock);
 vi.mock('../services/storage-service', () => ({ StorageService: storageMock }));
 vi.mock('./toast', () => ({ showToast: toastMock.showToast }));
 vi.mock('../services/tmdb', () => ({ Tmdb: tmdbMock }));
+vi.mock('../services/mp4-check', () => mp4Mock);
 
 import { Movies } from './movies';
 import { Focus, Tier } from '../navigation/focus-scope';
@@ -115,6 +121,9 @@ beforeEach(() => {
   storageMock.getResume.mockReturnValue(null);
   storageMock.getCatalogSort.mockReturnValue({ by: 'default', direction: 'asc' });
   storageMock.setCatalogSort.mockReturnValue(true);
+  catalogMock.loadMovieNamesakes.mockImplementation(async () => null);
+  mp4Mock.vodMayStutter.mockImplementation(async () => null);
+  tmdbMock.overview.mockImplementation(async () => '');
   watchlistState.entries = [];
   watchlistState.marks = {};
   container = document.createElement('div');
@@ -1892,12 +1901,12 @@ describe('Movies detail', () => {
     const tile = container.querySelector('.catalog-tile[data-item-id="10"]') as HTMLElement;
     tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
     view.handleAction('select');
-    await vi.waitFor(() => expect(container.querySelector('.detail-related')).not.toBeNull());
+    await vi.waitFor(() => expect(container.querySelector('[data-related-item]')).not.toBeNull());
 
-    expect(tmdbMock.similarMovies).toHaveBeenCalledWith('7');
+    expect(tmdbMock.similarMovies).toHaveBeenCalledWith('7', { imdbId: '', title: 'Movie One', year: 2020 });
     expect(catalogMock.loadRelatedMovies).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ genre: 'Drama', year: 2020, categoryId: '1' }),
+      expect.objectContaining({ genre: 'Drama', year: 2020, categoryId: '1', tmdbId: '7' }),
       [pick], expect.any(Number), expect.anything(),
     );
     expect(container.querySelector('.detail-related .catalog-rail-title')?.textContent).toBe('More like this');
@@ -1912,6 +1921,174 @@ describe('Movies detail', () => {
     await vi.waitFor(() => expect(container.querySelector('.detail-title')?.textContent).toBe('Movie Two'));
     expect(catalogMock.loadVodInfo).toHaveBeenCalledWith(expect.anything(), '30', expect.anything());
     delete watchlistState.marks['vod|31'];
+  });
+
+  it('clears the previous More like this rail when opening a related remake with no related titles', async () => {
+    const info = (tmdbId: string, year: number) => ({
+      plot: '', cast: '', director: '', genre: 'Drama', releaseDate: `${year}-01-01`, durationSecs: 0,
+      poster: '', imdbId: '', tmdbId, year,
+    });
+    const remake = { ...vod('30', 'Movie One'), year: 1984, tmdbId: '88' };
+    catalogMock.loadVodInfo
+      .mockResolvedValueOnce(info('7', 2020))
+      .mockResolvedValueOnce(info('0', 1984));
+    catalogMock.loadRelatedMovies
+      .mockResolvedValueOnce([remake])
+      .mockResolvedValueOnce([]);
+    const { view } = await openWith();
+    const tile = container.querySelector('.catalog-tile[data-item-id="10"]') as HTMLElement;
+    tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    await vi.waitFor(() => expect(container.querySelector('[data-related-item]')).not.toBeNull());
+
+    const next = container.querySelector('[data-related-item="30"]') as HTMLElement;
+    next.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    await vi.waitFor(() => expect(tmdbMock.similarMovies).toHaveBeenCalledWith('88', {
+      imdbId: '', title: 'Movie One', year: 1984,
+    }));
+    await vi.waitFor(() => expect(container.querySelector('.detail-related')).toBeNull());
+  });
+
+  it('shows More like this with skeleton tiles while loading, then replaces or removes them', async () => {
+    let resolveRelated: (items: VodItem[] | null) => void = () => {};
+    catalogMock.loadRelatedMovies.mockImplementationOnce(
+      () => new Promise<VodItem[] | null>(resolve => { resolveRelated = resolve; }),
+    );
+    const { view } = await openWith();
+    const tile = container.querySelector('.catalog-tile[data-item-id="10"]') as HTMLElement;
+    tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+
+    const rail = container.querySelector('.detail-related');
+    expect(rail).not.toBeNull();
+    expect(rail?.getAttribute('aria-busy')).toBe('true');
+    expect(rail?.querySelector('.catalog-rail-title')?.textContent).toBe('More like this');
+    const placeholders = rail?.querySelectorAll('.catalog-tile-placeholder') ?? [];
+    expect(placeholders).toHaveLength(8);
+    expect(rail?.querySelector('[data-focusable]')).toBeNull();
+
+    await vi.waitFor(() => expect(catalogMock.loadRelatedMovies).toHaveBeenCalled());
+    resolveRelated([vod('30', 'Movie Two')]);
+    await vi.waitFor(() => expect(container.querySelector('[data-related-item="30"]')).not.toBeNull());
+    expect(container.querySelector('.detail-related')?.getAttribute('aria-busy')).toBeNull();
+    expect(container.querySelectorAll('.detail-related .catalog-tile-placeholder')).toHaveLength(0);
+
+    // When a subsequent movie's related load fails, the skeleton rail disappears.
+    catalogMock.loadRelatedMovies.mockRejectedValueOnce(new Error('offline'));
+    const next = container.querySelector('[data-related-item="30"]') as HTMLElement;
+    next.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    expect(container.querySelectorAll('.detail-related .catalog-tile-placeholder')).toHaveLength(8);
+    await vi.waitFor(() => expect(container.querySelector('.detail-related')).toBeNull());
+  });
+
+  it('shows Versions with skeleton pills while loading, then replaces or removes them', async () => {
+    let resolveNamesakes: (items: VodItem[] | null) => void = () => {};
+    catalogMock.loadMovieNamesakes.mockImplementationOnce(
+      () => new Promise<VodItem[] | null>(resolve => { resolveNamesakes = resolve; }),
+    );
+    const copies = [vod('10', 'Movie One'), vod('11', 'Movie One 4K')];
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], copies);
+    const tile = container.querySelector('.catalog-tile[data-item-id="10"]') as HTMLElement;
+    tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+
+    const row = container.querySelector('.detail-versions');
+    expect(row).not.toBeNull();
+    expect(row?.getAttribute('aria-busy')).toBe('true');
+    expect(row?.querySelector('.detail-versions-label')?.textContent).toBe('Versions');
+    expect(row?.querySelectorAll('.detail-version-placeholder')).toHaveLength(3);
+    expect(row?.querySelector('[data-focusable]')).toBeNull();
+
+    resolveNamesakes(copies);
+    await vi.waitFor(() => expect(container.querySelectorAll('.detail-versions [data-version]')).toHaveLength(2));
+    expect(container.querySelector('.detail-versions')?.getAttribute('aria-busy')).toBeNull();
+    expect(container.querySelectorAll('.detail-version-placeholder')).toHaveLength(0);
+
+    // When a movie has only one copy, the skeleton row disappears once loading settles.
+    catalogMock.loadMovieNamesakes.mockResolvedValueOnce([vod('10', 'Movie One')]);
+    view.handleAction('back');
+    tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    await vi.waitFor(() => expect(container.querySelector('.detail-versions')).toBeNull());
+  });
+
+  it('repairs damaged genres and replaces a damaged plot from TMDB', async () => {
+    catalogMock.loadVodInfo.mockResolvedValue({
+      plot: 'Uma hist?ria sobre a popula??o e sua ?ltima miss?o.',
+      cast: '', director: '', genre: 'A??o, Fic??o cient?fica', releaseDate: '2020-01-01',
+      durationSecs: 6000, poster: '', imdbId: '', tmdbId: '77', year: 2020,
+    });
+    tmdbMock.overview.mockResolvedValueOnce('Uma história sobre a população e sua última missão.');
+    const { view } = await openWith();
+    const tile = container.querySelector('.catalog-tile[data-item-id="10"]') as HTMLElement;
+    tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    await vi.waitFor(() =>
+      expect(container.querySelector('.detail-plot')?.textContent)
+        .toBe('Uma história sobre a população e sua última missão.'),
+    );
+    expect(tmdbMock.overview).toHaveBeenCalledWith('movie', '77');
+    expect(container.querySelector('.detail-meta')?.textContent).toContain('Ação, Ficção científica');
+  });
+
+  it('does not query TMDB for a plot whose accents are intact', async () => {
+    catalogMock.loadVodInfo.mockResolvedValue({
+      plot: 'Quem abriu a porta? O mistério segue aberto.',
+      cast: '', director: '', genre: 'Drama', releaseDate: '', durationSecs: 0,
+      poster: '', imdbId: '', tmdbId: '77', year: 2020,
+    });
+    const { view } = await openWith();
+    const tile = container.querySelector('.catalog-tile[data-item-id="10"]') as HTMLElement;
+    tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    await vi.waitFor(() =>
+      expect(container.querySelector('.detail-plot')?.textContent)
+        .toBe('Quem abriu a porta? O mistério segue aberto.'),
+    );
+    expect(tmdbMock.overview).not.toHaveBeenCalled();
+  });
+
+  it('does not query TMDB for a damaged plot if the viewer already left detail', async () => {
+    let resolveInfo!: (value: unknown) => void;
+    catalogMock.loadVodInfo.mockImplementationOnce(() => new Promise(res => { resolveInfo = res; }));
+    const { view } = await openWith();
+    const tile = container.querySelector('.catalog-tile[data-item-id="10"]') as HTMLElement;
+    tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    view.handleAction('back');
+    resolveInfo({
+      plot: 'Uma hist?ria sobre a popula??o e sua ?ltima miss?o.',
+      cast: '', director: '', genre: 'A??o', releaseDate: '', durationSecs: 0,
+      poster: '', imdbId: '', tmdbId: '77', year: 2020,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(tmdbMock.overview).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates damaged and clean genres in the category filter', async () => {
+    const { view } = await openWith(
+      [{ id: '1', name: 'Cat A' }],
+      [
+        { ...vod('10', 'Movie One'), genre: 'Fic??o cient?fica, Aventura' },
+        { ...vod('11', 'Movie Two'), genre: 'Ficção científica, Drama' },
+      ],
+    );
+    await (view as unknown as { openGrid(id: string): Promise<void> }).openGrid('1');
+    container.querySelector<HTMLElement>('.catalog-layer-grid [data-catalog-tool="filters"]')!.click();
+    const options = Array.from(container.querySelectorAll('#movies-grid-genre .dropdown-option'))
+      .map(el => el.textContent?.trim());
+    expect(options).toEqual(['All genres', 'Aventura', 'Drama', 'Ficção científica']);
+
+    const scifi = Array.from(container.querySelectorAll<HTMLElement>('#movies-grid-genre [data-dropdown-value]'))
+      .find(el => el.textContent?.trim() === 'Ficção científica')!;
+    view.focusScope.track(JSON.stringify(['grid', '', scifi.getAttribute('data-key')]));
+    view.handleAction('select');
+    const visible = Array.from(container.querySelectorAll('.catalog-grid .catalog-tile-name'))
+      .map(el => el.textContent);
+    expect(visible).toEqual(['Movie One', 'Movie Two']);
   });
 
   it('refreshes the detail actions when playback creates a resume point', async () => {
@@ -2421,5 +2598,208 @@ describe('Movies progressive rails', () => {
     expect(container.textContent).toContain('Bravo Movie');
     expect(container.textContent).not.toContain('Alpha Movie');
     expect(container.textContent).not.toContain('Cat 1');
+  });
+});
+
+describe('Movies copies that stutter on the TV', () => {
+  const copies = [vod('20', 'Alpha'), vod('21', 'Alpha [L]'), vod('22', 'Alpha 4K'), vod('23', 'Alpha 4K [DV][HDR]')];
+  const active = () => container.querySelector('.detail-versions .series-season-btn.active')?.getAttribute('data-version');
+  const note = () => container.querySelector('.detail-versions-note')?.textContent?.trim();
+  const marked = () => Array.from(container.querySelectorAll('.detail-versions .series-season-btn'))
+    .filter(el => el.querySelector('.detail-version-warning')).map(el => el.getAttribute('data-version'));
+
+  beforeEach(() => {
+    catalogMock.loadVodInfo.mockResolvedValue(null);
+    catalogMock.loadMovieNamesakes.mockImplementation(async () => copies);
+    mp4Mock.vodMayStutter.mockImplementation(async (_account, itemId) => itemId === '22');
+  });
+
+  it('opens on the closest smooth copy when the chosen one stutters and has not been started', async () => {
+    const info = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], copies);
+
+    await view.openItem(account, copies[2], vi.fn());
+
+    await vi.waitFor(() => expect(active()).toBe('23'));
+    expect(marked()).toEqual(['22']);
+    expect(note()).toBe('Marked versions may not play smoothly on this TV');
+    expect(eventLines(info, 'vod.version.preferred')).toEqual([expect.stringContaining('from=22 to=23')]);
+    expect(mp4Mock.vodMayStutter).toHaveBeenCalledWith('x1', '22', 'http://host:8080/movie/u/p/22.mp4');
+    info.mockRestore();
+  });
+
+  it('stays on a stuttering copy the viewer has started, and marks it', async () => {
+    storageMock.getResume.mockImplementation((...args: unknown[]) =>
+      (args[2] === '22' ? { position: 600, duration: 10000 } as unknown as ResumeEntry : null));
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], copies);
+
+    await view.openItem(account, copies[2], vi.fn());
+
+    await vi.waitFor(() => expect(marked()).toEqual(['22']));
+    await vi.waitFor(() => expect(mp4Mock.vodMayStutter).toHaveBeenCalledTimes(4));
+    expect(active()).toBe('22');
+    expect(note()).toBe('Marked versions may not play smoothly on this TV');
+  });
+
+  it('warns about a movie with one copy that stutters', async () => {
+    catalogMock.loadMovieNamesakes.mockImplementation(async () => null);
+    mp4Mock.vodMayStutter.mockImplementation(async () => true);
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], [copies[2]]);
+
+    await view.openItem(account, copies[2], vi.fn());
+
+    await vi.waitFor(() => expect(note()).toBe('This movie may not play smoothly on this TV'));
+    expect(container.querySelector('.detail-versions')).toBeNull();
+  });
+
+  it('keeps the copy the viewer started playing when its check lands afterwards', async () => {
+    const info = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const answers: Record<string, (value: boolean | null) => void> = {};
+    mp4Mock.vodMayStutter.mockImplementation((_account, itemId) =>
+      new Promise(resolve => { answers[itemId] = resolve; }));
+    const { view, handlers } = await openWith([{ id: '1', name: 'Cat A' }], copies);
+    await view.openItem(account, copies[2], vi.fn());
+    await vi.waitFor(() => expect(answers['22']).toBeDefined());
+
+    view.focusScope.track(JSON.stringify(['detail', '', 'play']));
+    view.handleAction('select');
+    answers['22'](true);
+    await vi.waitFor(() => expect(marked()).toEqual(['22']));
+    answers['23']?.(false);
+    await Promise.resolve();
+
+    expect(handlers.onPlayVod).toHaveBeenCalledWith(expect.objectContaining({ itemId: '22' }));
+    expect(active()).toBe('22');
+    expect(eventLines(info, 'vod.version.preferred')).toEqual([]);
+    info.mockRestore();
+  });
+
+  it('passes over a closer copy that could not be checked', async () => {
+    // From 4K, Dolby Vision is the closest copy, then Standard.
+    mp4Mock.vodMayStutter.mockImplementation(async (_account, itemId) =>
+      (itemId === '22' ? true : itemId === '23' ? null : false));
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], copies);
+
+    await view.openItem(account, copies[2], vi.fn());
+
+    await vi.waitFor(() => expect(active()).toBe('20'));
+  });
+
+  it('waits for the versions before warning that the movie has one copy', async () => {
+    let resolveNamesakes: (items: VodItem[]) => void = () => {};
+    catalogMock.loadMovieNamesakes.mockImplementation(() =>
+      new Promise<VodItem[]>(resolve => { resolveNamesakes = resolve; }));
+    storageMock.getResume.mockImplementation((...args: unknown[]) =>
+      (args[2] === '22' ? { position: 600, duration: 10000 } as unknown as ResumeEntry : null));
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], copies);
+
+    await view.openItem(account, copies[2], vi.fn());
+    await vi.waitFor(() => expect(mp4Mock.vodMayStutter).toHaveBeenCalledWith('x1', '22', expect.any(String)));
+    await Promise.resolve();
+    expect(note()).toBeUndefined();
+
+    resolveNamesakes(copies);
+    await vi.waitFor(() => expect(note()).toBe('Marked versions may not play smoothly on this TV'));
+  });
+
+  it('shows nothing while the TV cannot tell', async () => {
+    mp4Mock.vodMayStutter.mockImplementation(async () => null);
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], copies);
+
+    await view.openItem(account, copies[2], vi.fn());
+
+    await vi.waitFor(() => expect(mp4Mock.vodMayStutter).toHaveBeenCalledTimes(4));
+    expect(active()).toBe('22');
+    expect(note()).toBeUndefined();
+  });
+});
+
+describe('Movies detail animations', () => {
+  const openTile = async (view: Movies, id: string) => {
+    const tile = container.querySelector<HTMLElement>(`.catalog-tile[data-item-id="${id}"]`)!;
+    tile.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+
+  afterEach(() => {
+    delete document.documentElement.dataset.animation;
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the detail DOM while its leave transition runs and ignores child transitionend', async () => {
+    document.documentElement.dataset.animation = 'full';
+    const { view } = await openWith(
+      [{ id: '1', name: 'Cat A' }],
+      [vod('10', 'Movie One'), vod('11', 'Movie Two')],
+    );
+    await openTile(view, '10');
+    const detailLayer = container.querySelector<HTMLElement>('.catalog-layer-detail')!;
+    const realGetComputedStyle = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = realGetComputedStyle.call(window, el, pseudo);
+      if (el === detailLayer) {
+        return new Proxy(style, {
+          get(target, prop) {
+            if (prop === 'transitionDuration') return '0.18s, 0.18s';
+            const value = Reflect.get(target, prop);
+            return typeof value === 'function' ? value.bind(target) : value;
+          },
+        });
+      }
+      return style;
+    });
+
+    view.handleAction('back');
+    expect(detailLayer.classList.contains('catalog-layer-hidden')).toBe(true);
+    expect(detailLayer.classList.contains('catalog-layer-leaving')).toBe(true);
+    expect(container.querySelector('.movies-detail')).not.toBeNull();
+
+    // A child button finishing its un-focus transition must not cut the leave short.
+    const playBtn = container.querySelector<HTMLElement>('.movies-detail [data-key="play"]')!;
+    playBtn.dispatchEvent(new Event('transitionend', { bubbles: true }));
+    expect(detailLayer.classList.contains('catalog-layer-leaving')).toBe(true);
+    expect(container.querySelector('.movies-detail')).not.toBeNull();
+
+    detailLayer.dispatchEvent(new Event('transitionend'));
+    expect(detailLayer.classList.contains('catalog-layer-leaving')).toBe(false);
+    expect(container.querySelector('.movies-detail')).toBeNull();
+  });
+
+  it('clears the detail synchronously in essential animation mode', async () => {
+    document.documentElement.dataset.animation = 'essential';
+    const { view } = await openWith(
+      [{ id: '1', name: 'Cat A' }],
+      [vod('10', 'Movie One')],
+    );
+    await openTile(view, '10');
+    const detailLayer = container.querySelector<HTMLElement>('.catalog-layer-detail')!;
+
+    view.handleAction('back');
+    expect(detailLayer.classList.contains('catalog-layer-leaving')).toBe(false);
+    expect(container.querySelector('.movies-detail')).toBeNull();
+  });
+
+  it('keeps the same detail key across info updates and bumps it when opening another movie', async () => {
+    const { view } = await openWith(
+      [{ id: '1', name: 'Cat A' }],
+      [vod('10', 'Movie One'), vod('11', 'Movie Two')],
+    );
+    await openTile(view, '10');
+    const firstKey = container.querySelector<HTMLElement>('.movies-detail')?.dataset.key;
+    expect(firstKey).toBeTruthy();
+
+    // Toggling watchlist re-renders the detail without restarting its entry key.
+    container.querySelector<HTMLElement>('.movies-detail [data-action="watchlist"]')!.dispatchEvent(
+      new CustomEvent('nav:hover', { bubbles: true }),
+    );
+    view.handleAction('select');
+    expect(container.querySelector<HTMLElement>('.movies-detail')?.dataset.key).toBe(firstKey);
+
+    // Returning and opening another movie gets a fresh detail key.
+    view.handleAction('back');
+    await openTile(view, '11');
+    expect(container.querySelector<HTMLElement>('.movies-detail')?.dataset.key).not.toBe(firstKey);
   });
 });

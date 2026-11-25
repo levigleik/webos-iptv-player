@@ -1,4 +1,4 @@
-import { test, expect, routeLiveManifest, neuterVideo, SAMPLE_M3U, enterTab, liveLoaded, endHoldingUpNext } from './helpers';
+import { test, expect, routeLiveManifest, neuterVideo, SAMPLE_M3U, enterTab, liveLoaded, endHoldingUpNext, readUserDataStore } from './helpers';
 import { seedXtream } from './fixtures/xtream';
 
 // Seed one Xtream account (enables the tab bar) and stub the player_api.php
@@ -195,6 +195,32 @@ test('CH+ and CH- step through a series\' episodes', async ({ page }) => {
   await page.keyboard.press('PageDown');
   await page.keyboard.press('PageDown');
   await expect(title).toContainText('S1 E1');
+});
+
+// Back is not the only way out of an episode: Home, power-off, or a killed app
+// never reach it, and the place must still be in Continue Watching.
+test('an episode keeps its place when the app goes to the background', async ({ page }) => {
+  await seedSeries(page);
+  await neuterVideo(page);
+  await routeThreeEpisodes(page);
+  await page.goto('/');
+  await playSecondEpisode(page);
+  await expect(page.locator('#view-player')).toBeVisible();
+  await page.locator('#video-player').evaluate((video: HTMLVideoElement) => {
+    Object.defineProperty(video, 'duration', { configurable: true, get: () => 1500 });
+    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => 300, set: () => {} });
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => false });
+  });
+  const placed = () => readUserDataStore<{ position?: number }>(page, 'playback-progress')
+    .then((records) => records.map((record) => [record.key, record.value.position]));
+  expect(await placed()).toEqual([]);
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(placed).toEqual([['resume:x1|episode|12', 300]]);
 });
 
 test('Up Next sets the next episode\'s still beside its text and spaces its actions', async ({ page }) => {

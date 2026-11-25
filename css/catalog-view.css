@@ -16,6 +16,19 @@
   height: 100%;
 }
 .catalog-layer-hidden { visibility: hidden; }
+.catalog-layer-detail {
+  z-index: 3;
+  background: var(--bg-primary);
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 180ms ease-in, transform 180ms ease-in;
+}
+.catalog-layer-detail.catalog-layer-leaving {
+  visibility: visible;
+  opacity: 0;
+  transform: translateY(20px);
+  pointer-events: none;
+}
 
 .catalog-view {
   width: 1920px;
@@ -36,6 +49,24 @@
   background-size: cover;
   background-position: center 28%;
   background-color: var(--bg-primary);
+}
+.catalog-hero-prev {
+  display: none;
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-size: cover;
+  background-position: inherit;
+  background-repeat: no-repeat;
+  opacity: 0;
+  pointer-events: none;
+}
+html[data-animation="full"] .catalog-hero-prev--active {
+  display: block;
+  opacity: 1;
+}
+html[data-animation="full"] .catalog-hero-prev--fade {
+  opacity: 0;
+  transition: opacity 240ms ease-out;
 }
 .catalog-hero-scrim {
   position: absolute;
@@ -100,6 +131,13 @@
   line-height: 1.4;
   cursor: pointer;
   outline: none;
+  transform-origin: center;
+  transition:
+    transform 160ms ease,
+    border-color var(--transition),
+    box-shadow var(--transition),
+    background var(--transition),
+    color var(--transition);
 }
 .home-kind-tab.active { color: var(--text-primary); font-weight: 600; }
 .home-kind-tab.active:not(.focused)::after {
@@ -129,7 +167,7 @@
   font-weight: 400;
   color: var(--text-muted);
 }
-.catalog-rail-track { display: flex; gap: 20px; overflow-x: auto; padding: 12px 12px 20px; margin: 0 -12px; }
+.catalog-rail-track { display: flex; gap: 20px; overflow-x: auto; padding: 20px 12px 20px; margin: -8px -12px 0; }
 .catalog-rails-body .catalog-rail-track { margin-left: -80px; padding-left: 80px; }
 /* The bar starts at the keyline the posters rest on, not the bleed edge. */
 .catalog-rails-body .catalog-rail-track::-webkit-scrollbar-track { margin-left: 80px; }
@@ -173,12 +211,15 @@
   width: 220px; height: 330px;
   border-radius: 12px; overflow: hidden;
   background: var(--catalog-surface);
+  transform-origin: center center;
+  transition: transform 160ms ease-out, box-shadow 160ms ease-out;
 }
 .catalog-poster { width: 100%; height: 100%; object-fit: cover; display: block; }
 .catalog-poster-empty { display: flex; align-items: center; justify-content: center; font-size: 72px; color: var(--text-secondary); }
 .catalog-tile-name {
   margin-top: 10px; font-size: 22px; color: var(--text-primary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: transform 160ms ease-out;
 }
 /* A Continue Watching series: two cards fan out to its right. The cards sit
    on the tile, not the poster wrap, whose overflow would clip them. */
@@ -202,7 +243,11 @@
 .catalog-tile.focused .catalog-poster-wrap {
   outline: 3px solid var(--catalog-focus);
   outline-offset: 2px;
-  box-shadow: 0 0 0 6px rgb(var(--catalog-focus-rgb) / 0.25), 0 10px 24px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 0 6px rgb(var(--catalog-focus-rgb) / 0.25), 0 12px 28px rgba(0, 0, 0, 0.65);
+  transform: scale(1.04);
+}
+.catalog-tile.focused .catalog-tile-name {
+  transform: translateY(4px);
 }
 
 .catalog-see-all-card {
@@ -214,7 +259,14 @@
 .catalog-see-all-count { margin-top: 4px; font-size: 20px; color: var(--text-secondary); }
 
 
-.catalog-detail { position: relative; }
+.catalog-detail {
+  position: relative;
+  animation: catalog-detail-in 200ms ease-out;
+}
+@keyframes catalog-detail-in {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 /* The artwork runs to the screen edge; a page scrollbar would cut into it
    and narrow the actions row once "More like this" makes the page scroll. */
 .catalog-detail::-webkit-scrollbar { width: 0; }
@@ -253,12 +305,19 @@
   padding: 0 20px; border-radius: var(--radius); border: 3px solid transparent;
   background: transparent; color: var(--text-primary); font-size: 24px; font-weight: 500;
   white-space: nowrap; cursor: pointer;
+  transform-origin: center;
+  transition:
+    transform 160ms ease,
+    border-color var(--transition),
+    box-shadow var(--transition),
+    background var(--transition),
+    color var(--transition);
 }
 .detail-btn-primary { background: var(--accent, #3ea6ff); color: #fff; padding: 0 32px; font-weight: 600; }
 /* The row sits 23px left so unfilled buttons' icons line up with the title on
    every wrapped line; a filled first button moves back to the edge. */
 .detail-btn-primary:first-child { margin-left: 23px; }
-.detail-btn.focused { background: var(--catalog-control); border-color: var(--text-primary); }
+.detail-btn.focused { background: var(--catalog-control); border-color: var(--text-primary); transform: scale(1.03); }
 .detail-btn-primary.focused { background: var(--accent, #3ea6ff); }
 .detail-btn-icon { display: inline-flex; width: 28px; height: 28px; flex: 0 0 auto; }
 .detail-btn-icon svg { width: 100%; height: 100%; }
@@ -284,19 +343,41 @@
   min-height: 56px; box-sizing: border-box;
   padding: 0 16px; border-radius: var(--radius); border: 3px solid transparent;
   background: transparent; color: var(--text-secondary); font-size: 26px; font-weight: 600; cursor: pointer;
+  transform-origin: center;
+  transition:
+    transform 160ms ease,
+    border-color var(--transition),
+    box-shadow var(--transition),
+    background var(--transition),
+    color var(--transition);
 }
 .series-season-btn.active { color: var(--text-primary); box-shadow: inset 0 -3px 0 var(--accent); }
-.series-season-btn.focused { background: var(--catalog-control); border-color: var(--text-primary); color: var(--text-primary); }
+.series-season-btn.focused { background: var(--catalog-control); border-color: var(--text-primary); color: var(--text-primary); transform: scale(1.03); }
 .series-season-mark { display: inline-flex; align-items: center; gap: 10px; margin-left: 24px; font-size: 24px; font-weight: 500; }
 /* "More like this" sits under the actions; its posters bleed to the screen
    edges like the browse rails, starting on the page's keyline. */
 .detail-related { margin-top: 48px; }
-.detail-related .catalog-rail-track { margin: 0 -80px; padding-left: 80px; padding-right: 80px; }
+.detail-related .catalog-rail-track { margin: -8px -80px 0; padding-left: 80px; padding-right: 80px; }
 .detail-related .catalog-rail-track::-webkit-scrollbar-track { margin-left: 80px; }
 
 /* Movie detail: the copies of one movie, chosen like a season. */
 .detail-versions { margin-left: 0; }
 .detail-versions-label { font-size: 24px; font-weight: 600; color: var(--text-secondary); margin-right: 8px; }
+.detail-version-placeholder {
+  display: inline-block;
+  height: 56px;
+  border-radius: var(--radius);
+  background: var(--catalog-surface);
+}
+/* A copy the TV plays with stuttering video. The mark takes the text color:
+   --warning measures under 3:1 on the light themes. */
+.detail-version-warning { display: inline-block; width: 24px; height: 24px; margin-left: 10px; vertical-align: -3px; }
+.detail-version-warning svg { display: block; width: 100%; height: 100%; }
+.detail-versions-note {
+  display: flex; align-items: center; margin: 12px 0 0;
+  font-size: 22px; color: var(--text-secondary);
+}
+.detail-versions-note .detail-version-warning { flex: 0 0 auto; margin: 0 10px 0 0; vertical-align: 0; }
 
 .series-episodes { position: relative; overflow-anchor: none; }
 /* Episodes have no card of their own, so the artwork fades out behind them. */
@@ -605,12 +686,20 @@
   color: var(--text-secondary);
   cursor: pointer;
   outline: none;
+  transform-origin: center;
+  transition:
+    transform 160ms ease,
+    border-color var(--transition),
+    box-shadow var(--transition),
+    background var(--transition),
+    color var(--transition);
 }
 .catalog-tool svg { width: 34px; height: 34px; }
 .catalog-tool.open { color: var(--accent); }
 .catalog-tool.focused {
   background: var(--bg-tertiary);
   color: var(--text-primary);
+  transform: scale(1.03);
 }
 /* Some filter or sort is in effect while the panel is closed. */
 .catalog-tool-dot {
@@ -632,6 +721,7 @@
   bottom: 0;
   z-index: 4;
   background: rgb(var(--catalog-hero-scrim-rgb) / 0.62);
+  animation: catalog-fade-in 150ms ease-out;
 }
 /* One filter per line, labels in a column, under the icons. */
 .catalog-filters {
@@ -647,6 +737,15 @@
   border-radius: var(--radius);
   background: var(--bg-secondary);
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
+  animation: catalog-panel-in 170ms ease-out;
+}
+@keyframes catalog-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes catalog-panel-in {
+  from { opacity: 0; transform: translateY(-10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .catalog-filters .catalog-filter-group { flex: none; width: 100%; }
 /* The field lines up with the controls, under them. */

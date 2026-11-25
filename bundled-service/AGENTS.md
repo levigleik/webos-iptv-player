@@ -28,7 +28,8 @@ that `tv.sh logs --service` and `tv.sh diag` read.
 
 - **Luna:** `start` / `stop` / `heartbeat` / `serviceEvents` for LAN
   changes; `getDevMode` / `fireReminderAlert` for reminders;
-  `fetchManifest` (app-only) for Luna header playback; `openProxy` /
+  `fetchManifest` (app-only) for Luna header playback; `checkMp4`
+  (app-only) for how far apart a movie MP4's tracks start; `openProxy` /
   `touchProxy` / `closeProxy` (app-only) for Local proxy header playback;
   `setAspectRatio` (app-only) for the TV's per-app aspect ratio, which
   settingsservice denies the app but answers on an anonymous palmbus
@@ -43,8 +44,8 @@ that `tv.sh logs --service` and `tv.sh diag` read.
 - The lifecycle follows the app's `visibilitychange`.
 
 Keep both sides aligned with `src/services/setup-client.ts`,
-`src/services/upload-client.ts`, `src/services/manifest-service.ts`, and
-`src/services/proxy-service.ts` in
+`src/services/upload-client.ts`, `src/services/manifest-service.ts`,
+`src/services/mp4-check.ts`, and `src/services/proxy-service.ts` in
 the app, and update their colocated tests
 with any messaging change.
 

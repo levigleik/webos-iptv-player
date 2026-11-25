@@ -126,6 +126,7 @@ export class Player {
   private previewUrl: string | null = null;
   private preview = new SeekPreview(() => this.osd.refreshProgress());
   private wasPlayingBeforeHide = false;
+  private lastVodSaveAt = 0;
   private hidden = false;
   private syncOnResume = false;
   // Counts rebinds that only swapped the channel object, so a deferred play
@@ -368,6 +369,8 @@ export class Player {
       if ((document as unknown as Record<string, boolean>).webkitHidden) onHidden('webkitvisibilitychange');
       else onVisible('webkitvisibilitychange');
     });
+    // The app closing outright never reaches stop().
+    window.addEventListener('pagehide', () => this.saveVodPlace());
   }
 
   private bindVideoEvents(el: HTMLVideoElement): void {
@@ -495,6 +498,7 @@ export class Player {
       }
       this.reconcileLiveDvrPosition(el);
       this.reconcilePendingSeek(el);
+      this.saveVodProgressTick(el);
       this.refreshProgress();
       if (this.catchupUnbounded && this.playbackActive && el === this.videoEl
           && this.playbackPosition() >= this.catchupDuration()) {
@@ -578,6 +582,7 @@ export class Player {
 
   suspend(): void {
     this.hidden = true;
+    this.saveVodPlace();
     this.startupWatchdog.stop();
     // A pending skip waits for resume(); skipOrigin marks it.
     if (this.skipTimer) {
@@ -1104,6 +1109,26 @@ export class Player {
       episode: v.searchMeta?.episode,
       categoryId: v.categoryId,
     }, { keepStart: v.holdsSeriesPlace === true });
+  }
+
+  // A place saved only when the title closes is lost when the app doesn't get
+  // to close it: Home, power-off, or a kill. So a playing title also saves on
+  // a timer, and as the app is backgrounded. Neither moves a series on or
+  // clears a point near the credits; leaving the title does that.
+  private saveVodProgressTick(el: HTMLVideoElement): void {
+    if (!this.vod || el !== this.videoEl || el.seeking || this.pendingResumeSecs > 0) return;
+    const now = Date.now();
+    if (now - this.lastVodSaveAt < CONFIG.PLAYER.VOD_PROGRESS_SAVE_MS) return;
+    this.saveVodPlace();
+  }
+
+  private saveVodPlace(): void {
+    const el = this.videoEl;
+    if (!this.vod || !el || this.pendingResumeSecs > 0) return;
+    const dur = Number.isFinite(el.duration) ? el.duration : 0;
+    if (dur <= 0 || (this.pendingSeekTarget ?? el.currentTime) >= dur - CONFIG.XTREAM.RESUME_FINISH_PAD) return;
+    this.lastVodSaveAt = Date.now();
+    this.saveVodResume({ advance: false });
   }
 
   private saveCatchupProgress(opts?: { completed?: boolean }): void {

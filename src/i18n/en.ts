@@ -149,6 +149,8 @@ export const EN_MESSAGES = {
   'catalog.moreLikeThis': 'More like this',
   'catalog.versionStandard': 'Standard',
   'catalog.versionSubtitled': 'Subtitled',
+  'catalog.versionsMayStutter': 'Marked versions may not play smoothly on this TV',
+  'catalog.movieMayStutter': 'This movie may not play smoothly on this TV',
   'catalog.play': 'Play',
   'catalog.playFromStart': 'Play from start',
   'catalog.addWatchlist': 'Add to Watchlist',

@@ -120,7 +120,10 @@ html[data-animation="essential"] .tab-bar-progress-fill {
 /* Measured on the webOS 4 emulator: list focus transitions roughly halve
    main-thread and raster time when disabled outright. */
 html[data-animation="essential"] .channel-item,
-html[data-animation="essential"] .player-sidebar .sidebar-ch-item {
+html[data-animation="essential"] .player-sidebar .sidebar-ch-item,
+html[data-animation="essential"] .catalog-poster-wrap,
+html[data-animation="essential"] .catalog-tile-name,
+html[data-animation="essential"] .catalog-layer-detail {
   transition: none !important;
 }
 
@@ -130,7 +133,10 @@ html[data-animation="essential"] .playing-indicator {
 
 /* The full-screen scrim's fade drops frames on the webOS 4 emulator. */
 html[data-animation="essential"] .search-history-scrim,
-html[data-animation="essential"] .search-history-panel {
+html[data-animation="essential"] .search-history-panel,
+html[data-animation="essential"] .catalog-detail,
+html[data-animation="essential"] .catalog-filter-scrim,
+html[data-animation="essential"] .catalog-filters {
   animation: none;
 }
 

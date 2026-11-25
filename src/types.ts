@@ -545,6 +545,7 @@ export interface VodItem {
   addedAt?: number;
   year?: number;
   genre?: string;
+  tmdbId?: string;
 }
 
 // A sidecar subtitle file (SRT or WebVTT) delivered alongside an Xtream VOD
@@ -589,6 +590,7 @@ export interface SeriesItem {
   addedAt?: number;
   year?: number;
   genre?: string;
+  tmdbId?: string;
 }
 
 export interface Episode {

@@ -57,6 +57,9 @@ export const CONFIG = {
     LIVE_PREVIEW_UPCOMING_COUNT: 4,
     LIVE_PREVIEW_REFRESH_MS: 1000,
     DEFAULT_PLAYER_OSD_TIMEOUT_MS: 5000,
+    // A movie or episode saves its place this often while it plays, so a
+    // power-off or a killed app loses at most this much.
+    VOD_PROGRESS_SAVE_MS: 15000,
     BUFFER_LENGTH: 30,
     MANIFEST_TIMEOUT: 5000,
     MANIFEST_MAX_BYTES: 256 * 1024,
@@ -191,6 +194,11 @@ export const CONFIG = {
     BACKGROUND_REFRESH_CONCURRENCY: 2,   // stale catalog lists re-fetched at once; the rest queue
     RAIL_CATEGORIES: 6,                  // categories preloaded as rails in the browse view
     RAIL_ITEMS: 20,                      // posters shown per rail before the "all categories" drill-in
+    // A movie copy whose audio and video start this far apart drops video
+    // frames on webOS; codecs alone leave under 100 ms between them.
+    MP4_TRACK_GAP_MS: 300,
+    MP4_CHECK_TIMEOUT: 8000,             // a detail page waits this long on one copy's check
+    MP4_CHECK_TTL: 30 * 24 * 60 * 60 * 1000, // a copy's file does not change once published
     RESUME_MIN_SECS: 15,                 // below this, treat as "start over" (don't store a resume point)
     RESUME_FINISH_PAD: 30,               // within this of the end = finished (clear the resume point)
     RESUME_MAX_ITEMS: 50,                // Continue Watching entries per account and kind

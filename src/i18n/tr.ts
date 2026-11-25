@@ -143,6 +143,8 @@ export const TR_MESSAGES = {
   'catalog.moreLikeThis': 'Benzer içerikler',
   'catalog.versionStandard': 'Standart',
   'catalog.versionSubtitled': 'Altyazılı',
+  'catalog.versionsMayStutter': 'İşaretli sürümler bu TV’de takılabilir',
+  'catalog.movieMayStutter': 'Bu film bu TV’de takılabilir',
   'catalog.play': 'Oynat',
   'catalog.playFromStart': 'Baştan oynat',
   'catalog.addWatchlist': 'İzleme Listesine Ekle',

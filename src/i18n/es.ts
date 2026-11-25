@@ -147,6 +147,8 @@ export const ES_MESSAGES = {
   'catalog.moreLikeThis': 'Títulos similares',
   'catalog.versionStandard': 'Estándar',
   'catalog.versionSubtitled': 'Subtitulada',
+  'catalog.versionsMayStutter': 'Las versiones marcadas pueden no reproducirse con fluidez en este televisor',
+  'catalog.movieMayStutter': 'Esta película puede no reproducirse con fluidez en este televisor',
   'catalog.play': 'Reproducir',
   'catalog.playFromStart': 'Reproducir desde el inicio',
   'catalog.addWatchlist': 'Agregar a Mi lista',

@@ -1,4 +1,5 @@
 import { cssUrlValue } from '../utils/css-url';
+import { setHeroBackground } from '../utils/hero-transition';
 import type {
   Action,
   PlaylistEntry,
@@ -24,6 +25,7 @@ import { morph } from '../utils/morph';
 import { CatalogColumn, type ColumnEntry } from './catalog-column';
 import { StorageService } from '../services/storage-service';
 import { hiddenAsArabic } from '../utils/arabic-script';
+import { repairGenres } from '../utils/lost-accents';
 import {
   catalogParentalRequest,
   isResumeConcealed,
@@ -72,6 +74,7 @@ const RAIL_PLACEHOLDER_TILES = 8;
 
 // Matches the rail track's padding and its end spacer in catalog-view.css.
 const RAIL_EDGE_GUTTER = 12;
+const DETAIL_LEAVE_TIMEOUT_MS = 260;
 // How far a stacked series tile's back cards reach past it (css/catalog-view.css).
 const STACK_OVERHANG = 16;
 
@@ -99,7 +102,7 @@ const FILTER_QUERY_DELAY_MS = 300;
 export function splitGenres(value: string | undefined): string[] {
   if (!value) return [];
   const genres: string[] = [];
-  for (const part of value.split(/\s*[,/|;]\s*/)) {
+  for (const part of repairGenres(value).split(/\s*[,/|;]\s*/)) {
     const genre = part.trim();
     if (genre && genres.indexOf(genre) < 0) genres.push(genre);
   }
@@ -230,6 +233,8 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   protected readonly scrollGuard = new VirtualScrollGuard();
   private requestController: AbortController | null = null;
   private readonly layers: Record<Mode, HTMLElement>;
+  private detailEpoch = 0;
+  private cancelDetailLeave: (() => void) | null = null;
   private browseReturn: BrowseReturn | null = null;
   private gridRequest = 0;
   private browseStale = false;
@@ -469,6 +474,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   protected showLayer(mode: Mode): void {
     if (mode !== this.mode) this.dismissSort(null);
     if (this.mode === 'browse' && mode !== 'browse') this.leaveBrowse();
+    if (mode === 'detail') this.stopDetailLeave();
     this.mode = mode;
     (Object.keys(this.layers) as Mode[]).forEach((key) => {
       this.layers[key].classList.toggle('catalog-layer-hidden', key !== mode);
@@ -540,15 +546,58 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       .find((el) => el.getAttribute('data-key') === key) ?? null;
   }
 
+  protected get detailKey(): string {
+    return `detail:${String(this.detailEpoch)}`;
+  }
+
   protected clearLayer(mode: Mode): void {
     if (mode === 'grid') this.gridReturnKey = null;
+    if (mode === 'detail') this.stopDetailLeave();
     morph(this.layers[mode], html``);
+  }
+
+  private stopDetailLeave(): void {
+    this.cancelDetailLeave?.();
+    this.cancelDetailLeave = null;
+    this.layers.detail.classList.remove('catalog-layer-leaving');
+  }
+
+  private hasTransition(el: HTMLElement): boolean {
+    if (document.documentElement.dataset.animation === 'essential') return false;
+    const duration = getComputedStyle(el).transitionDuration;
+    if (!duration) return false;
+    return duration.split(',').some((part) => parseFloat(part) > 0);
+  }
+
+  private leaveDetailLayer(): void {
+    this.stopDetailLeave();
+    const detail = this.layers.detail;
+    if (!detail.firstElementChild || !this.hasTransition(detail)) {
+      this.clearLayer('detail');
+      return;
+    }
+    detail.classList.add('catalog-layer-leaving');
+    const finish = (): void => {
+      this.stopDetailLeave();
+      if (this.mode !== 'detail') this.clearLayer('detail');
+    };
+    const onEnd = (e: Event): void => {
+      if (e.target !== detail) return;
+      finish();
+    };
+    detail.addEventListener('transitionend', onEnd);
+    const timer = setTimeout(finish, DETAIL_LEAVE_TIMEOUT_MS);
+    this.cancelDetailLeave = () => {
+      detail.removeEventListener('transitionend', onEnd);
+      clearTimeout(timer);
+    };
   }
 
   // Detail entry for subclasses: remembers where browse focus was first.
   protected enterDetail(): void {
     this.dropFilters();
     if (this.mode === 'grid') this.gridReturnKey = this.focusedKey();
+    this.detailEpoch++;
     this.showLayer('detail');
     // A new item's detail starts on its first button.
     this.focusScope.track(null);
@@ -627,13 +676,15 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     const parsed = parseKey(key);
     if (!parsed || parsed.mode !== this.mode) return null;
     const now = Date.now();
+    const elapsed = now - this.lastRevealAt;
     if (key !== this.lastRevealKey) {
       // A held key steps instantly, so the focus never outruns its scroll.
       this.lastRevealInstant = this.lastRevealAt !== 0
-        && now - this.lastRevealAt <= CONFIG.NAVIGATION.FOCUS_REPEAT_WINDOW_MS;
+        && elapsed >= 0
+        && elapsed <= CONFIG.NAVIGATION.FOCUS_REPEAT_WINDOW_MS;
       this.lastRevealKey = key;
       this.lastRevealAt = now;
-    } else if (now - this.lastRevealAt > CONFIG.NAVIGATION.FOCUS_REPEAT_WINDOW_MS) {
+    } else if (elapsed < 0 || elapsed > CONFIG.NAVIGATION.FOCUS_REPEAT_WINDOW_MS) {
       // A later input that only reveals the same key scrolls smoothly again.
       this.lastRevealInstant = false;
     }
@@ -860,6 +911,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     this.column.blur();
     this.clearPrompt.hide();
     this.dismissSort(null);
+    if (this.cancelDetailLeave) this.clearLayer('detail');
     this.requestController?.abort();
     this.requestController = null;
     this.onRequestSessionReset();
@@ -1104,7 +1156,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
         return;
       }
       this.gridCategory || this.collection ? this.renderGrid() : this.returnToBrowse();
-      this.clearLayer('detail');
+      this.leaveDetailLayer();
       return;
     }
     if (this.mode === 'grid') {
@@ -1422,10 +1474,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     if (!hero) return;
     const title = this.layers.browse.querySelector<HTMLElement>('.catalog-hero-title');
     if (title) title.textContent = name; // textContent escapes untrusted names
-    // Poster sits inside a CSS url('…') string; percent-encode the characters
-    // that could break out of it (matches renderBrowse's heroBg).
-    const bg = poster ? cssUrlValue(poster) : '';
-    hero.style.backgroundImage = bg ? `url('${bg}')` : 'none';
+    setHeroBackground(hero, poster);
   }
 
   // Concealed titles are dropped at load, so every rail, grid, and hero built
@@ -2191,7 +2240,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       </div>
       ${filters && this.filtersOpen ? html`
         <div class="catalog-filter-scrim" data-key="filter-scrim" data-catalog-filter-scrim></div>
-        <div class="catalog-filters" role="dialog" aria-label="${t('catalog.filters')}">${this.sortControls()}</div>
+        <div class="catalog-filters" data-key="filter-panel" role="dialog" aria-label="${t('catalog.filters')}">${this.sortControls()}</div>
       ` : ''}
     `;
   }
@@ -2267,6 +2316,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
           ? html`<p class="catalog-hint catalog-empty">${this.emptyMessage}</p>`
           : html`
             <div class="catalog-hero" style="background-image: url('${heroBg}')">
+              <div class="catalog-hero-prev" aria-hidden="true"></div>
               <div class="catalog-hero-scrim"></div>
             </div>
             <div class="catalog-rails">

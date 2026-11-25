@@ -155,6 +155,8 @@ export const PL_MESSAGES = {
   'catalog.moreLikeThis': 'Podobne tytuły',
   'catalog.versionStandard': 'Standardowa',
   'catalog.versionSubtitled': 'Napisy',
+  'catalog.versionsMayStutter': 'Oznaczone wersje mogą się zacinać na tym telewizorze',
+  'catalog.movieMayStutter': 'Ten film może się zacinać na tym telewizorze',
   'catalog.play': 'Odtwórz',
   'catalog.playFromStart': 'Odtwórz od początku',
   'catalog.addWatchlist': 'Dodaj do listy',

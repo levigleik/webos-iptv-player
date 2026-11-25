@@ -143,6 +143,8 @@ export const ZH_CN_MESSAGES = {
   'catalog.moreLikeThis': '更多类似内容',
   'catalog.versionStandard': '标准版',
   'catalog.versionSubtitled': '字幕版',
+  'catalog.versionsMayStutter': '标记的版本在此电视上可能播放卡顿',
+  'catalog.movieMayStutter': '此电影在此电视上可能播放卡顿',
   'catalog.play': '播放',
   'catalog.playFromStart': '从头播放',
   'catalog.addWatchlist': '加入稍后观看',

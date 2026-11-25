@@ -147,6 +147,8 @@ export const FR_MESSAGES = {
   'catalog.moreLikeThis': 'Titres similaires',
   'catalog.versionStandard': 'Standard',
   'catalog.versionSubtitled': 'VOST',
+  'catalog.versionsMayStutter': 'Les versions signalées peuvent saccader sur ce téléviseur',
+  'catalog.movieMayStutter': 'Ce film peut saccader sur ce téléviseur',
   'catalog.play': 'Lire',
   'catalog.playFromStart': 'Lire depuis le début',
   'catalog.addWatchlist': 'Ajouter à Ma liste',

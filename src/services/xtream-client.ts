@@ -1,4 +1,5 @@
 import { FetchTextError, fetchLimitedText } from '../utils/fetch-helper';
+import { repairGenres } from '../utils/lost-accents';
 import { xtreamPlayerApi, type XtreamCredentials } from '../utils/xtream-url';
 import { createLogger } from '../utils/logger';
 import type { VodCategory, VodItem, VodInfo, SeriesCategory, SeriesItem, SeriesInfo, Episode, SidecarSubtitle } from '../types';
@@ -527,6 +528,7 @@ export function vodItemFrom(s: Record<string, unknown>, accountId: string): VodI
     containerExtension: toStr(s.container_extension),
     ...catalogSortMetadata(s),
     ...listGenre(s),
+    ...listTmdbId(s),
   };
 }
 
@@ -544,8 +546,21 @@ export function seriesItemFrom(s: Record<string, unknown>, accountId: string): S
 }
 
 function listGenre(item: Record<string, unknown>): { genre?: string } {
-  const genre = toStr(item.genre).trim();
+  const genre = repairGenres(toStr(item.genre).trim());
   return genre ? { genre } : {};
+}
+
+function positiveTmdbId(...values: unknown[]): string {
+  for (const value of values) {
+    const id = toStr(value).trim();
+    if (/^[1-9]\d*$/.test(id)) return id;
+  }
+  return '';
+}
+
+function listTmdbId(item: Record<string, unknown>): { tmdbId?: string } {
+  const id = positiveTmdbId(item.tmdb_id, item.tmdb);
+  return id ? { tmdbId: id } : {};
 }
 
 // Coerce an unknown JSON value to an array of plain objects (empty if not an array).
@@ -815,14 +830,14 @@ export function createXtreamClient(creds: XtreamCredentials, accountId = '') {
         plot: toStr(i.plot),
         cast: toStr(i.cast),
         director: toStr(i.director),
-        genre: toStr(i.genre),
+        genre: repairGenres(toStr(i.genre)),
         releaseDate: toStr(i.releasedate ?? i.release_date),
         durationSecs: toNumber(i.duration_secs),
         poster: toStr(i.movie_image ?? i.cover_big),
         backdrop: firstBackdrop(i.backdrop_path),
         subtitles: parseSubtitles(i.subtitles),
         imdbId: toStr(i.imdb_id ?? i.imdb).replace(/^tt/i, ''),
-        tmdbId: toStr(i.tmdb_id ?? i.tmdb),
+        tmdbId: positiveTmdbId(i.tmdb_id, i.tmdb),
         year: Number(toStr(i.releasedate ?? i.release_date).slice(0, 4)) || 0,
       };
     },
@@ -923,7 +938,7 @@ export function createXtreamClient(creds: XtreamCredentials, accountId = '') {
         plot: toStr(info.plot),
         cast: toStr(info.cast),
         director: toStr(info.director),
-        genre: toStr(info.genre),
+        genre: repairGenres(toStr(info.genre)),
         releaseDate,
         episodeRunTimeMins: Math.max(
           0,
@@ -933,7 +948,7 @@ export function createXtreamClient(creds: XtreamCredentials, accountId = '') {
         backdrop: firstBackdrop(info.backdrop_path),
         rating: firstNonEmptyString(info.rating, info.rating_5based),
         imdbId: firstNonEmptyString(info.imdb_id, info.imdb).replace(/^tt/i, ''),
-        tmdbId: firstNonEmptyString(info.tmdb_id, info.tmdb),
+        tmdbId: positiveTmdbId(info.tmdb_id, info.tmdb),
         year: yearMatch ? Number(yearMatch[0]) : 0,
         seasons,
         episodesBySeason,

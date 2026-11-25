@@ -42,6 +42,7 @@ Luna (called by the app's LAN/reminder/manifest clients and by Activity Manager)
 | `getDevMode` | no | Report whether Developer Mode is available for interactive reminder alerts. |
 | `fireReminderAlert` | no | Raise the Developer Mode reminder alert requested by Activity Manager. |
 | `fetchManifest` | no | GET a stream's master playlist or MPD with the channel's HTTP headers; app-only. |
+| `checkMp4` | no | Measure how far apart a movie MP4's audio and video start, from its headers; app-only. |
 | `openProxy` | no | Open a loopback proxy session that sends a stream's HTTP headers; app-only. |
 | `touchProxy` | no | Keep a loopback proxy session alive and report its last upstream status; app-only. |
 | `closeProxy` | no | End a loopback proxy session; app-only. |
@@ -120,6 +121,52 @@ when a response arrived. `errorCode` is one of `bad_url`, `denied`,
 `timeout`, `too_large`, `too_many_redirects`, `network`, `decode`, or
 `http_NNN`. The service logs only the outcome and the status or error code,
 never the URL, headers, or body.
+
+## MP4 track gap check
+
+webOS drops video frames all through a progressive MP4 whose audio and
+video start about a second apart, while the sound plays on smoothly.
+Every webOS playback path does it, the TV's own media player included;
+some providers' copies are muxed that way (an audio track that opens
+with an empty edit list entry). Rewriting the edit lists does not help:
+without the delay the sound runs a second early, and moving the video
+instead stutters the same way. The app therefore steers the viewer to
+another copy of the movie (`src/services/mp4-check.ts`,
+`bundled-service/src/fetch/mp4-delay.ts`).
+
+Request (`checkMp4`):
+
+```json
+{"url": "http://host/movie/u/p/10.mp4"}
+```
+
+The service reads only box headers with ranged GETs: 4 KiB windows over
+one kept-alive connection, at most 8 reads of 6 s each, redirects as for
+`fetchManifest`. It walks `moov`, then each `trak`'s `elst`, `mdhd`, and
+`hdlr`, never the sample tables. For each audio and video track it takes
+the time its media first plays (the leading empty edits minus the first
+edit's media time) and answers `{returnValue: true, delayMs, requests}`
+with the spread between them; codec offsets alone leave under 100 ms.
+A failure is `{returnValue: false, errorCode, errorText}` with
+`bad_url`, `timeout`, `network`, `too_many_requests`,
+`too_many_redirects`, `http_<status>`, `no_moov`, or `parse`. It logs
+`checkMp4 outcome=… delayMs|reason=… elapsedMs=…`, never the URL.
+
+The app checks every copy on a movie's detail page, the one on screen
+first, and keeps each answer in the catalog cache for 30 days (a failed
+check is retried next time). A page waits 8 s for a check; one still
+running stays pending until the service answers, so reopening the page
+never reads the same copy twice and a late answer is still kept. Playing
+a copy stops the remaining checks, so nothing else reads from the
+provider while it streams. A gap of 300 ms or more marks the copy on the
+versions row, with a note under it, or under the actions once the
+versions have loaded and there is one copy. A marked copy the viewer has
+not started gives way to the closest unmarked one (same subtitled
+choice, then the same 4K picture, then the better one) once that one is
+known and no closer copy is left unchecked; a copy the check could not
+tell about is passed over, and a copy the viewer picked or played stays.
+The app logs `event=vod.mp4.gap` for a marked copy or a failed check and
+`event=vod.version.preferred` for the switch.
 
 ## Loopback proxy
 

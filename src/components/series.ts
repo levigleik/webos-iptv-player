@@ -3,6 +3,8 @@ import { html, raw, Safe } from '../utils/dom';
 import { morph } from '../utils/morph';
 import { StorageService } from '../services/storage-service';
 import { loadSeriesCategories, loadSeries, loadSeriesInfo } from '../services/xtream-catalog';
+import { Tmdb } from '../services/tmdb';
+import { lostAccents, repairGenres } from '../utils/lost-accents';
 import { xtreamEpisodeUrl, type XtreamCredentials } from '../utils/xtream-url';
 import { CatalogView, type CatalogHandlers, type CollectionKind, type CollectionEntry } from './catalog-view';
 import { CHECK_ICON, HIDE_ICON, PLAY_ICON, REMOVE_ICON, SHOW_ICON, watchlistIcon } from './icons';
@@ -339,14 +341,25 @@ export class Series extends CatalogView<SeriesCategory, SeriesItem> {
       if (!this.requestFailed('Series detail load', err, signal)) return;
       this.currentInfo = null;
     }
-    if (this.mode === 'detail' && this.currentSeries === series) {
+    if (!signal.aborted && this.mode === 'detail' && this.currentSeries === series) {
       this.detailLoading = false;
       const resumed = this.seriesResume(series.seriesId);
       const resumedSeason = resumed ? this.findEpisode(resumed.itemId)?.season : undefined;
       this.selectedSeason = resumedSeason ?? this.currentInfo?.seasons[0] ?? 0;
       this.refreshMarks();
       this.renderDetail();
+      const info = this.currentInfo;
+      if (info && lostAccents(info.plot) && info.tmdbId) {
+        void this.repairPlot(series, info, signal);
+      }
     }
+  }
+
+  private async repairPlot(series: SeriesItem, info: SeriesInfo, signal: AbortSignal): Promise<void> {
+    const plot = await Tmdb.overview('tv', info.tmdbId);
+    if (signal.aborted || !plot || this.currentSeries !== series || this.currentInfo !== info) return;
+    this.currentInfo = { ...info, plot };
+    if (this.mode === 'detail') this.renderDetail();
   }
 
   // Playback that moved the series' place into another season (auto-advance)
@@ -574,7 +587,8 @@ export class Series extends CatalogView<SeriesCategory, SeriesItem> {
     const mins = info && info.episodeRunTimeMins > 0
       ? t('catalog.minutes', { count: info.episodeRunTimeMins })
       : '';
-    const meta = [year, mins, info?.genre, info?.rating || series.rating]
+    const genre = info?.genre ? repairGenres(info.genre) : '';
+    const meta = [year, mins, genre, info?.rating || series.rating]
       .filter((value) => !!value);
     if (episodes !== this.episodeSource) {
       this.episodeSource = episodes;
@@ -605,7 +619,7 @@ export class Series extends CatalogView<SeriesCategory, SeriesItem> {
     const episodeRange = this.episodeVirtualizer.getRange(episodes.length, episodeViewport);
 
     morph(this.layer('detail'), html`
-      <div class="catalog-view catalog-detail series-detail" data-nav-container>
+      <div class="catalog-view catalog-detail series-detail" data-key="${this.detailKey}" data-nav-container>
         ${this.detailHero(info?.backdrop ?? '', poster)}
         <div class="series-detail-head">
           <div class="detail-body">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VodItem } from '../types';
-import { movieVersionName, movieVersions, versionLabel } from './movie-versions';
+import { alternativeVersions, movieVersionName, movieVersions, versionLabel, type MovieVersion } from './movie-versions';
 
 function vod(streamId: string, name: string, extra: Partial<VodItem> = {}): VodItem {
   return {
@@ -116,5 +116,25 @@ describe('movieVersions', () => {
   it('lists a target missing from the catalog among its versions', () => {
     const items = [vod('1', 'Echo')];
     expect(labels(vod('2', 'Echo [L]'), items)).toEqual(['1:standard', '2:sub']);
+  });
+});
+
+describe('alternativeVersions', () => {
+  const copy = (id: string, video: string, subtitled = false): MovieVersion => ({
+    item: { accountId: 'x1', streamId: id, name: 'Alpha', poster: '', rating: '', categoryId: '1', containerExtension: 'mp4' },
+    label: { video, subtitled },
+  });
+  const ids = (list: MovieVersion[]) => list.map(v => v.item.streamId);
+
+  it('offers the copy closest to the current one first, then the better picture', () => {
+    const standard = copy('1', '');
+    const subtitled = copy('2', '', true);
+    const uhd = copy('3', '4K');
+    const dolby = copy('4', '4K Dolby Vision');
+    const all = [standard, subtitled, uhd, dolby];
+
+    expect(ids(alternativeVersions(uhd, all))).toEqual(['4', '1', '2']);
+    expect(ids(alternativeVersions(standard, all))).toEqual(['4', '3', '2']);
+    expect(ids(alternativeVersions(subtitled, all))).toEqual(['1', '4', '3']);
   });
 });

@@ -142,6 +142,7 @@ a new term after review, add a row here.
 | Hiding a title | Hide / Unhide | 隐藏 / 取消隐藏 |
 | Player aspect ratio setting | Aspect Ratio | 画面比例 |
 | Aspect ratio modes | Auto / 16:9 / 4:3 / Zoom | 自动 / 16:9 / 4:3 / 缩放 |
+| A copy the TV plays with stuttering video | may not play smoothly on this TV (pt-BR: pode engasgar nesta TV) | 在此电视上可能播放卡顿 |
 
 Rejected: 片单 (watchlist), 已看 / 未看 (watched), played / 已播放 (watched), unwatched (not watched), HTTP 标头 (headers), Luna / System player
 (header playback mode), 正在播放 for NOW, 节目单 (guide),
@@ -149,7 +150,8 @@ Rejected: 片单 (watchlist), 已看 / 未看 (watched), played / 已播放 (wat
 Ascending / Descending / 升序 / 降序 / Asc / Desc and 最旧 (sort
 direction),
 "Exception" / 例外 (set separately), "Mixed" / 混合 (partly locked),
-宽高比 (aspect ratio), 原始 / 满屏 / 填充 (aspect modes).
+宽高比 (aspect ratio), 原始 / 满屏 / 填充 (aspect modes), "stutter" and pt-BR "travar" (a copy that
+plays with stuttering video).
 
 ## Checks
 

@@ -147,6 +147,8 @@ export const DE_MESSAGES = {
   'catalog.moreLikeThis': 'Ähnliche Titel',
   'catalog.versionStandard': 'Standard',
   'catalog.versionSubtitled': 'Untertitelt',
+  'catalog.versionsMayStutter': 'Markierte Versionen laufen auf diesem Fernseher möglicherweise nicht flüssig',
+  'catalog.movieMayStutter': 'Dieser Film läuft auf diesem Fernseher möglicherweise nicht flüssig',
   'catalog.play': 'Abspielen',
   'catalog.playFromStart': 'Von Anfang an abspielen',
   'catalog.addWatchlist': 'Zur Merkliste hinzufügen',

@@ -108,8 +108,22 @@
 /* The settings panel's button floats at the top right while the OSD shows;
    the live bar sits at the bottom, so there it leaves the flow. */
 .player-osd .osd-menu-btn {
+  position: relative;
   width: 56px;
   height: 56px;
+}
+
+/* The dot echoes the Yellow key that opens the same panel. */
+.player-osd .osd-menu-btn::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--remote-key-yellow);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
 .player-osd .osd-menu-btn svg {

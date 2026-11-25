@@ -155,6 +155,8 @@ export const RU_MESSAGES = {
   'catalog.moreLikeThis': 'Похожие',
   'catalog.versionStandard': 'Стандартная',
   'catalog.versionSubtitled': 'С субтитрами',
+  'catalog.versionsMayStutter': 'Отмеченные версии могут воспроизводиться рывками на этом телевизоре',
+  'catalog.movieMayStutter': 'Этот фильм может воспроизводиться рывками на этом телевизоре',
   'catalog.play': 'Смотреть',
   'catalog.playFromStart': 'Смотреть сначала',
   'catalog.addWatchlist': 'Добавить в «Смотреть позже»',

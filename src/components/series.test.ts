@@ -5,7 +5,7 @@ import type {
 } from '../types';
 import type { CatalogSortPreference } from '../utils/catalog-sort';
 
-const { catalogMock, storageMock, watchlistState, toastMock } = vi.hoisted(() => {
+const { catalogMock, storageMock, watchlistState, toastMock, tmdbMock } = vi.hoisted(() => {
   const watchlistState = {
     entries: [] as WatchlistEntry[],
     marks: {} as Record<string, { watched?: boolean; hidden?: boolean }>,
@@ -46,10 +46,12 @@ const { catalogMock, storageMock, watchlistState, toastMock } = vi.hoisted(() =>
       }),
     },
     toastMock: { showToast: vi.fn() },
+    tmdbMock: { overview: vi.fn(async (_kind: 'movie' | 'tv', _id: string) => '') },
   };
 });
 vi.mock('../services/xtream-catalog', () => catalogMock);
 vi.mock('../services/storage-service', () => ({ StorageService: storageMock }));
+vi.mock('../services/tmdb', () => ({ Tmdb: tmdbMock }));
 vi.mock('./toast', () => ({ showToast: toastMock.showToast }));
 
 import { Series } from './series';
@@ -78,6 +80,7 @@ beforeEach(() => {
   storageMock.getResume.mockReturnValue(null);
   storageMock.getCatalogSort.mockReturnValue({ by: 'default', direction: 'asc' });
   storageMock.setCatalogSort.mockReturnValue(true);
+  tmdbMock.overview.mockImplementation(async () => '');
   watchlistState.entries = [];
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -762,6 +765,25 @@ describe('Series detail', () => {
 
     expect(container.querySelector('.detail-meta')?.textContent)
       .toContain('2022  ·  45 min  ·  Drama  ·  8.4');
+  });
+
+  it('repairs damaged genres and replaces a damaged plot from TMDB', async () => {
+    catalogMock.loadSeriesInfo.mockResolvedValue({
+      ...SERIES_INFO,
+      genre: 'A??o e Aventura, Mist?rio',
+      plot: 'Uma hist?ria sobre a popula??o e sua ?ltima miss?o.',
+      tmdbId: '88',
+    });
+    tmdbMock.overview.mockResolvedValueOnce('Uma história sobre a população e sua última missão.');
+    const { view } = await openWith();
+    await openDetail(view);
+
+    await vi.waitFor(() =>
+      expect(container.querySelector('.detail-plot')?.textContent)
+        .toBe('Uma história sobre a população e sua última missão.'),
+    );
+    expect(tmdbMock.overview).toHaveBeenCalledWith('tv', '88');
+    expect(container.querySelector('.detail-meta')?.textContent).toContain('Ação e Aventura, Mistério');
   });
 
   it('switches season and plays that season\'s episode with its own container extension', async () => {
