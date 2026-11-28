@@ -5,6 +5,10 @@ with esbuild and packaged as a webOS `.ipk`. A separate bundled webOS JS
 service (`bundled-service/`) provides LAN M3U uploads over Luna + HTTP. App
 id `com.lennylxx.iptv`; targets webOS 4+ (Chromium 53).
 
+A Samsung Tizen port is planned, not yet implemented. Its plan, task
+board, and multi-agent protocol are in `docs/tizen/README.md`. Read it
+before taking any Tizen task.
+
 ## Skills
 
 Procedural workflows live in `.agents/skills/` (open Agent Skills format;
