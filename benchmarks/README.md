@@ -100,9 +100,10 @@ moved, so a key queued behind a long task counts its wait, plus the long
 tasks in that window. Background work the app defers past the first key,
 such as the playlist cache write, shows up here. A run that does not go
 quiet before the settle timeout fails, since its `afterReady` window would
-be cut short. A Search flow fails when it misses a needle, except a movie
-or series needle in a run whose catalogs loaded only in part
-(`search.partialCatalogs` counts the `xtream.catalog.partial` events).
+be cut short. A Search flow fails when it misses a movie or series needle,
+except in a run whose catalogs loaded only in part
+(`search.partialCatalogs` counts the `xtream.catalog.partial` events), or
+when the menu's Search shows any channel, which only Live searches.
 
 A warm flow first launches unthrottled in the same browser context and
 waits until the background settles and the playlist cache was written;
@@ -204,7 +205,7 @@ device, Worker throttle mode, fixture, run count, or network list.
 | Movies | Category load, 50,000-item grid load, DOM size, and navigation |
 | Series | Category/grid/detail load, grid navigation, and episode navigation |
 | Parental Controls | Live group selection and the 50,000-category VOD manager — category/item load, bounded DOM and extents in both columns, item and group navigation, and lock toggling |
-| Search | Separate Xtream and M3U-only reloads with program-index construction, the main-thread cost of building the worker index after open, and broad/sparse/no-match query distributions |
+| Search | Separate Xtream (the menu's movie and series search) and M3U-only (Live's channel search) reloads, the main-thread cost of building the worker index after open, and broad/sparse/no-match query distributions |
 | Interaction transitions | Rapid wheel-to-D-pad handoff, trusted Magic Remote-style pointer activation, connected focus, EPG channel/date changes, and non-empty virtual windows |
 | Frame/long tasks | Action-to-next-frame distributions, frames over 50ms, and Long Tasks observed during the suites |
 | Stress watchdog | Maximum event-loop heartbeat gap and explicit post-interaction document liveness |
@@ -222,10 +223,11 @@ Large extents use JavaScript-style digit separators, for example
 
 Xtream Search uses broad and no-match query shapes:
 
-- `channel`: broad channel and program matches.
 - `movie`: 50,000 movie matches, including ranking and sorting.
-- `program`: 50,000 EPG program matches.
 - `zzzz-no-match`: full scans with no result rendering.
+
+M3U-only Search runs the same shapes over channels from Live's own search,
+with `channel` as the broad query.
 
 Each collection also uses a unique synthetic needle query to capture the
 sparse-result case independently of broad-result sorting and rendering.

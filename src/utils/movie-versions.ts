@@ -146,3 +146,123 @@ export function alternativeVersions(current: MovieVersion, versions: readonly Mo
     .filter(version => version.item.streamId !== current.item.streamId)
     .sort((a, b) => closeness(b.label) - closeness(a.label) || rank(b.label) - rank(a.label));
 }
+
+export interface CollapsedMovies {
+  items: VodItem[];
+  /** Every collapsed copy's stream id, by the stream id of each of them. */
+  copies: Map<string, string[]>;
+}
+
+const NO_TAGS: VersionTag[] = [];
+const UNEVEN_SPACE = /\s{2}|[^\S ]|^ | $/;
+
+const collapsedLists = new WeakMap<readonly VodItem[], CollapsedMovies>();
+
+interface CopyName {
+  name: string;
+  title: string;
+  label: string;
+  rank: number;
+}
+
+const PLAIN_LABEL = versionLabel(NO_TAGS);
+const PLAIN_KEY = labelKey(PLAIN_LABEL);
+const PLAIN_RANK = rank(PLAIN_LABEL);
+
+// Lists and results hand the same catalog items around, so a tagged name is read once.
+const copyNames = new WeakMap<VodItem, CopyName>();
+
+function copyName(item: VodItem): CopyName {
+  const name = item.name;
+  if (name.indexOf('[') < 0 && !TRAILING_4K.test(name)) {
+    const title = UNEVEN_SPACE.test(name) ? name.replace(/\s+/g, ' ').trim() : name;
+    return { name, title: title || name.trim(), label: PLAIN_KEY, rank: PLAIN_RANK };
+  }
+  const known = copyNames.get(item);
+  if (known && known.name === name) return known;
+  const parsed = movieVersionName(name);
+  const label = versionLabel(parsed.tags);
+  const read = { name, title: parsed.title, label: labelKey(label), rank: rank(label) };
+  copyNames.set(item, read);
+  return read;
+}
+
+/**
+ * One entry per film for a list or results: its copies collapse into the
+ * preferred one (no tag, then [L], then the other pictures), named by the
+ * bare title, at the place of the first copy in `items`. Only what the
+ * detail's Versions row offers collapses: one copy per label, the newest,
+ * and a copy without a year never joins one with a year. A list is
+ * collapsed once; the result is shared, so callers must not change it.
+ */
+export function collapseMovieVersions(items: readonly VodItem[]): CollapsedMovies {
+  const cached = collapsedLists.get(items);
+  if (cached) return cached;
+  const count = items.length;
+  const titles: string[] = new Array(count);
+  const labels: string[] = new Array(count);
+  const ranks: number[] = new Array(count);
+  // A film's first copy is held as its index; an array starts at its second.
+  const groups = new Map<string, number | number[]>();
+  for (let i = 0; i < count; i++) {
+    const read = copyName(items[i]);
+    titles[i] = read.title;
+    labels[i] = read.label;
+    ranks[i] = read.rank;
+    const year = items[i].year;
+    const key = year ? `${read.title}|${String(year)}` : read.title;
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, i);
+    else if (typeof group === 'number') groups.set(key, [group, i]);
+    else group.push(i);
+  }
+  const repOf = new Int32Array(count).fill(-1);
+  const copies = new Map<string, string[]>();
+  groups.forEach((members) => {
+    if (typeof members === 'number') return;
+    const byLabel = new Map<string, number>();
+    for (const index of members) {
+      const kept = byLabel.get(labels[index]);
+      if (kept === undefined || newer(items[index], items[kept])) byLabel.set(labels[index], index);
+    }
+    if (byLabel.size < 2) return;
+    const joined: number[] = [];
+    let best = -1;
+    byLabel.forEach((index) => {
+      joined.push(index);
+      if (best < 0 || ranks[index] < ranks[best]) best = index;
+    });
+    joined.sort((a, b) => a - b);
+    const ids = joined.map(index => items[index].streamId);
+    for (const index of joined) {
+      repOf[index] = best;
+      copies.set(items[index].streamId, ids);
+    }
+  });
+  const collapsed: VodItem[] = [];
+  const shown = new Set<number>();
+  for (let i = 0; i < count; i++) {
+    const rep = repOf[i];
+    if (rep < 0) {
+      collapsed.push(items[i]);
+    } else if (!shown.has(rep)) {
+      shown.add(rep);
+      const item = items[rep];
+      collapsed.push(item.name === titles[rep] ? item : { ...item, name: titles[rep] });
+    }
+  }
+  const result = { items: collapsed, copies };
+  collapsedLists.set(items, result);
+  return result;
+}
+
+/** The most recent entry of each film, as `entries` come newest first. */
+export function latestMovieVersions<T extends { name: string }>(entries: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    const title = movieVersionName(entry.name).title;
+    if (seen.has(title)) return false;
+    seen.add(title);
+    return true;
+  });
+}

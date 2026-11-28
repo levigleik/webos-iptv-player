@@ -405,9 +405,9 @@ export type HeaderPlayback = 'off' | 'luna' | 'proxy';
 
 export type NavDirection = 'up' | 'down' | 'left' | 'right';
 
-/** What Search looks through: everything from the menu, movies and series
- *  from Home, one catalog from its own section. */
-export type SearchScope = 'all' | 'catalog' | 'vod' | 'series';
+/** What Search looks through: movies and series from the menu or Home, one
+ *  catalog from its own section, and channels only from Live. */
+export type SearchScope = 'all' | 'catalog' | 'vod' | 'series' | 'live';
 
 export type Action =
   | 'up' | 'down' | 'left' | 'right'

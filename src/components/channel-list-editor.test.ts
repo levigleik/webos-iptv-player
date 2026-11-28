@@ -172,7 +172,6 @@ playlistMock.getGroupsForPlaylist = (playlist?: string) => {
 let container: HTMLElement;
 let onSelect: Mock<ChannelListOptions['onChannelSelect']>;
 let onEpgMappingChanged: Mock<NonNullable<ChannelListOptions['onEpgMappingChanged']>>;
-let onEpgOffsetChanged: Mock<NonNullable<ChannelListOptions['onEpgOffsetChanged']>>;
 let list: ChannelList;
 
 beforeEach(() => {
@@ -215,12 +214,10 @@ beforeEach(() => {
   document.body.appendChild(container);
   onSelect = vi.fn<ChannelListOptions['onChannelSelect']>();
   onEpgMappingChanged = vi.fn<NonNullable<ChannelListOptions['onEpgMappingChanged']>>();
-  onEpgOffsetChanged = vi.fn<NonNullable<ChannelListOptions['onEpgOffsetChanged']>>();
   list = new ChannelList(container, {
     onChannelSelect: onSelect,
     onChannelsChanged: vi.fn(),
     onEpgMappingChanged,
-    onEpgOffsetChanged,
   });
   // The Live view is shown, so its list owns the keys.
   Focus.setBase(() => list.focusScope);
@@ -270,7 +267,6 @@ describe('ChannelList edit mode', () => {
       onChannelSelect: onSelect,
       onChannelsChanged: vi.fn(),
       onEpgMappingChanged,
-      onEpgOffsetChanged,
       authorizeEdit: next => { proceed = next; },
     });
     enterEdit();
@@ -334,7 +330,6 @@ describe('ChannelList edit mode', () => {
         onChannelSelect: onSelect,
         onChannelsChanged: vi.fn(),
         onEpgMappingChanged,
-        onEpgOffsetChanged,
         authorizeEdit,
       });
       manageFavorites();
@@ -781,7 +776,6 @@ describe('ChannelList edit mode', () => {
     expect(channelItems()[0].querySelector('.epg-offset-badge')?.textContent)
       .toContain('+1 h 15 min');
     expect(channelItems()[0].querySelector('.epg-offset-badge svg')).not.toBeNull();
-    expect(onEpgOffsetChanged).toHaveBeenCalledTimes(1);
 
     list.handleAction('left');
     expect(ChannelCustomizationService.overrideFor(key)?.epgOffsetDeltaMinutes).toBeUndefined();
@@ -793,7 +787,6 @@ describe('ChannelList edit mode', () => {
     expect(ChannelCustomizationService.overrideFor(key)?.epgOffsetDeltaMinutes).toBeUndefined();
     expect(container.querySelector('.epg-offset-current')?.textContent).toBe('+1 h');
     expect(channelItems()[0].querySelector('.epg-offset-badge')).toBeNull();
-    expect(onEpgOffsetChanged).toHaveBeenCalledTimes(4);
 
     expect(list.handleBack()).toBe(true);
     expect(container.querySelector('.epg-offset-picker')).toBeNull();

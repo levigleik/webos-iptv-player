@@ -385,7 +385,7 @@ describe('Series detail', () => {
     expect(container.querySelector('[data-episode-id="e1"] .episode-watched')?.textContent).toBe('Watched');
     view.focusScope.track(JSON.stringify(['detail', '', 'hide']));
     view.handleAction('select');
-    expect(storageMock.setCatalogMark).toHaveBeenCalledWith('x1', 'series', 's1', { hidden: true });
+    expect(storageMock.setCatalogMarks).toHaveBeenCalledWith('x1', 'series', ['s1'], { hidden: true });
   });
 
   describe('watched marks', () => {

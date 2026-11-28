@@ -174,7 +174,7 @@ test('opening Search does not cancel the catalog loading underneath it', async (
   await expect(page.locator('#view-movies')).toContainText('Movie One');
 });
 
-test('M3U-only shows a docked bar with Live/Guide/Settings/Search only (no Movies/Series)', async ({ page }) => {
+test('M3U-only shows a docked bar with Live/Guide/Settings only (no Movies/Series/Search)', async ({ page }) => {
   await page.route('**/playlist.m3u', (route) =>
     route.fulfill({ status: 200, contentType: 'application/x-mpegurl', body: SAMPLE_M3U }));
   await routeLiveManifest(page);
@@ -188,21 +188,16 @@ test('M3U-only shows a docked bar with Live/Guide/Settings/Search only (no Movie
 
   // The bar is docked, but with the reduced M3U section set.
   await expect(page.locator('.tab-bar')).toBeVisible();
-  await expect(page.locator('.tab-bar-item')).toHaveText(['Live', 'Guide', 'Settings', '']);
+  await expect(page.locator('.tab-bar-item')).toHaveText(['Live', 'Guide', 'Settings']);
   await expect(page.locator('.tab-bar-item[data-section="movies"]')).toHaveCount(0);
   await expect(page.locator('.tab-bar-item[data-section="series"]')).toHaveCount(0);
-  await expect(page.locator('.tab-bar-item[data-section="search"] svg')).toBeVisible();
+  // Without a catalog, Search lives in Live's own header.
+  await expect(page.locator('.tab-bar-item[data-section="search"]')).toHaveCount(0);
   await expect(page.locator('body.tabbar-docked')).toHaveCount(1);
-
-  // With no Xtream account the account slot is empty and collapses, so the
-  // search magnifier stays flush against the bar's right edge (no dangling gap).
   await expect(page.locator('.account-avatar')).toHaveCount(0);
-  const inner = (await page.locator('.tab-bar-inner').boundingBox())!;
-  const icon = (await page.locator('.tab-bar-search .search-icon').boundingBox())!;
-  expect((inner.x + inner.width) - (icon.x + icon.width)).toBeLessThan(4);
 });
 
-test('no playlist or account configured shows Live/Guide/Settings/Search only (no Movies/Series)', async ({ page }) => {
+test('no playlist or account configured shows Live/Guide/Settings only (no Movies/Series/Search)', async ({ page }) => {
   // Seed nothing — first run opens onboarding Settings with the bar docked.
   await page.goto('/');
   await expect(page.locator('#view-settings')).toBeVisible();
@@ -211,7 +206,7 @@ test('no playlist or account configured shows Live/Guide/Settings/Search only (n
   await expect(page.locator('.tab-bar')).toBeVisible();
   await expect(page.locator('.tab-bar-item[data-section="movies"]')).toHaveCount(0);
   await expect(page.locator('.tab-bar-item[data-section="series"]')).toHaveCount(0);
-  await expect(page.locator('.tab-bar-item')).toHaveText(['Live', 'Guide', 'Settings', '']);
+  await expect(page.locator('.tab-bar-item')).toHaveText(['Live', 'Guide', 'Settings']);
   await expect(page.locator('.account-avatar')).toHaveCount(0);
 });
 

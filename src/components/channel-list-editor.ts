@@ -33,7 +33,6 @@ interface ChannelListEditorOptions {
   onEnterManagement: () => void;
   onChannelsChanged: () => void;
   onEpgMappingChanged: () => void;
-  onEpgOffsetChanged: () => void;
   getCurrentGroup: () => ChannelGroupId;
   getCurrentPlaylist: () => string;
   setLocation: (group: ChannelGroupId, playlist: string) => void;
@@ -1129,7 +1128,6 @@ export class ChannelListEditor {
       Math.min(CONFIG.EPG.OFFSET_MAX_MINUTES, current + delta),
     );
     ChannelCustomizationService.setEpgOffsetDelta(key, next - source);
-    this.options.onEpgOffsetChanged();
     this.options.render();
   }
 
@@ -1137,7 +1135,6 @@ export class ChannelListEditor {
     const key = this.epgOffsetFor;
     if (!key) return;
     ChannelCustomizationService.setEpgOffsetDelta(key, null);
-    this.options.onEpgOffsetChanged();
     this.options.render();
   }
 

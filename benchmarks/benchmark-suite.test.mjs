@@ -65,9 +65,9 @@ describe('assertM3USearchBenchmark', () => {
   const report = warm => ({
     indexBuild: { workerStarted: true, built: 2 },
     indexBuildWarm: { workerStarted: true, ...warm },
-    renderedPrograms: 5,
+    renderedChannels: 5,
     renderedCatalogSections: 0,
-    sparseSearch: { channels: 1, programs: 1 },
+    sparseSearch: { channels: 1 },
   });
 
   it('only warns on the TV when a warm open rebuilt an unstored index', () => {

@@ -1315,8 +1315,13 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       this.clearContinueEntry(account.id, id);
       this.resume = this.visibleResume(account.id);
     } else {
-      StorageService.removeWatchlist(account.id, this.parentalKind, id);
+      this.removeWatchlistEntry(account.id, id);
     }
+  }
+
+  // A Watchlist tile's id is its entry, unless a subclass groups several under one tile.
+  protected removeWatchlistEntry(accountId: string, id: string): void {
+    StorageService.removeWatchlist(accountId, this.parentalKind, id);
   }
 
   // A Continue entry's id is its resume item, unless a subclass groups several under one tile.
@@ -1488,15 +1493,37 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     const items = StorageService.getHideArabic()
       ? loaded.filter(item => !hiddenAsArabic(this.itemName(item)))
       : loaded;
-    if (!ParentalControlService.concealing) return items;
-    return items.filter(item => !ParentalControlService.isConcealed(
+    if (!ParentalControlService.concealing) return this.collapseItems(items);
+    return this.collapseItems(items.filter(item => !ParentalControlService.isConcealed(
       catalogParentalRequest(this.parentalKind, {
         accountId: account.id,
         categoryId: this.itemCategoryId(item) || categoryId,
         name: this.itemName(item),
         id: this.itemId(item),
       }),
-    ));
+    )));
+  }
+
+  // A section whose titles come in several copies lists each title once.
+  protected collapseItems(items: I[]): I[] {
+    return items;
+  }
+
+  // The ids a mark on `id` covers: every copy of the title it stands for.
+  protected markIds(id: string): string[] {
+    return [id];
+  }
+
+  protected isWatched(id: string): boolean {
+    return this.markIds(id).some(copy => this.watchedIds.has(copy));
+  }
+
+  protected isHidden(id: string): boolean {
+    return this.markIds(id).some(copy => this.hiddenIds.has(copy));
+  }
+
+  protected collapseResume(entries: ResumeEntry[]): ResumeEntry[] {
+    return entries;
   }
 
   private setCategoryItems(categoryId: string, items: I[]): void {
@@ -1558,14 +1585,14 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     const account = this.account;
     if (!account) return false;
     const id = this.itemId(item);
-    const on = !(flag === 'watched' ? this.watchedIds : this.hiddenIds).has(id);
-    StorageService.setCatalogMark(account.id, this.parentalKind, id, { [flag]: on });
+    const on = !(flag === 'watched' ? this.isWatched(id) : this.isHidden(id));
+    StorageService.setCatalogMarks(account.id, this.parentalKind, this.markIds(id), { [flag]: on });
     this.refreshMarks();
     return on;
   }
 
   protected watchedBadge(id: string): Safe | '' {
-    return this.watchedIds.has(id)
+    return this.isWatched(id)
       ? html`<span class="catalog-watched-badge" title="${t('catalog.watched')}">${raw(CHECK_ICON)}</span>`
       : '';
   }
@@ -1617,8 +1644,8 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       ? this.sortedItems(cat.id).filter(item => this.hiddenIds.has(this.itemId(item)))
       : base;
     if (f.genre) items = items.filter(item => this.genresOf(item).indexOf(f.genre) >= 0);
-    if (f.show === 'watched') items = items.filter(item => this.watchedIds.has(this.itemId(item)));
-    if (f.show === 'unwatched') items = items.filter(item => !this.watchedIds.has(this.itemId(item)));
+    if (f.show === 'watched') items = items.filter(item => this.isWatched(this.itemId(item)));
+    if (f.show === 'unwatched') items = items.filter(item => !this.isWatched(this.itemId(item)));
     if (query) {
       const all = this.sortedItems(cat.id);
       let folded = this.foldedNames.get(all);
@@ -1759,10 +1786,10 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
   }
 
   private visibleResume(accountId: string): ResumeEntry[] {
-    return StorageService.getResumeList(accountId)
+    return this.collapseResume(StorageService.getResumeList(accountId)
       .filter(entry => entry.kind === this.resumeKind && !hiddenAsArabic(entry.name)
         && !isResumeConcealed(entry)
-        && !this.hiddenIds.has((this.resumeKind === 'vod' ? entry.itemId : entry.watchlistOwner?.itemId) ?? ''));
+        && !this.hiddenIds.has((this.resumeKind === 'vod' ? entry.itemId : entry.watchlistOwner?.itemId) ?? '')));
   }
 
   protected visibleWatchlist(kind: WatchlistKind): WatchlistEntry[] {

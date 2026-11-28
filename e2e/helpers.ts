@@ -213,6 +213,14 @@ export async function enterTab(
   await page.mouse.up();
 }
 
+// Live's own channel search, opened from the button in its header.
+export async function enterLiveSearch(page: Page): Promise<void> {
+  await enterTab(page, 'live');
+  await page.locator('#view-channels .channel-search-btn').click();
+  await expect(page.locator('.tab-bar-search.expanded')).toBeVisible();
+  await expect(page.locator('.tab-bar-search-input')).toHaveAttribute('placeholder', 'Search channels…');
+}
+
 // Both channel rows have a fixed height because their lists are virtualized, so
 // their two text lines overflow into the neighbouring row instead of growing it.
 // Returns the row's inner height and the height its text actually needs, adding

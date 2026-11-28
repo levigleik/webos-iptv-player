@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { VodItem } from '../types';
-import { alternativeVersions, movieVersionName, movieVersions, versionLabel, type MovieVersion } from './movie-versions';
+import {
+  alternativeVersions,
+  collapseMovieVersions,
+  latestMovieVersions,
+  movieVersionName,
+  movieVersions,
+  versionLabel,
+  type MovieVersion,
+} from './movie-versions';
 
 function vod(streamId: string, name: string, extra: Partial<VodItem> = {}): VodItem {
   return {
@@ -136,5 +144,68 @@ describe('alternativeVersions', () => {
     expect(ids(alternativeVersions(uhd, all))).toEqual(['4', '1', '2']);
     expect(ids(alternativeVersions(standard, all))).toEqual(['4', '3', '2']);
     expect(ids(alternativeVersions(subtitled, all))).toEqual(['1', '4', '3']);
+  });
+});
+
+describe('collapseMovieVersions', () => {
+  const names = (items: VodItem[]): string[] => items.map(item => `${item.streamId}:${item.name}`);
+
+  it('lists each movie once, at its first copy, as the copy without a tag', () => {
+    const list = [
+      vod('1', 'Alpha 4K'), vod('2', 'Bravo'), vod('3', 'Alpha [L]'), vod('4', 'Alpha'), vod('5', 'Charlie'),
+    ];
+    const { items, copies } = collapseMovieVersions(list);
+    expect(names(items)).toEqual(['4:Alpha', '2:Bravo', '5:Charlie']);
+    expect(items[0]).toBe(list[3]);
+    // Any copy's id finds the whole movie.
+    expect(copies.get('4')).toEqual(['1', '3', '4']);
+    expect(copies.get('1')).toEqual(['1', '3', '4']);
+    expect(copies.has('2')).toBe(false);
+  });
+
+  it('falls back to the subtitled copy, then 4K, named by the bare title', () => {
+    expect(names(collapseMovieVersions([vod('1', 'Alpha 4K'), vod('2', 'Alpha [L]')]).items))
+      .toEqual(['2:Alpha']);
+    expect(names(collapseMovieVersions([vod('1', 'Alpha 4K [HDR]'), vod('2', 'Alpha 4K')]).items))
+      .toEqual(['2:Alpha']);
+  });
+
+  it('keeps the name of a movie with a single copy', () => {
+    const only = vod('1', 'Alpha [L]');
+    expect(collapseMovieVersions([only]).items).toEqual([only]);
+  });
+
+  // The detail's Versions row offers no other copy for these, so none collapses.
+  it('keeps films of another year apart, and a copy whose year is unknown', () => {
+    expect(names(collapseMovieVersions([
+      vod('1', 'Alpha', { year: 1990 }), vod('2', 'Alpha [L]', { year: 2020 }),
+    ]).items)).toEqual(['1:Alpha', '2:Alpha [L]']);
+    expect(names(collapseMovieVersions([
+      vod('1', 'Alpha 4K', { year: 2020 }), vod('2', 'Alpha'),
+    ]).items)).toEqual(['1:Alpha 4K', '2:Alpha']);
+  });
+
+  it('collapses one copy per label, the newest, and lists the other repeats apart', () => {
+    const list = [
+      vod('1', 'Alpha'), vod('2', 'Alpha', { addedAt: 5 }), vod('3', 'Alpha [L]'), vod('4', 'Bravo'), vod('5', 'Bravo'),
+    ];
+    const { items, copies } = collapseMovieVersions(list);
+    expect(names(items)).toEqual(['1:Alpha', '2:Alpha', '4:Bravo', '5:Bravo']);
+    expect(copies.get('2')).toEqual(['2', '3']);
+    expect(copies.has('1')).toBe(false);
+  });
+
+  it('collapses a list once and shares the result', () => {
+    const list = [vod('1', 'Alpha 4K'), vod('2', 'Alpha')];
+    expect(collapseMovieVersions(list)).toBe(collapseMovieVersions(list));
+    expect(collapseMovieVersions(list.slice())).not.toBe(collapseMovieVersions(list));
+  });
+});
+
+describe('latestMovieVersions', () => {
+  it('keeps the first entry of each movie, newest first', () => {
+    expect(latestMovieVersions([
+      { name: 'Alpha [L]', id: 1 }, { name: 'Bravo', id: 2 }, { name: 'Alpha', id: 3 },
+    ]).map(entry => entry.id)).toEqual([1, 2]);
   });
 });

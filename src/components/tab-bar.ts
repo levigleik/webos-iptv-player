@@ -33,14 +33,14 @@ export const SECTIONS = [
   { id: 'live', labelKey: 'nav.live', view: 'channels', xtreamOnly: false },
   { id: 'epg', labelKey: 'nav.epg', view: 'epg', xtreamOnly: false },
   { id: 'settings', labelKey: 'nav.settings', view: 'settings', xtreamOnly: false },
-  { id: 'search', labelKey: 'nav.search', view: 'search', xtreamOnly: false },
+  { id: 'search', labelKey: 'nav.search', view: 'search', xtreamOnly: true },
 ] as const;
 
 export type Section = typeof SECTIONS[number]['id'];
 type SectionDef = typeof SECTIONS[number];
 
-// Xtream accounts get the full set; M3U-only accounts have no VOD/series catalog,
-// so they see Live, Guide, Settings and Search only.
+// Xtream accounts get the full set; M3U-only accounts have no VOD/series catalog
+// for Search to look through, so they see Live, Guide and Settings only.
 const FULL_SECTIONS: readonly SectionDef[] = SECTIONS;
 const LITE_SECTIONS: readonly SectionDef[] = SECTIONS.filter((s) => !s.xtreamOnly);
 
@@ -515,7 +515,8 @@ export class TabBar {
     log.debug('Search box expanded', 'event=search.box.expanded', `mode=${mode}`, `scope=${scope}`);
     this.searchFor = scope;
     this.active = 'search';
-    this.focusIndex = this.sections.findIndex((s) => s.id === 'search');
+    // Live opens the box even where the menu lists no Search.
+    this.focusIndex = Math.max(0, this.sections.findIndex((s) => s.id === 'search'));
     this.searchExpanded = true;
     this.setFocused(true);
     this.render();
@@ -589,9 +590,8 @@ export class TabBar {
     if (this.searchExpanded && this.searchFor === 'catalog') return t('search.catalog');
     if (this.searchExpanded && this.searchFor === 'vod') return t('search.movies');
     if (this.searchExpanded && this.searchFor === 'series') return t('search.series');
-    return this.hasXtream
-      ? t('search.all')
-      : t('search.channels');
+    if (this.searchExpanded && this.searchFor === 'live') return t('search.channels');
+    return t('search.catalog');
   }
 
   private ensureEl(): void {

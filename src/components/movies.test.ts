@@ -33,6 +33,12 @@ const { catalogMock, storageMock, watchlistState, toastMock, tmdbMock, mp4Mock }
         flags: { watched?: boolean; hidden?: boolean }) => {
         watchlistState.marks[`${kind}|${itemId}`] = { ...watchlistState.marks[`${kind}|${itemId}`], ...flags };
       }),
+      setCatalogMarks: vi.fn((_accountId: string, kind: string, itemIds: string[],
+        flags: { watched?: boolean; hidden?: boolean }) => {
+        for (const itemId of itemIds) {
+          watchlistState.marks[`${kind}|${itemId}`] = { ...watchlistState.marks[`${kind}|${itemId}`], ...flags };
+        }
+      }),
       isWatched: vi.fn(() => false),
       getResume: vi.fn((): ResumeEntry | null => null),
       clearResume: vi.fn(),
@@ -558,6 +564,27 @@ describe('Movies browse + grid', () => {
     expect(hero.style.backgroundImage).toContain('p1.jpg');
   });
 
+  it('lists a movie\'s copies once, as the copy without a tag under its bare title', async () => {
+    await openWith([{ id: '1', name: 'Cat A' }], [
+      vod('10', 'Alpha 4K'), vod('11', 'Bravo'), vod('12', 'Alpha [L]'), vod('13', 'Alpha'),
+      vod('20', 'Charlie 4K'), vod('21', 'Charlie [L]'),
+    ]);
+    const tiles = Array.from(container.querySelectorAll<HTMLElement>('[data-rail-key="cat:1"] .catalog-tile'))
+      .map(el => `${el.dataset.itemId ?? ''}:${el.querySelector('.catalog-tile-name')?.textContent ?? ''}`);
+    expect(tiles).toEqual(['13:Alpha', '11:Bravo', '21:Charlie']);
+  });
+
+  it('shows one Continue tile per movie: the copy watched last, with its own progress', async () => {
+    storageMock.getResumeList.mockReturnValue([
+      { accountId: 'x1', kind: 'vod', itemId: '12', name: 'Alpha [L]', poster: '', ext: 'mp4', position: 300, duration: 6000, updatedAt: 3 },
+      { accountId: 'x1', kind: 'vod', itemId: '13', name: 'Alpha', poster: '', ext: 'mp4', position: 100, duration: 6000, updatedAt: 2 },
+      { accountId: 'x1', kind: 'vod', itemId: '11', name: 'Bravo', poster: '', ext: 'mp4', position: 100, duration: 6000, updatedAt: 1 },
+    ]);
+    await openWith();
+    const tiles = Array.from(container.querySelectorAll<HTMLElement>('[data-rail-key="continue"] .catalog-tile'));
+    expect(tiles.map(el => el.querySelector('.catalog-tile-name')?.textContent)).toEqual(['Alpha [L]', 'Bravo']);
+  });
+
   it('shows a Continue rail from the resume list', async () => {
     const { StorageService } = await import('../services/storage-service');
     (StorageService.getResumeList as ReturnType<typeof vi.fn>).mockReturnValue([
@@ -722,7 +749,7 @@ describe('Movies browse + grid', () => {
       await view.openItem(account, titles[1], vi.fn());
       view.focusScope.track(JSON.stringify(['detail', '', 'hide']));
       view.handleAction('select');
-      expect(storageMock.setCatalogMark).toHaveBeenCalledWith('x1', 'vod', '11', { hidden: true });
+      expect(storageMock.setCatalogMarks).toHaveBeenCalledWith('x1', 'vod', ['11'], { hidden: true });
       expect(container.querySelector('.movies-detail [data-action="hide"]')?.textContent).toContain('Unhide');
 
       await view.open(account);
@@ -732,6 +759,25 @@ describe('Movies browse + grid', () => {
       container.querySelector<HTMLElement>('.catalog-layer-grid [data-catalog-tool="filters"]')!.click();
       pickOption(view, 'movies-grid-show', 'hidden');
       expect(names()).toEqual(['Bravo']);
+    });
+
+    it('hides and marks every copy of a movie from its detail', async () => {
+      catalogMock.loadVodInfo.mockResolvedValue(null);
+      const { view } = await openWith([{ id: '1', name: 'Cat A' }], [
+        vod('10', 'Alpha 4K'), vod('13', 'Alpha'), vod('11', 'Bravo'),
+      ]);
+      await view.openItem(account, vod('13', 'Alpha'), vi.fn());
+      view.focusScope.track(JSON.stringify(['detail', '', 'watched']));
+      view.handleAction('select');
+      expect(watchlistState.marks['vod|10']).toMatchObject({ watched: true });
+      expect(watchlistState.marks['vod|13']).toMatchObject({ watched: true });
+      view.focusScope.track(JSON.stringify(['detail', '', 'hide']));
+      view.handleAction('select');
+      expect(storageMock.setCatalogMarks).toHaveBeenLastCalledWith('x1', 'vod', ['13', '10'], { hidden: true });
+
+      await view.open(account);
+      expect(Array.from(container.querySelectorAll('[data-rail-key="cat:1"] .catalog-tile-name'))
+        .map(el => el.textContent)).toEqual(['Bravo']);
     });
 
     it('keeps the ring on the search box while it has the caret, then follows the pointer', async () => {
@@ -936,7 +982,7 @@ describe('Movies browse + grid', () => {
       await view.openItem(account, titles[0], vi.fn());
       view.focusScope.track(JSON.stringify(['detail', '', 'watched']));
       view.handleAction('select');
-      expect(storageMock.setCatalogMark).toHaveBeenCalledWith('x1', 'vod', '10', { watched: true });
+      expect(storageMock.setCatalogMarks).toHaveBeenCalledWith('x1', 'vod', ['10'], { watched: true });
       expect(storageMock.clearResume).toHaveBeenCalledWith('x1', 'vod', '10');
       expect(container.querySelector('.movies-detail [data-action="watched"]')?.textContent)
         .toContain('Mark as not watched');
@@ -2801,5 +2847,86 @@ describe('Movies detail animations', () => {
     view.handleAction('back');
     await openTile(view, '11');
     expect(container.querySelector<HTMLElement>('.movies-detail')?.dataset.key).not.toBe(firstKey);
+  });
+});
+
+describe('Movies copies as one movie', () => {
+  const copies = [vod('30', 'Echo'), vod('31', 'Echo 4K'), vod('32', 'Foxtrot')];
+  const detailAction = (action: string) => container.querySelector<HTMLElement>(`.movies-detail [data-action="${action}"]`);
+
+  beforeEach(() => {
+    catalogMock.loadVodInfo.mockResolvedValue(null);
+  });
+
+  it('counts a movie watched when any copy is, from any copy\'s tile', async () => {
+    watchlistState.marks['vod|31'] = { watched: true };
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], copies);
+    expect(container.querySelector('[data-rail-key="cat:1"] .catalog-tile[data-item-id="30"] .catalog-watched-badge'))
+      .not.toBeNull();
+    // A Continue tile of the other copy finds the movie through its own id too.
+    watchlistState.marks = { 'vod|30': { watched: true } };
+    storageMock.getResumeList.mockReturnValue([
+      { accountId: 'x1', kind: 'vod', itemId: '31', name: 'Echo 4K', poster: '', ext: 'mp4', position: 100, duration: 6000, updatedAt: 1 },
+    ]);
+    await view.open(account);
+    expect(container.querySelector('[data-rail-key="continue"] .catalog-tile[data-item-id="31"] .catalog-watched-badge'))
+      .not.toBeNull();
+  });
+
+  it('marks every copy a detail\'s Versions row brings, even when marked before it loaded', async () => {
+    let resolveNamesakes: (items: VodItem[] | null) => void = () => {};
+    catalogMock.loadMovieNamesakes.mockImplementationOnce(
+      () => new Promise<VodItem[] | null>(resolve => { resolveNamesakes = resolve; }),
+    );
+    const { view } = await openWith([{ id: '2', name: 'Cat B' }], [vod('32', 'Foxtrot', '2')]);
+    await view.openItem(account, vod('30', 'Echo'), vi.fn());
+    view.focusScope.track(JSON.stringify(['detail', '', 'hide']));
+    view.handleAction('select');
+    expect(watchlistState.marks['vod|30']).toMatchObject({ hidden: true });
+    expect(watchlistState.marks['vod|31']).toBeUndefined();
+
+    resolveNamesakes([vod('30', 'Echo'), vod('31', 'Echo 4K')]);
+    await vi.waitFor(() => expect(watchlistState.marks['vod|31']).toMatchObject({ hidden: true }));
+  });
+
+  it('keeps a movie on the Watchlist across its copies, and removes it whole', async () => {
+    catalogMock.loadMovieNamesakes.mockImplementation(async () => copies.slice(0, 2));
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], copies);
+    await view.openItem(account, copies[0], vi.fn());
+    await vi.waitFor(() => expect(container.querySelectorAll('.detail-versions [data-version]')).toHaveLength(2));
+    const unlisted = detailAction('watchlist')?.textContent;
+    view.focusScope.track(JSON.stringify(['detail', '', 'watchlist']));
+    view.handleAction('select');
+    expect(watchlistState.entries.map(entry => entry.itemId)).toEqual(['30']);
+    const listed = detailAction('watchlist')?.textContent;
+    expect(listed).not.toBe(unlisted);
+
+    view.focusScope.track(JSON.stringify(['detail', '', 'version:31']));
+    view.handleAction('select');
+    await vi.waitFor(() => expect(container.querySelector('.detail-versions .active')?.getAttribute('data-version')).toBe('31'));
+    expect(detailAction('watchlist')?.textContent).toBe(listed);
+    view.focusScope.track(JSON.stringify(['detail', '', 'watchlist']));
+    view.handleAction('select');
+    expect(watchlistState.entries).toEqual([]);
+  });
+
+  it('removes every copy of a movie from the Watchlist rail and plays the next movie after it', async () => {
+    watchlistState.entries = [
+      { accountId: 'x1', kind: 'vod', itemId: '31', name: 'Echo 4K', poster: '', rating: '', categoryId: '1', containerExtension: 'mp4', addedAt: 3 },
+      { accountId: 'x1', kind: 'vod', itemId: '30', name: 'Echo', poster: '', rating: '', categoryId: '1', containerExtension: 'mp4', addedAt: 2 },
+      { accountId: 'x1', kind: 'vod', itemId: '32', name: 'Foxtrot', poster: '', rating: '', categoryId: '1', containerExtension: 'mp4', addedAt: 1 },
+    ];
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], copies);
+    const listed = () => Array.from(container.querySelectorAll<HTMLElement>('[data-rail-key="watchlist"] .catalog-tile'))
+      .map(el => el.dataset.itemId);
+    expect(listed()).toEqual(['31', '32']);
+    const internals = view as unknown as {
+      movieWatchlistQueue(id: string): Array<{ itemId: string }>;
+      removeWatchlistEntry(accountId: string, id: string): void;
+    };
+    expect(internals.movieWatchlistQueue('31').map(item => item.itemId)).toEqual(['32']);
+
+    internals.removeWatchlistEntry('x1', '31');
+    expect(watchlistState.entries.map(entry => entry.itemId)).toEqual(['32']);
   });
 });

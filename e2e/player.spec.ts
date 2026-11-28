@@ -9,6 +9,7 @@ import {
   neuterVideo,
   measureRowTextFit,
   enterTab,
+  enterLiveSearch,
   SEARCH_M3U,
   pressStepsAndReadPlayer,
   seedPointer,
@@ -1310,7 +1311,7 @@ test('a press swallowed by the search box is still logged, without its code',
 
     await pressRemoteBack(page);
     await liveLoaded(page);
-    await enterTab(page, 'search');
+    await enterLiveSearch(page);
     await page.locator('.tab-bar-search-input').press('7');
 
     // The digit reaches the query, so its code must stay out of the report.

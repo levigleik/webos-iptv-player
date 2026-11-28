@@ -15,6 +15,7 @@ import {
   catalogParentalRequest, isResumeConcealed, ParentalControlService,
 } from '../services/parental-control';
 import { sortCatalogItems } from '../utils/catalog-sort';
+import { collapseMovieVersions, latestMovieVersions } from '../utils/movie-versions';
 import { lockBadge } from './parental-badge';
 import { SEARCH_ICON, SEE_ALL_ICON } from './icons';
 import { CONFIG } from '../config';
@@ -243,7 +244,9 @@ export class Home {
     const resume = StorageService.getResumeList(account.id).filter(entry => !isResumeConcealed(entry));
     const tiles: HomeTile[] = [];
     if (kind === 'vod') {
-      resume.filter(entry => entry.kind === 'vod').forEach(entry => tiles.push(this.resumeMovie(account, entry)));
+      // One tile per film: the copy watched last, with its own place.
+      latestMovieVersions(resume.filter(entry => entry.kind === 'vod'))
+        .forEach(entry => tiles.push(this.resumeMovie(account, entry)));
     } else {
       const seen: Record<string, true> = {};
       for (const entry of resume) {
@@ -342,8 +345,8 @@ export class Home {
     const categoryId = rail.categoryId;
     rail.state = 'loading';
     const tiles: Promise<HomeTile[]> = rail.kind === 'vod'
-      ? loadVodStreams(account, categoryId, signal).then(items => this.sorted('vod', items
-        .filter(vod => this.itemVisible('vod', vod.categoryId || categoryId, vod.streamId, vod.name)))
+      ? loadVodStreams(account, categoryId, signal).then(items => this.sorted('vod', collapseMovieVersions(items
+        .filter(vod => this.itemVisible('vod', vod.categoryId || categoryId, vod.streamId, vod.name))).items)
         .map(vod => this.movieTile(account, vod)))
       : loadSeries(account, categoryId, signal).then(items => this.sorted('series', items
         .filter(series => this.itemVisible('series', series.categoryId || categoryId, series.seriesId, series.name)))

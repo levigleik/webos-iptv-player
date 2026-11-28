@@ -28,21 +28,6 @@ interface SourceState {
   /** The data came from a parser that reads program catch-up ids. */
   catchupIdsKnown: boolean;
   mappingIndex?: PreparedEpgMappingSearchEntry[];
-  /** Timestamp of the epg-cache record holding `data`'s programme arrays. */
-  cacheTimestamp?: number;
-}
-
-/** Where a channel's programmes live in the epg-cache store. */
-export interface ProgrammeCacheOrigin {
-  url: string;
-  id: string;
-  timestamp: number;
-}
-
-interface ProgrammeOrigin {
-  url: string;
-  id: string;
-  state: SourceState;
 }
 
 /** A loaded source as the last index rebuild saw it, by encoded URL. */
@@ -58,7 +43,6 @@ interface IndexedSource {
 interface DerivedEntry {
   channel: EpgChannel | undefined;
   programmes: Programme[];
-  origin: ProgrammeOrigin | null;
 }
 
 function ownValue<T>(record: Record<string, T> | null, key: string): T | undefined {
@@ -371,16 +355,10 @@ class EpgServiceImpl {
   private revision = 0;
   private resetEpoch = 0;
   private mappingRevisionValue = 0;
-  private guideRevisionValue = 0;
   private lastIdleKey = '';
 
   get mappingRevision(): number {
     return this.mappingRevisionValue;
-  }
-
-  /** Changes whenever the published guide is replaced or cleared. */
-  get guideRevision(): number {
-    return this.guideRevisionValue;
   }
 
   getProgrammes(channelId: string): Programme[] | null {
@@ -427,7 +405,6 @@ class EpgServiceImpl {
   reset(): void {
     this.resetEpoch++;
     this.revision++;
-    this.guideRevisionValue++;
     this.indexedSources = new Map();
     this.derivedEntries.clear();
     this.tzOffsetMinutes = null;
@@ -685,25 +662,6 @@ class EpgServiceImpl {
     return baseId ? this.applyChannelOffset(channel, baseId, override) : null;
   }
 
-  // A time shift copies programmes without touching their text, so a shifted
-  // or per-channel-offset list still matches its cached source list.
-  programmeCacheOrigin(channelId: string): ProgrammeCacheOrigin | null {
-    const origin = this.originOf(channelId);
-    const timestamp = origin?.state.cacheTimestamp;
-    if (!origin || timestamp === undefined) return null;
-    return { url: origin.url, id: origin.id, timestamp };
-  }
-
-  /** The epg-cache records the loaded guide came from, for the Search index prewarm. */
-  getProgrammeCacheRecords(): Array<{ url: string; timestamp: number }> {
-    const records: Array<{ url: string; timestamp: number }> = [];
-    for (const source of this.sources) {
-      const timestamp = this.states.get(source.url)?.cacheTimestamp;
-      if (timestamp !== undefined) records.push({ url: source.url, timestamp });
-    }
-    return records;
-  }
-
   getSourceOffsetMinutes(channel: Channel): number {
     const override = ChannelCustomizationService.overrideFor(channelKey(channel));
     const baseId = this.findBaseChannelId(channel, override);
@@ -768,7 +726,6 @@ class EpgServiceImpl {
     this.derivedEntries.set(id, {
       channel: guideChannel,
       programmes: shifted,
-      origin: this.originOf(baseId),
     });
     this.timeIndexes.set(id, { source: shifted, index: new EpgTimeIndex(shifted) });
     this.derivedOffsets.set(key, { id, baseId, minutes });
@@ -974,7 +931,6 @@ class EpgServiceImpl {
       timestamp: cached.timestamp,
       needsRefresh: !hasTzField || !idsCovered || !hasChannelCatalog || !covered,
       catchupIdsKnown: idsCovered,
-      cacheTimestamp: cached.timestamp,
     }, revision);
     if (!stored) return 'missing';
     const fresh = (refreshIntervalMs === null || age < refreshIntervalMs)
@@ -1073,18 +1029,13 @@ class EpgServiceImpl {
           'hint=hide the channels you do not watch',
         );
       } else if (programmeCount > 0) {
-        const cachedAt = Date.now();
-        const stored = await setCachedEpg(
+        await setCachedEpg(
           source.url,
           result,
           serializeFilter(filter),
-          cachedAt,
+          Date.now(),
           StorageService.getEpgRefreshIntervalMs(),
         );
-        if (stored) {
-          state.cacheTimestamp = cachedAt;
-          for (const listener of epgWriteListeners) listener(source.url);
-        }
       } else {
         log.warn('EPG has 0 programmes — not caching:', source.url);
       }
@@ -1242,7 +1193,6 @@ class EpgServiceImpl {
     // map: a large guide made that the longest task of a load.
     this.indexedSources = new Map();
     this.derivedEntries.clear();
-    this.guideRevisionValue++;
     this.timeIndexes.clear();
     this.derivedOffsets.clear();
     this.tzOffsetMinutes = null;
@@ -1311,14 +1261,6 @@ class EpgServiceImpl {
     return at ? ownValue(at.entry.state.data.channels, at.id) : undefined;
   }
 
-  private originOf(key: string): ProgrammeOrigin | null {
-    const derived = this.derivedEntries.get(key);
-    if (derived) return derived.origin;
-    const at = this.locate(key);
-    if (!at || !ownValue(at.entry.state.data.programmes, at.id)) return null;
-    return { url: at.entry.source.url, id: at.id, state: at.entry.state };
-  }
-
   private sourceOffsetOf(key: string): number {
     if (this.derivedEntries.has(key)) return 0;
     const at = this.locate(key);
@@ -1352,17 +1294,6 @@ class EpgServiceImpl {
     });
     return found;
   }
-}
-
-const epgWriteListeners: Array<(url: string) => void> = [];
-
-/** Called once a fetched guide is stored, after its cache record is known. */
-export function onEpgCacheWritten(listener: (url: string) => void): () => void {
-  epgWriteListeners.push(listener);
-  return () => {
-    const index = epgWriteListeners.indexOf(listener);
-    if (index >= 0) epgWriteListeners.splice(index, 1);
-  };
 }
 
 export const EpgService = new EpgServiceImpl();

@@ -27,6 +27,7 @@ import {
   migrateLegacyStreamMimeCache,
   onPlaylistCacheWritten,
   reserveSearchIndex,
+  dropRetiredSearchIndexes,
   settleSearchIndex,
   playlistCacheToken,
   scheduleCachedPlaylist,
@@ -812,7 +813,6 @@ describe('idb-cache', () => {
 
     expect(isPackedEpg(raw?.data)).toBe(true);
     expect((await getCachedEpg('http://host/e'))?.data).toEqual(data);
-    expect(buildSourceIndex(record, raw)).toMatchObject({ length: 1, runIds: ['ch1'] });
 
   });
 
@@ -1848,6 +1848,23 @@ ${'x'.repeat(1024)}`);
       const tx = db.transaction(SEARCH_INDEX_STORE, 'readonly');
       return await requestResult(tx.objectStore(SEARCH_INDEX_STORE).getAllKeys()) as string[];
     }
+
+    it('drops the guide indexes Search no longer reads, and only those', async () => {
+      await setCachedEpg('http://host/e', { channels: {}, programmes: {} }, null, 5, null);
+      await flushCacheWrites();
+      const guide = { key: 'epg-cache|http://host/e|5|v1', prefix: 'epg-cache|http://host/e|', bytes: MiB };
+      const guideReservation = await reserveSearchIndex(guide);
+      await writeIndex(guide.key, guideReservation!.fields);
+      await writeIndex('epg-cache|http://host/f|1|v1');
+      const kept = candidate('x1|vod_all', MiB);
+      const keptReservation = await reserveSearchIndex(kept);
+      await writeIndex(kept.key, keptReservation!.fields);
+      expect((await getCacheUsage()).categories.search.entries).toBe(2);
+
+      expect(await dropRetiredSearchIndexes()).toBe(1);
+      expect(await storedIndexKeys()).toEqual([kept.key]);
+      expect((await getCacheUsage()).categories.search).toEqual({ bytes: MiB, entries: 1 });
+    });
 
     it('accounts for a reserved index in its own category', async () => {
       const reservation = await reserveSearchIndex(candidate('x1|vod_all', MiB));

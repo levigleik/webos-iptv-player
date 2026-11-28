@@ -68,13 +68,6 @@
   min-height: 0;
   max-height: none;
 }
-.search-lists-mixed .search-channels {
-  flex-shrink: 0;
-  max-height: 462px;
-}
-.search-lists-mixed .search-channels .search-virtual-scroll {
-  max-height: 420px;
-}
 .search-virtual-list-spacer,
 .search-virtual-rail-spacer {
   position: relative;
@@ -86,26 +79,19 @@
   box-sizing: border-box;
 }
 /* Rail cells are absolutely positioned, so the spacer carries the row height:
-   poster tile (330 + 10 margin + 31 name line) by default, and the shorter
-   landscape channel tile (124 logo) for the channel rail. */
+   poster tile (330 + 10 margin + 31 name line). */
 .search-virtual-rail-spacer {
   flex: 0 0 auto;
   height: 371px;
 }
-.search-channel-rail .search-virtual-rail-spacer { height: 165px; }
 .search-virtual-rail-cell {
   position: absolute;
   top: 0;
   width: 220px;
 }
 
-/* Channel results carry 16:9-ish logos, not portrait posters — use a landscape
-   box and contain the logo so it isn't cropped. */
-.search-channel-tile .catalog-poster-wrap { height: 124px; }
-.search-channel-tile .catalog-poster { object-fit: contain; }
-
-/* M3U-only Search: a vertical list of channel rows (Xtream uses the poster
-   rails above). */
+/* Live's Search: a vertical list of channel rows (movies and series use the
+   poster rails above). */
 .search-list {
   display: flex;
   flex-direction: column;
@@ -144,66 +130,6 @@
 .search-row-name {
   font-size: 30px;
   color: var(--text-primary);
-}
-
-.search-programs { margin: 0 0 28px; }
-.search-program-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.search-program-row {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  min-height: 72px;
-  padding: 12px 20px;
-  border: 2px solid transparent;
-  border-radius: 8px;
-  background: var(--catalog-surface);
-  cursor: pointer;
-}
-.search-program-row.focused {
-  border-color: var(--focus-ring);
-  background: var(--bg-tertiary);
-}
-.search-program-time {
-  width: 150px;
-  flex: none;
-  font-size: 21px;
-  line-height: 1.35;
-  color: var(--text-secondary);
-}
-.search-program-body {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.search-program-title {
-  overflow: hidden;
-  font-size: 28px;
-  color: var(--text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.search-program-channel {
-  overflow: hidden;
-  margin-top: 4px;
-  font-size: 21px;
-  color: var(--text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.search-program-action {
-  flex: none;
-  padding: 8px 14px;
-  border-radius: 6px;
-  font-size: 20px;
-  color: var(--text-primary);
-  background: var(--catalog-control);
-}
-.search-program-row.state-live .search-program-action {
-  color: #fff;
-  background: var(--accent);
 }
 
 /* Recent searches: a translucent panel hung from the empty search box over

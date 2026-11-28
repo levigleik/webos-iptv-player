@@ -77,10 +77,9 @@ Measured on the NANO866NA with a large panel and the guide off:
 
 ### Turn the guide off per account
 
-The program guide's search index can take over 300 MB for a large panel,
-enough to crash the TV with Search loaded. Each Xtream account in
-**Settings** now has a **Program Guide** switch. Turning it off stops downloading
-and indexing that account's guide. Changing it reloads only the guide, not
+A large panel's program guide takes a lot of the TV's memory. Each Xtream
+account in **Settings** now has a **Program Guide** switch. Turning it off
+stops downloading that account's guide. Changing it reloads only the guide, not
 the channels or catalogs.
 
 ### Hide Arabic titles
@@ -178,7 +177,7 @@ nothing.
 
 **Navigation**
 
-- **Search** — across channels, EPG programs, movies, and series, with direct live, catch-up, and reminder actions; recent searches drop down under the search box for one-press repeat searches; the search index is prebuilt in the background and cached, so Search is ready almost instantly
+- **Search** — movies and series from the menu, and channels from the Live tab's own search; recent searches drop down under the search box for one-press repeat searches; the search index is prebuilt in the background and cached, so Search is ready almost instantly
 - **Channel sidebar** — switch channels over the video with current-program info, organized by group
 - **Channel customization** — reorder, hide, rename, regroup, manage favorites, and correct per-channel EPG matching or timing
 - **Auto-play and genre group icons** for faster browsing

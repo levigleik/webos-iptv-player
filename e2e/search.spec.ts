@@ -5,7 +5,7 @@ import {
   routeLiveManifest,
   SAMPLE_M3U,
   enterTab,
-  readUserDataStore,
+  enterLiveSearch,
 } from './helpers';
 
 function xmltvDate(date: Date): string {
@@ -74,68 +74,60 @@ async function enterSearch(page: import('@playwright/test').Page): Promise<void>
   await expect(page.locator('.tab-bar-search.expanded')).toBeVisible();
 }
 
-test('M3U channel results retain visible space above matching programmes', async ({ page }) => {
-  const start = new Date(Date.now() + 60 * 60 * 1000);
-  const stop = new Date(start.getTime() + 60 * 60 * 1000);
-  const epg = `<tv>
-    <channel id="one"><display-name>Channel One</display-name></channel>
-    <programme channel="one" start="${xmltvDate(start)}" stop="${xmltvDate(stop)}">
-      <title>Programme One</title>
-    </programme>
-  </tv>`;
+test('an M3U-only account has no Search tab and searches its channels from Live', async ({ page }) => {
   await page.route('**/playlist.m3u', (route) =>
     route.fulfill({ status: 200, contentType: 'application/x-mpegurl', body: SAMPLE_M3U }));
-  await page.route('**/guide.xml', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/xml', body: epg }));
   await page.addInitScript(() => {
     localStorage.setItem('iptv_playlists', JSON.stringify([
       { name: 'P', url: 'http://host/playlist.m3u' },
     ]));
-    localStorage.setItem('iptv_epg_url', JSON.stringify('http://host/guide.xml'));
   });
   await page.goto('/');
   await liveLoaded(page);
-  await enterSearch(page);
-  await page.locator('.tab-bar-search-input').fill('one');
+  await expect(page.locator('.tab-bar-item[data-section="live"]')).toHaveCount(1);
+  await expect(page.locator('.tab-bar-item[data-section="search"]')).toHaveCount(0);
 
-  const channel = page.locator('#view-search .search-channel-row').first();
-  const programme = page.locator('#view-search .search-program-row').first();
-  await expect(channel).toContainText('Channel One');
-  await expect(programme).toContainText('Programme One');
-  await expect.poll(async () => {
-    const channelBox = await channel.boundingBox();
-    const programmeBox = await programme.boundingBox();
-    if (!channelBox || !programmeBox) return false;
-    return channelBox.height >= 80
-      && channelBox.y + channelBox.height <= programmeBox.y;
-  }).toBe(true);
+  await enterLiveSearch(page);
+  await page.locator('.tab-bar-search-input').fill('one');
+  await expect(page.locator('#view-search .search-channel-row').first()).toContainText('Channel One');
 });
 
-test('unified search matches channels, movies, and series; a channel result plays', async ({ page }) => {
+test('the menu search matches movies and series, never channels', async ({ page }) => {
   await seedSearch(page);
   await routeLiveManifest(page);
   await page.goto('/');
   await liveLoaded(page);
   await enterSearch(page);
+  await expect(page.locator('.tab-bar-search-input')).toHaveAttribute('placeholder', 'Search movies and series…');
 
-  // One query matches "Channel One" (live, from SAMPLE_M3U), "Movie One", and
-  // "Series One". The catalogs load asynchronously on open, so the movie/series
-  // groups appear once loaded; the assertions retry until then.
+  // "one" also names "Channel One" (SAMPLE_M3U) and its guide's program.
   await page.locator('.tab-bar-search-input').fill('one');
-  await expect(page.locator('#view-search .catalog-tile[data-channel-index="0"]')).toContainText('Channel One');
   await expect(page.locator('#view-search .catalog-tile[data-stream-id="10"]')).toContainText('Movie One');
   await expect(page.locator('#view-search .catalog-tile[data-series-id="1"]')).toContainText('Series One');
+  await expect(page.locator('#view-search [data-channel-index]')).toHaveCount(0);
+  await page.locator('.tab-bar-search-input').fill('report');
+  await expect(page.locator('#view-search .search-empty')).toHaveText('No results found.');
+});
 
-  // Hand off from the tab-bar box to the results (Down), then focus the channel
-  // tile via a bubbling nav:hover before OK.
+test('Live search matches channels only; a channel result plays', async ({ page }) => {
+  await seedSearch(page);
+  await routeLiveManifest(page);
+  await page.goto('/');
+  await liveLoaded(page);
+  await enterLiveSearch(page);
+
+  await page.locator('.tab-bar-search-input').fill('one');
+  const channel = page.locator('#view-search .search-channel-row[data-channel-index="0"]');
+  await expect(channel).toContainText('Channel One');
+  await expect(page.locator('#view-search .catalog-tile')).toHaveCount(0);
+
   await page.locator('.tab-bar-search-input').press('ArrowDown');
-  await page.locator('#view-search .catalog-tile[data-channel-index="0"]')
-    .evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
+  await channel.evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
   await page.keyboard.press('Enter');
   await expect(page.locator('#view-player')).toBeVisible();
 });
 
-test('a query typed while the catalog indexes shows partial results, then all', async ({ page }) => {
+test('a query typed while the catalog indexes waits for it, then shows the catalog', async ({ page }) => {
   await seedSearch(page);
   let releaseCatalog!: () => void;
   const catalogHeld = new Promise<void>((resolve) => { releaseCatalog = resolve; });
@@ -148,22 +140,15 @@ test('a query typed while the catalog indexes shows partial results, then all', 
   await enterSearch(page);
 
   await page.locator('.tab-bar-search-input').fill('one');
-  // Channels answer while the catalog still indexes, with a loading note.
-  const loadingMore = page.locator('#view-search .search-loading-more');
-  await expect(page.locator('#view-search .catalog-tile[data-channel-index="0"]')).toContainText('Channel One');
-  await expect(loadingMore).toBeVisible();
-  await expect(page.locator('#view-search .catalog-tile[data-stream-id]')).toHaveCount(0);
-  // A query with no partial answer yet says the index is still preparing.
+  // Channels are indexed already, but the menu's search shows none of them.
   const hint = page.locator('#view-search .search-results .search-empty');
-  await page.locator('.tab-bar-search-input').fill('zzz');
   await expect(hint).toHaveText('Preparing search…');
-  await page.locator('.tab-bar-search-input').fill('one');
+  await expect(page.locator('#view-search [data-channel-index]')).toHaveCount(0);
 
   releaseCatalog();
   await expect(page.locator('#view-search .catalog-tile[data-stream-id="10"]')).toContainText('Movie One');
-  await expect(page.locator('#view-search .catalog-tile[data-channel-index="0"]')).toContainText('Channel One');
   await expect(page.locator('#view-search .search-empty')).toHaveCount(0);
-  await expect(loadingMore).toHaveCount(0);
+  await expect(page.locator('#view-search .search-loading-more')).toHaveCount(0);
 });
 
 test('a wide virtual search rail keeps its full scrollable width', async ({ page }) => {
@@ -195,28 +180,6 @@ test('a wide virtual search rail keeps its full scrollable width', async ({ page
   // Past 2^23px a scroll offset is float-rounded, so allow 1px either way.
   expect(Math.abs(metrics.scrollLeft - (metrics.scrollWidth - metrics.clientWidth)))
     .toBeLessThanOrEqual(1);
-});
-
-test('program search shows XMLTV metadata and toggles a future reminder', async ({ page }) => {
-  await seedSearch(page);
-  await page.goto('/');
-  await liveLoaded(page);
-  await enterSearch(page);
-
-  await page.locator('.tab-bar-search-input').fill('report');
-  const result = page.locator('#view-search .search-program-row');
-  await expect(result).toContainText('Future Report');
-  await expect(result).toContainText('Channel One');
-  await expect(result).toContainText('Set reminder');
-  // Only the poster rails bleed; a list keeps both screen margins.
-  const box = await result.boundingBox();
-  expect(Math.round(box!.x)).toBe(80);
-  expect(Math.round(1920 - box!.x - box!.width)).toBe(80);
-
-  await result.click();
-  await expect(result).toContainText('Reminder set');
-  await expect.poll(async () =>
-    (await readUserDataStore(page, 'reminders')).length).toBe(1);
 });
 
 test('a movie search result deep-links into its Movies detail and Back returns to Search', async ({ page }) => {
@@ -535,12 +498,12 @@ test('opening a search result records the query as a recent search', async ({ pa
   await liveLoaded(page);
   await enterSearch(page);
   await page.locator('.tab-bar-search-input').fill('one');
-  const channel = page.locator('#view-search .catalog-tile[data-channel-index="0"]');
-  await expect(channel).toContainText('Channel One');
+  const movie = page.locator('#view-search .catalog-tile[data-stream-id="10"]');
+  await expect(movie).toContainText('Movie One');
   await page.locator('.tab-bar-search-input').press('ArrowDown');
-  await channel.evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
+  await movie.evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
   await page.keyboard.press('Enter');
-  await expect(page.locator('#view-player')).toBeVisible();
+  await expect(page.locator('#view-movies')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('iptv_search_history'))).toBe('["one"]');
 });
 
@@ -556,15 +519,13 @@ test('after the pointer leaves a result, the first key shows it and the next one
   await seedSearch(page);
   await page.goto('/');
   await liveLoaded(page);
-  await enterSearch(page);
+  await enterLiveSearch(page);
   await page.locator('.tab-bar-search-input').fill('channel');
-  const tile = (index: number) => page.locator(`#view-search .catalog-tile[data-channel-index="${String(index)}"]`);
+  const tile = (index: number) => page.locator(`#view-search .search-channel-row[data-channel-index="${String(index)}"]`);
   await expect(tile(1)).toBeVisible();
   await page.locator('.tab-bar-search-input').press('ArrowDown');
-  // Step along the channel results, which search moves through by itself.
-  const section = await tile(0).evaluate((el) =>
-    el.closest<HTMLElement>('[data-search-section]')?.dataset.searchSection ?? '');
-  const along = section === 'channels-rail' ? 'ArrowRight' : 'ArrowDown';
+  // Step down the channel results, which search moves through by itself.
+  const along = 'ArrowDown';
   await hoverThenLeave(tile(0));
   await expect(page.locator('#view-search .focused')).toHaveCount(0);
 
@@ -581,8 +542,8 @@ test('Up back to the box leaves no ring on a result, while typing too', async ({
   await enterSearch(page);
   const input = page.locator('.tab-bar-search-input');
   await input.fill('on');
-  const tile = page.locator('#view-search .catalog-tile[data-channel-index="0"]');
-  await expect(tile).toContainText('Channel One');
+  const tile = page.locator('#view-search .catalog-tile[data-stream-id="10"]');
+  await expect(tile).toContainText('Movie One');
   await input.press('ArrowDown');
   await expect(page.locator('#view-search .focused')).toHaveCount(1);
 
@@ -598,7 +559,7 @@ test('Up back to the box leaves no ring on a result, while typing too', async ({
   await expect(page.locator('#view-search .focused')).toHaveCount(0);
 });
 
-test('Down from the box after Up rings a result at once, and one Right moves', async ({ page }) => {
+test('Down from the box after Up rings a result at once, and one Down moves', async ({ page }) => {
   await seedSearch(page);
   await page.goto('/');
   await liveLoaded(page);
@@ -621,7 +582,7 @@ test('Down from the box after Up rings a result at once, and one Right moves', a
   await input.press('ArrowDown');
   await expect(focused).toHaveCount(1);
   await expect(focused).toHaveAttribute('data-key', first ?? '');
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
   await expect(focused).toHaveCount(1);
   await expect(focused).not.toHaveAttribute('data-key', first ?? '');
 });

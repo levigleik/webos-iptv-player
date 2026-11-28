@@ -133,8 +133,9 @@ build constant; `scripts/sync-version.mjs` runs on `npm version`.
   (`movies.ts`, `series.ts`) share the browse/grid/detail machinery in
   `CatalogView` (`catalog-view.ts`) over the per-account `xtream-catalog`
   cache, with a **Continue Watching** resume rail. `search.ts` ranks
-  channels, programs, movies, and series in one view. Movies/Series require
-  an Xtream account; M3U-only setups see Live/Guide/Settings/Search.
+  movies and series from the menu, and channels only from Live's own
+  search. Movies/Series/Search require an Xtream account; M3U-only setups
+  see Live/Guide/Settings.
 - **Components** (`src/components/`) own a DOM subtree and re-render through
   `morph()` (`src/utils/morph.ts`), a keyed in-place reconciler fed by the
   `html` tagged template. Reused nodes keep listeners, focus, and scroll, so

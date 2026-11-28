@@ -10,11 +10,12 @@ import {
   clearAllCachedData,
   clearCachedCatalog,
   clearCachedPlaylist,
+  dropRetiredSearchIndexes,
   flushCacheWrites,
 } from './services/idb-cache';
 import { SetupClient } from './services/setup-client';
 import { SearchIndexPrewarmer } from './services/search-index-store';
-import { CATALOG_STORE, EPG_STORE } from './services/idb-schema';
+import { CATALOG_STORE } from './services/idb-schema';
 import type { SearchPrewarmSource } from './workers/tasks';
 import { setServicePort } from './services/service-http';
 import { isLunaAvailable, lunaRequest, type LunaRequestHandle } from './services/luna';
@@ -163,13 +164,11 @@ class App {
           this.scheduleEpgReload();
         },
         onEpgMappingChanged: () => this.scheduleEpgReload(),
-        onEpgOffsetChanged: () => {
-          void this.search.refreshPrograms();
-        },
         onEnterPreview: () => this.livePreview?.focusControls() ?? false,
         authorizeEdit: proceed =>
           this.authorizeLiveEditing(t('settings.editChannelList'), proceed),
         onListFocus: () => this.livePreview?.leaveControls(false),
+        onSearch: () => this.tabBar.openSearch('live'),
         getPreviewHintState: () => this.livePreview?.hintState() ?? 'off',
         onEnterManagement: () => this.livePreview?.close(),
       },
@@ -370,7 +369,16 @@ class App {
         if (this.tabBar.searchOpen) this.tabBar.focus();
         else this.openMenu();
       },
-      onPlayChannel: (idx, catchup) => { this.tabBar.blur(); this.playChannel(idx, catchup); },
+      onPlayChannel: (idx) => {
+        this.tabBar.blur();
+        // Live's own search hands the pick back to Live, which previews it when set to.
+        if (this.tabBar.searchScope === 'live') {
+          this.tabBar.closeSearch();
+          this.channelList.selectChannel(idx);
+          return;
+        }
+        this.playChannel(idx);
+      },
       onOpenMovie: (account, vod) => {
         this.tabBar.blur();
         this.searchDetailViews.add('movies');
@@ -1165,6 +1173,7 @@ class App {
       }
       this.schedulePlaylistRefresh(true);
       this.searchPrewarm.schedule('startup');
+      void dropRetiredSearchIndexes().catch(() => undefined);
       this.scheduleSearchCatalogPreload();
       // The progress ends only once Live has all it shows.
       this.tabBar.endLoadProgress();
@@ -1284,7 +1293,6 @@ class App {
     this.player.closeSubtitleSearch(); // never let the subtitle overlay linger across a view change
     this.player.closeSubtitleOffset(); // never let the subtitle-sync overlay linger across a view change
     this.epgGrid.dismissPrompt(); // never let the catch-up prompt linger across a view change
-    this.search.dismissPrompt();
     this.settings.dismissPrompt();
     this.reminderManager.dismissPrompt();
     this.guidePrompt.hide();
@@ -1365,7 +1373,9 @@ class App {
       }
       return;
     }
-    this.player.stop();
+    // Live's own search opens over its preview, which plays on until results cover it.
+    const liveSearch = section === 'search' && this.tabBar.searchScope === 'live';
+    if (!liveSearch) this.player.stop();
     if (section === 'epg') { this.openEpg(); return; }
     if (section === 'home') {
       const homeAccount = this.activeXtreamAccount();
@@ -1465,7 +1475,8 @@ class App {
     this.searchDetailViews.forEach((view) => { if (view !== reopen) this[view].deactivate(); });
     const details = this.searchDetailViews.size;
     this.searchDetailViews.clear();
-    this.showView(rv);
+    // Live's own search hands the keys back to its Search button.
+    this.showView(rv, rv === 'channels' && this.tabBar.searchScope === 'live');
     if (reopen) this[reopen].leaveDeepLink();
     const account = this.activeXtreamAccount();
     log.debug(
@@ -1546,8 +1557,6 @@ class App {
     if (this.isCurrentView('epg')) this.epgGrid.render();
     this.livePreview.refresh();
     this.player.refreshOsd();
-    void this.search.refreshPrograms();
-    this.searchPrewarm.schedule('epg');
   }
 
   private openReminderManager(origin: 'settings' | 'epg'): void {
@@ -1653,9 +1662,6 @@ class App {
     const sources: SearchPrewarmSource[] = [];
     const playlist = PlaylistService.getChannelCacheSource()?.record;
     if (playlist) sources.push({ ...playlist });
-    for (const record of EpgService.getProgrammeCacheRecords()) {
-      sources.push({ store: EPG_STORE, key: record.url, timestamp: record.timestamp });
-    }
     const account = this.activeXtreamAccount();
     if (account) {
       sources.push(
@@ -1729,7 +1735,7 @@ class App {
     // Recent searches keep the box open over Live/Guide, so the stack may not
     // say 'search' even though the box will search the new account next.
     if (current === 'search' || this.tabBar.searchOpen) {
-      this.search.open(account)
+      this.search.open(account, '', this.tabBar.searchScope)
         .then(() => this.search.setQuery(this.lastSearchQuery))
         .catch((err) => log.error(
           'Search reopen failed',

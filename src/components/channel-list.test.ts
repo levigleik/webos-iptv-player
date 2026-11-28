@@ -280,7 +280,8 @@ describe('ChannelList.render', () => {
 
     const original = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function stub(this: Element): DOMRect {
-      const collapsed = this.classList.contains('channel-edit-btn');
+      const collapsed = this.classList.contains('channel-edit-btn')
+        || this.classList.contains('channel-search-btn');
       const size = collapsed ? 0 : 100;
       return { width: size, height: size, top: 0, left: 0, bottom: size, right: size } as DOMRect;
     };
@@ -294,6 +295,7 @@ describe('ChannelList.render', () => {
     }
 
     expect(ringed(container.querySelector('.channel-edit-btn'))).toBe(false);
+    expect(ringed(container.querySelector('.channel-search-btn'))).toBe(false);
     expect(ringed(container.querySelector('.group-item'))).toBe(true);
   });
 
@@ -343,6 +345,39 @@ describe('ChannelList.render', () => {
     list.handleAction('select');
     expect(list.isEditing).toBe(true);
     expect(container.querySelector('.channel-edit-btn')).toBeNull();
+  });
+
+  it('opens Live\'s channel search from the header\'s search button', () => {
+    const onSearch = vi.fn<NonNullable<ChannelListOptions['onSearch']>>();
+    list = new ChannelList(container, { onChannelSelect: onSelect, onSearch });
+    Focus.setBase(() => list.focusScope);
+    list.render();
+    const search = container.querySelector<HTMLElement>('.channel-search-btn')!;
+    expect(search.getAttribute('aria-label')).toBe('Search channels…');
+    hover(search);
+    list.handleAction('select');
+    expect(onSearch).toHaveBeenCalledTimes(1);
+    expect(list.isEditing).toBe(false);
+
+    list.enterEditMode('builtin:all');
+    expect(container.querySelector('.channel-search-btn')).toBeNull();
+  });
+
+  it('steps Up from the source tabs onto Search, then across to Edit', () => {
+    playlistMock.playlistTabs = [
+      { id: 'a', name: 'A' },
+      { id: 'b', name: 'B' },
+    ];
+    list.render();
+    hover(container.querySelector<HTMLElement>('.playlist-tab.active')!);
+
+    expect(list.handleAction('up')).toBe(true);
+    expect(ringed(container.querySelector('.channel-search-btn'))).toBe(true);
+    expect(list.handleAction('up')).toBe(false);
+    expect(list.handleAction('right')).toBe(true);
+    expect(ringed(container.querySelector('.channel-edit-btn'))).toBe(true);
+    expect(list.handleAction('down')).toBe(true);
+    expect(ringed(container.querySelector('.playlist-tab.active'))).toBe(true);
   });
 
   it('uses the singular channel count for a one-channel playlist', () => {
@@ -750,7 +785,8 @@ describe('ChannelList.render', () => {
     hover(container.querySelector<HTMLElement>('[data-group="builtin:recently-watched"]')!);
     list.handleAction('select');
     expect(container.querySelector('.channel-edit-btn')).toBeNull();
-    expect(container.querySelector('.channel-edit-btn-spacer')).not.toBeNull();
+    // Search stays in the header, which keeps its height.
+    expect(container.querySelector('.channel-search-btn')).not.toBeNull();
     list.handleAction('yellow');
     expect(list.isEditing).toBe(false);
     expect(container.querySelector('.edit-hints')).toBeNull();

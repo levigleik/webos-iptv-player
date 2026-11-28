@@ -487,10 +487,11 @@ test('Search: a virtual results rail scrolls far and keeps a usable ring; a hidd
   await expect(page.locator('.tab-bar-search.expanded')).toBeVisible();
   await input.fill('alpha');
   const movies = page.locator('#view-search [data-search-virtual="movies"]');
-  const channels = page.locator('#view-search [data-search-virtual="channels-rail"]');
   const series = page.locator('#view-search [data-search-virtual="series"]');
   await expect(movies.locator('.catalog-tile').first()).toBeVisible();
-  for (const rail of [movies, channels, series]) await expectEdgeTrack(rail);
+  // The menu's search leaves the channels to Live's own.
+  await expect(page.locator('#view-search [data-channel-index]')).toHaveCount(0);
+  for (const rail of [movies, series]) await expectEdgeTrack(rail);
   await expectLeftBleed(movies);
   // Hand the keys from the box to the results.
   await input.press('ArrowDown');
@@ -513,7 +514,6 @@ test('Search: a virtual results rail scrolls far and keeps a usable ring; a hidd
     return box.left >= r.left - 1 && box.right <= r.right + 1;
   }).map((tile) => tile.getAttribute('data-key')));
   expect(onScreen.length).toBeGreaterThan(2);
-  expect(await channels.evaluate((el) => el.scrollLeft)).toBe(0);
   expect(await series.evaluate((el) => el.scrollLeft)).toBe(0);
 
   // Hover a result where the rail stopped, then the remote moves from it.
@@ -533,21 +533,21 @@ test('Search: a virtual results rail scrolls far and keeps a usable ring; a hidd
   await page.screenshot({ path: testInfo.outputPath('search-virtual-edge-scroll.png') });
 
   // A cursor the TV hides stops a rail (webOS cursorStateChange).
-  await pointAt(page, channels, 'center');
-  await expectScrolling(channels, 'right', (await enterEdgeAndDwell(page, channels, 'right')).from);
-  await page.evaluate(() => document.dispatchEvent(
-    new CustomEvent('cursorStateChange', { bubbles: true, detail: { visibility: false } })));
-  expect(await expectStopped(page, channels)).toBeLessThan(await maxLeft(channels));
-
-  // So does a hidden document.
   await pointAt(page, series, 'center');
   await expectScrolling(series, 'right', (await enterEdgeAndDwell(page, series, 'right')).from);
+  await page.evaluate(() => document.dispatchEvent(
+    new CustomEvent('cursorStateChange', { bubbles: true, detail: { visibility: false } })));
+  expect(await expectStopped(page, series)).toBeLessThan(await maxLeft(series));
+
+  // So does a hidden document.
+  await pointAt(page, movies, 'center');
+  await expectScrolling(movies, 'right', (await enterEdgeAndDwell(page, movies, 'right')).from);
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  expect(await expectStopped(page, series)).toBeLessThan(await maxLeft(series));
+  expect(await expectStopped(page, movies)).toBeLessThan(await maxLeft(movies));
   await expect(page.locator('#view-movies .detail-plot')).toHaveCount(0);
   expect((await pageScroll(page)).y).toBe(before.y);
 });

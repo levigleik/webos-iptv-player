@@ -81,6 +81,25 @@ describe('Home', () => {
     expect(handlers.onOpenSeries).toHaveBeenCalledWith(account, expect.objectContaining({ seriesId: 's9', name: 'Show s9' }));
   });
 
+  it('lists a movie\'s copies once, in Continue Watching and in its category', async () => {
+    const { container, home } = await openHome();
+    storageMock.getResumeList.mockReturnValue([
+      { ...resume('vod', 'm2'), name: 'Alpha [L]', updatedAt: 3 },
+      { ...resume('vod', 'm1'), name: 'Alpha', updatedAt: 2 },
+    ]);
+    catalogMock.loadVodStreams.mockImplementation((_a: PlaylistEntry, categoryId: string) => Promise.resolve(
+      [['v1', 'Alpha 4K'], ['v2', 'Alpha'], ['v3', 'Bravo']].map(([streamId, name]) => ({
+        accountId: 'x1', streamId, name, poster: '', rating: '', categoryId, containerExtension: 'mp4',
+      }))));
+    await home.open(account);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const tiles = (rail: string) => Array.from(container.querySelectorAll<HTMLElement>(
+      `[data-rail-key="${rail}"] .catalog-tile[data-item-id]`,
+    )).map(el => `${el.dataset.itemId ?? ''}:${el.querySelector('.catalog-tile-name')?.textContent ?? ''}`);
+    expect(tiles('continue:vod')).toEqual(['m2:Alpha [L]']);
+    expect(tiles('vod:m1')).toEqual(['v2:Alpha', 'v3:Bravo']);
+  });
+
   it('opens a whole category from See all at the end of its rail', async () => {
     const { container, home, handlers, hover } = await openHome();
     hover(container.querySelector('[data-rail-key="vod:m2"] [data-see-all]'));

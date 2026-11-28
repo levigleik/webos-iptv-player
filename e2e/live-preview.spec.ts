@@ -653,6 +653,40 @@ test('selecting the active Live tab keeps an existing preview session', async ({
   expect(await snapshot(page)).toEqual(before);
 });
 
+test('Live\'s own search keeps the preview playing, and closing it leaves the preview', async ({ page }) => {
+  await setup(page, { enabled: true });
+  await selectFirst(page);
+  const before = await snapshot(page);
+  await page.locator('#view-channels .channel-search-btn').click();
+  await expect(page.locator('.tab-bar-search.expanded')).toBeVisible();
+  await expect(page.locator(PANEL)).toBeVisible();
+  expect((await snapshot(page)).pauses).toBe(before.pauses);
+
+  await page.locator('.tab-bar-search-input').press('Escape');
+  await expect(page.locator('.tab-bar-search.expanded')).toHaveCount(0);
+  await expect(page.locator(PANEL)).toBeVisible();
+  await expect(page.locator(`${PANEL} .live-preview-channel`)).toHaveText('ch1');
+  expect((await snapshot(page)).pauses).toBe(before.pauses);
+});
+
+test('a Live search result previews its channel back in Live', async ({ page }) => {
+  await setup(page, { enabled: true });
+  await page.locator('#view-channels .channel-search-btn').click();
+  await expect(page.locator('.tab-bar-search.expanded')).toBeVisible();
+  await page.locator('.tab-bar-search-input').fill('ch2');
+  const result = page.locator('#view-search .search-channel-row').first();
+  await expect(result).toContainText('ch2');
+  await page.locator('.tab-bar-search-input').press('ArrowDown');
+  await result.evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
+  await page.keyboard.press('Enter');
+
+  await expect(page.locator('.tab-bar-search.expanded')).toHaveCount(0);
+  await expect(page.locator('#view-channels')).toBeVisible();
+  await expect(page.locator('#view-player')).toBeHidden();
+  await expect(page.locator(PANEL)).toBeVisible();
+  await expect(page.locator(`${PANEL} .live-preview-channel`)).toHaveText('ch2');
+});
+
 test('real desktop MSE attachment survives expand and minimize without reload', async ({ page }) => {
   await setup(page, { enabled: true, stub: false });
   await selectFirst(page);

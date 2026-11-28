@@ -1711,7 +1711,7 @@ export async function runM3USearchBenchmark(options) {
         postMs += elapsed;
         posts++;
         const payload = message.payload || {};
-        ['channels', 'programmes', 'movies', 'series'].forEach((source) => {
+        ['channels', 'movies', 'series'].forEach((source) => {
           const cached = `cached${source[0].toUpperCase()}${source.slice(1)}`;
           if (payload[source] === undefined && payload[cached] === undefined) return;
           postBySource[source] = round((postBySource[source] || 0) + elapsed);
@@ -1803,27 +1803,39 @@ export async function runM3USearchBenchmark(options) {
       else delete workerPrototype.addEventListener;
     }
   };
-  const icon = document.querySelector('[data-section="search"]');
-  if (!icon) throw new Error('Missing M3U Search icon');
+  // Without a catalog, Search is Live's own, opened from its header.
+  const button = document.querySelector('#view-channels .channel-search-btn');
+  if (!button) throw new Error('Missing Live Search button');
+  const input = document.querySelector('.tab-bar-search-input');
+  const searchOpen = () => document.querySelector('.tab-bar-search')?.classList.contains('expanded');
+  const closeSearch = () => {
+    if (!searchOpen()) return;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  };
   const clickIcon = () => {
-    const rect = icon.getBoundingClientRect();
-    icon.dispatchEvent(new MouseEvent('click', {
-      clientX: rect.left + rect.width / 2,
-      clientY: rect.top + rect.height / 2,
-      bubbles: true,
-    }));
+    const rect = button.getBoundingClientRect();
+    const originalHit = document.elementFromPoint;
+    document.elementFromPoint = () => button;
+    try {
+      button.dispatchEvent(new MouseEvent('click', {
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+        bubbles: true,
+      }));
+    } finally {
+      document.elementFromPoint = originalHit;
+    }
   };
   await settleSearchIndexes(true);
   const indexBuild = await measureSearchIndexBuild(clickIcon);
   const initialOpenMs = indexBuild.openMs;
-  clickIcon();
+  closeSearch();
   const storedIndexes = await settleSearchIndexes(false);
   const indexBuildWarm = { ...await measureSearchIndexBuild(clickIcon), storedIndexes };
-  const input = document.querySelector('.tab-bar-search-input');
   const openValues = [];
   for (let index = 0; index < options.querySamples; index++) {
-    if (document.querySelector('.tab-bar-search')?.classList.contains('expanded')) {
-      clickIcon();
+    if (searchOpen()) {
+      closeSearch();
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
     const started = performance.now();
@@ -1850,15 +1862,10 @@ export async function runM3USearchBenchmark(options) {
   };
   input.value = 'channel';
   input.dispatchEvent(new Event('input', { bubbles: true }));
-  await waitFor('#view-search:not(.hidden)');
-  input.value = 'rareprogramneedle';
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  await waitFor('#view-search .search-program-row');
+  await waitFor('#view-search .search-channel-row');
   const queries = {
     channelsBroad: await queryDistribution('channel'),
     channelsSparse: await queryDistribution('rarechannelneedle'),
-    programsBroad: await queryDistribution('program'),
-    programsSparse: await queryDistribution('rareprogramneedle'),
     noMatch: await queryDistribution('zzzz-no-match'),
   };
   input.value = 'rarechannelneedle';
@@ -1866,15 +1873,10 @@ export async function runM3USearchBenchmark(options) {
   await waitForSearchQuery('rarechannelneedle');
   const sparseSearch = {
     channels: document.querySelectorAll('.search-channel-row').length,
-    programs: 0,
   };
-  input.value = 'rareprogramneedle';
+  input.value = 'channel';
   input.dispatchEvent(new Event('input', { bubbles: true }));
-  await waitForSearchQuery('rareprogramneedle');
-  sparseSearch.programs = document.querySelectorAll('.search-program-row').length;
-  input.value = 'program';
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  await waitForSearchQuery('program');
+  await waitForSearchQuery('channel');
   return {
     initialOpenMs,
     indexBuild,
@@ -1882,7 +1884,6 @@ export async function runM3USearchBenchmark(options) {
     open: distribution(openValues),
     queries,
     renderedChannels: document.querySelectorAll('.search-channel-row').length,
-    renderedPrograms: document.querySelectorAll('.search-program-row').length,
     sparseSearch,
     renderedCatalogSections: document.querySelectorAll(
       '[data-search-virtual="movies"], [data-search-virtual="series"]',
@@ -1911,16 +1912,16 @@ function assertSearchIndexSamples(label, report, tvQuirks = false) {
 
 export function assertM3USearchBenchmark(report, options = {}) {
   assertSearchIndexSamples('M3U', report, options.tvQuirks);
-  if (!(report.renderedPrograms > 0 && report.renderedPrograms < 30)) {
+  if (!(report.renderedChannels > 0 && report.renderedChannels < 30)) {
     throw new Error(
-      `M3U Search mounted ${String(report.renderedPrograms)} program rows; expected 1-29`,
+      `M3U Search mounted ${String(report.renderedChannels)} channel rows; expected 1-29`,
     );
   }
   if (report.renderedCatalogSections !== 0) {
     throw new Error('M3U Search rendered Xtream catalog sections');
   }
-  if (report.sparseSearch.channels !== 1 || report.sparseSearch.programs !== 1) {
-    throw new Error('M3U Search sparse queries did not return exactly one result');
+  if (report.sparseSearch.channels !== 1) {
+    throw new Error('M3U Search sparse query did not return exactly one result');
   }
 }
 
@@ -2568,7 +2569,7 @@ export async function runBenchmarkSuites(options) {
           postMs += elapsed;
           posts++;
           const payload = message.payload || {};
-          ['channels', 'programmes', 'movies', 'series'].forEach((source) => {
+          ['channels', 'movies', 'series'].forEach((source) => {
             const cached = `cached${source[0].toUpperCase()}${source.slice(1)}`;
             if (payload[source] === undefined && payload[cached] === undefined) return;
             postBySource[source] = round((postBySource[source] || 0) + elapsed);
@@ -2986,30 +2987,21 @@ export async function runBenchmarkSuites(options) {
     await waitFor(
       '#view-search [data-search-virtual="movies"] .search-virtual-rail-spacer',
     );
-    input.value = 'rareprogramneedle';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    await waitFor('#view-search .search-program-row');
     input.value = '';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     const searchOpen = await searchOpenDistribution();
     const queries = {
-      channelsBroad: await queryDistribution('channel'),
-      channelsSparse: await queryDistribution('rarechannelneedle'),
       moviesBroad: await queryDistribution('movie'),
       moviesSparse: await queryDistribution('raremovieneedle'),
-      programsBroad: await queryDistribution('program'),
-      programsSparse: await queryDistribution('rareprogramneedle'),
       noMatch: await queryDistribution('zzzz-no-match'),
     };
+    // The menu's search leaves channels to Live's own.
     input.value = 'rarechannelneedle';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await waitForSearchQuery('rarechannelneedle');
     const sparseCounts = {
-      channels: document.querySelectorAll(
-        '#view-search .search-channel-row, #view-search .search-channel-tile',
-      ).length,
+      channels: document.querySelectorAll('#view-search [data-channel-index]').length,
       movies: 0,
-      programs: 0,
     };
     input.value = 'raremovieneedle';
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -3017,32 +3009,21 @@ export async function runBenchmarkSuites(options) {
     sparseCounts.movies = document.querySelectorAll(
       '#view-search [data-search-virtual="movies"] .catalog-tile',
     ).length;
-    input.value = 'rareprogramneedle';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    await waitForSearchQuery('rareprogramneedle');
-    sparseCounts.programs = document.querySelectorAll(
-      '#view-search .search-program-row',
-    ).length;
-    if (sparseCounts.channels !== 1 || sparseCounts.movies !== 1
-        || sparseCounts.programs !== 1) {
+    if (sparseCounts.channels !== 0 || sparseCounts.movies !== 1) {
       throw new Error(`Sparse search rendered unexpected counts: ${JSON.stringify(sparseCounts)}`);
     }
-    input.value = 'program';
+    input.value = 'movie';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    await waitForSearchQuery('program');
+    await waitForSearchQuery('movie');
     const search = {
       initialOpenMs: searchInitialOpenMs,
       indexBuild: searchIndexBuild,
       indexBuildWarm: searchIndexBuildWarm,
       open: searchOpen,
       queries,
-      renderedPrograms: document.querySelectorAll(
-        '#view-search .search-program-row',
+      renderedMovies: document.querySelectorAll(
+        '#view-search [data-search-virtual="movies"] .catalog-tile',
       ).length,
-      programTotalSize: pixelSize(
-        '#view-search [data-search-virtual="programmes"] .search-virtual-list-spacer',
-        'height',
-      ),
     };
 
     if (longTaskObserver) {
@@ -3218,7 +3199,7 @@ export function assertBenchmarkScale(report, scale, options = {}) {
   bounded('Movies', report.movies.rendered, 60);
   bounded('Series', report.series.rendered, 60);
   bounded('Episodes', report.series.episodes.rendered, 20);
-  bounded('Search programs', report.search.xtream.renderedPrograms, 30);
+  bounded('Search movies', report.search.xtream.renderedMovies, 30);
   assertSearchIndexSamples('Xtream', report.search.xtream, options.tvQuirks);
   if (!report.interactions.wheelToDpad.focusedConnected) {
     throw new Error('Wheel-to-D-pad focus is detached');
@@ -3279,7 +3260,6 @@ export function assertBenchmarkScale(report, scale, options = {}) {
   closeTo(report.movies.totalSize, Math.ceil(scale / 7) * 395, 32);
   closeTo(report.series.totalSize, Math.ceil(scale / 7) * 395, 32);
   closeTo(report.series.episodes.totalSize, scale * 138);
-  closeTo(report.search.programTotalSize, scale * 109);
 }
 
 export function assertColdLoadBenchmark(report, scale) {

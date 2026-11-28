@@ -104,7 +104,7 @@ program's id on the provider's archive server:
 </programme>
 ```
 
-The id travels with the program into the guide, Search, the player, and a
+The id travels with the program into the guide, the player, and a
 saved catch-up position, so resuming from Recently Watched rebuilds the same
 URL. A position saved before ids were kept takes the id of the guide's
 program at the same start, for channels whose URL needs one.

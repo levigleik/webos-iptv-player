@@ -6,6 +6,7 @@ import {
   seedPlaylist,
   SEARCH_M3U,
   enterTab,
+  enterLiveSearch,
   routeLiveManifest,
   measureRowTextFit,
   type Page,
@@ -64,14 +65,13 @@ test('selecting a group filters the channel list', async ({ page }) => {
   await expect(page.locator('.channel-main')).not.toContainText('Delta Sports');
 });
 
-test('M3U-only Search (via the tab bar) filters channels into a vertical list', async ({ page }) => {
+test('M3U-only Live search filters channels into a vertical list', async ({ page }) => {
   await routePlaylist(page, SEARCH_M3U);
   await seedPlaylist(page);
   await page.goto('/');
   await liveLoaded(page);
 
-  await enterTab(page, 'search');
-  await expect(page.locator('.tab-bar-search.expanded')).toBeVisible();
+  await enterLiveSearch(page);
   await page.locator('.tab-bar-search-input').fill('alpha');
   // Channels-only, rendered as a vertical list (no poster rails).
   await expect(page.locator('.search-channel-row')).toHaveCount(2);
@@ -80,15 +80,14 @@ test('M3U-only Search (via the tab bar) filters channels into a vertical list', 
   await expect(page.locator('.catalog-rail')).toHaveCount(0);
 });
 
-test('M3U-only Search: a pointer click plays the channel', async ({ page }) => {
+test('M3U-only Live search: a pointer click plays the channel', async ({ page }) => {
   await routePlaylist(page, SEARCH_M3U);
   await routeLiveManifest(page);
   await seedPlaylist(page);
   await page.goto('/');
   await liveLoaded(page);
 
-  await enterTab(page, 'search');
-  await expect(page.locator('.tab-bar-search.expanded')).toBeVisible();
+  await enterLiveSearch(page);
   await page.locator('.tab-bar-search-input').fill('alpha');
   await expect(page.locator('.search-channel-row')).toHaveCount(2);
 
@@ -122,7 +121,7 @@ test('channel rows fit both text lines in their fixed box', async ({ page }) => 
 
 // Each result section has its own scroll box, so a lone Channels list has to
 // fill the view rather than stop at the height a second section would need.
-test('M3U-only Search fills the view when Channels is the only section', async ({ page }) => {
+test('M3U-only Live search fills the view with its Channels list', async ({ page }) => {
   const many = ['#EXTM3U'];
   for (let i = 0; i < 12; i++) {
     many.push(`#EXTINF:-1 group-title="News",Alpha ${i}`, `http://streams.example.com/${i}.m3u8`);
@@ -132,7 +131,7 @@ test('M3U-only Search fills the view when Channels is the only section', async (
   await page.goto('/');
   await liveLoaded(page);
 
-  await enterTab(page, 'search');
+  await enterLiveSearch(page);
   await page.locator('.tab-bar-search-input').fill('alpha');
   await expect(page.locator('#view-search')).toBeVisible();
 

@@ -98,27 +98,47 @@ describe('TabBar', () => {
     expect(input().placeholder).toBe('Search series…');
     input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
-    // The menu's own search looks through everything and keeps the menu.
+    bar.openSearch('live');
+    expect(input().placeholder).toBe('Search channels…');
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(bar.focused).toBe(false);
+
+    // The menu's own search looks through movies and series and keeps the menu.
     bar.openSearch();
     expect(bar.searchScope).toBe('all');
-    expect(input().placeholder).toBe('Search channels, movies, and series…');
+    expect(input().placeholder).toBe('Search movies and series…');
     input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(bar.focused).toBe(true);
     expect(isOpen()).toBe(true);
   });
 
-  it('renders only Live/Guide/Settings/Search for an M3U-only account', () => {
+  it('renders only Live/Guide/Settings for an M3U-only account', () => {
     bar.setSections(false);
-    expect(items()).toEqual(['Search', 'Live', 'Guide', 'Settings']);
+    expect(items()).toEqual(['Live', 'Guide', 'Settings']);
+  });
+
+  // Without a catalog, Search is Live's own channel search.
+  it('opens Live\'s channel search for an M3U-only account without a Search tab', () => {
+    bar.setSections(false);
+    const input = () => document.querySelector<HTMLInputElement>('.tab-bar-search-input')!;
+    bar.openSearch('live');
+    Focus.flush();
+    expect(bar.searchOpen).toBe(true);
+    expect(onEnter).toHaveBeenCalledWith('search', 'key');
+    expect(input().placeholder).toBe('Search channels…');
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(onSearchClose).toHaveBeenCalledTimes(1);
+    expect(bar.focused).toBe(false);
+    expect(items()).toEqual(['Live', 'Guide', 'Settings']);
   });
 
   it('hides the Guide tab when it is turned off, for Xtream and M3U-only alike', () => {
     bar.setGuideTab(false);
     expect(items()).toEqual(['Search', 'Home', 'Movies', 'Series', 'Live', 'Settings']);
     bar.setSections(false);
-    expect(items()).toEqual(['Search', 'Live', 'Settings']);
+    expect(items()).toEqual(['Live', 'Settings']);
     bar.setGuideTab(true);
-    expect(items()).toEqual(['Search', 'Live', 'Guide', 'Settings']);
+    expect(items()).toEqual(['Live', 'Guide', 'Settings']);
   });
 
   it('moves Down from Live straight to Settings while the Guide tab is hidden', () => {

@@ -1,4 +1,4 @@
-import type { PlaylistEntry, VodCategory, VodItem, VodInfo, ResumeKind, WatchlistEntry, VodQueueItem } from '../types';
+import type { PlaylistEntry, VodCategory, VodItem, VodInfo, ResumeEntry, ResumeKind, WatchlistEntry, VodQueueItem } from '../types';
 import { html, raw, Safe } from '../utils/dom';
 import { morph } from '../utils/morph';
 import { StorageService } from '../services/storage-service';
@@ -11,7 +11,15 @@ import { relatedTitleKey } from '../utils/related-titles';
 import { CONFIG } from '../config';
 import { isVodConcealed, ParentalControlService } from '../services/parental-control';
 import { hiddenAsArabic } from '../utils/arabic-script';
-import { alternativeVersions, movieVersions, type MovieVersion, type VersionLabel } from '../utils/movie-versions';
+import {
+  alternativeVersions,
+  collapseMovieVersions,
+  latestMovieVersions,
+  movieVersionName,
+  movieVersions,
+  type MovieVersion,
+  type VersionLabel,
+} from '../utils/movie-versions';
 import { vodMayStutter } from '../services/mp4-check';
 import { xtreamVodUrl } from '../utils/xtream-url';
 import { CatalogView, type CollectionKind, type CollectionEntry } from './catalog-view';
@@ -42,12 +50,16 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
   private openedFromWatchlist = false;
   private detailController: AbortController | null = null;
   private versions: MovieVersion[] = [];
+  // Every listed copy of a movie, by the copy that stands for it.
+  private readonly copies = new Map<string, string[]>();
   private versionsController: AbortController | null = null;
   // Copies of the movie on screen that the TV plays with stuttering video,
   // by stream id: null when the check could not tell, missing until it ends.
   private stutters: Record<string, boolean | null> = {};
   // The versions row is still loading, so whether the movie has one copy is unknown.
   private versionsPending = false;
+  // Marks set on the detail before its Versions row loaded, for the copies it brings.
+  private pendingMarks: Partial<Record<'watched' | 'hidden', boolean>> = {};
   private stutterToken = 0;
   // The viewer chose a copy, or one was already chosen for them.
   private versionSettled = false;
@@ -71,6 +83,25 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     signal: AbortSignal,
   ): Promise<VodItem[]> {
     return loadVodStreams(account, categoryId, signal);
+  }
+  protected collapseItems(items: VodItem[]): VodItem[] {
+    const { items: collapsed, copies } = collapseMovieVersions(items);
+    copies.forEach((ids, id) => {
+      const known = this.copies.get(id) ?? [];
+      this.copies.set(id, known.concat(ids.filter(copy => known.indexOf(copy) < 0)));
+    });
+    return collapsed;
+  }
+  // A mark on a movie covers all its copies: the listed ones and those on its detail.
+  protected markIds(id: string): string[] {
+    const ids = [id];
+    const add = (copy: string): void => { if (ids.indexOf(copy) < 0) ids.push(copy); };
+    (this.copies.get(id) ?? []).forEach(add);
+    if (this.versions.some(v => v.item.streamId === id)) this.versions.forEach(v => add(v.item.streamId));
+    return ids;
+  }
+  protected collapseResume(entries: ResumeEntry[]): ResumeEntry[] {
+    return latestMovieVersions(entries);
   }
   protected itemId(v: VodItem): string { return v.streamId; }
   protected itemName(v: VodItem): string { return v.name; }
@@ -121,7 +152,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
         };
       });
     }
-    return this.visibleWatchlist('vod').map(entry => ({
+    return latestMovieVersions(this.visibleWatchlist('vod')).map(entry => ({
       id: entry.itemId, key: `w:${entry.itemId}`,
       tile: managing => this.watchlistTile(entry, managing),
     }));
@@ -191,9 +222,11 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     if ((el.dataset.action === 'watched' || el.dataset.action === 'hide') && this.currentVod) {
       const flag = el.dataset.action === 'watched' ? 'watched' : 'hidden';
       const on = this.toggleMark(flag, this.currentVod);
+      if (this.versionsPending) this.pendingMarks[flag] = on;
       // A title marked watched leaves Continue Watching, as one played to the end does.
       if (flag === 'watched' && on && this.account) {
-        StorageService.clearResume(this.account.id, 'vod', this.currentVod.streamId);
+        const accountId = this.account.id;
+        this.markIds(this.currentVod.streamId).forEach(id => StorageService.clearResume(accountId, 'vod', id));
         this.refreshResume();
       }
       showToast(t(flag === 'watched'
@@ -205,10 +238,34 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     return false;
   }
 
+  // The movie is on the Watchlist when any copy is; the list shows it once.
+  private watchlistedCopies(accountId: string, streamId: string): string[] {
+    return this.markIds(streamId).filter(id => StorageService.isWatchlisted(accountId, 'vod', id));
+  }
+
+  protected removeWatchlistEntry(accountId: string, id: string): void {
+    const entry = this.visibleWatchlist('vod').find(e => e.itemId === id);
+    const title = entry ? movieVersionName(entry.name).title : '';
+    const ids = this.markIds(id);
+    for (const other of this.visibleWatchlist('vod')) {
+      if (ids.indexOf(other.itemId) < 0 && title && movieVersionName(other.name).title === title) {
+        ids.push(other.itemId);
+      }
+    }
+    ids.forEach(copy => StorageService.removeWatchlist(accountId, 'vod', copy));
+  }
+
   private toggleWatchlist(): void {
     const vod = this.currentVod;
     const account = this.account;
     if (!vod || !account) return;
+    const listed = this.watchlistedCopies(account.id, vod.streamId);
+    if (listed.length) {
+      listed.forEach(id => StorageService.removeWatchlist(account.id, 'vod', id));
+      showToast(t('catalog.watchlistRemoved'));
+      this.renderDetail();
+      return;
+    }
     const result = StorageService.toggleWatchlist({
       accountId: account.id,
       kind: 'vod',
@@ -370,8 +427,9 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     const hideArabic = StorageService.getHideArabic();
     const concealing = ParentalControlService.concealing;
     this.related = items
-      ? items.filter(item => !this.hiddenIds.has(item.streamId)
-        && !(hideArabic && hiddenAsArabic(item.name)) && !(concealing && isVodConcealed(item)))
+      ? collapseMovieVersions(items.filter(item => !(hideArabic && hiddenAsArabic(item.name))
+        && !(concealing && isVodConcealed(item)))).items
+        .filter(item => !this.isHidden(item.streamId))
         .slice(0, CONFIG.XTREAM.RAIL_ITEMS)
       : [];
     if (this.mode === 'detail') this.renderDetail();
@@ -401,6 +459,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     this.versionsController = null;
     this.versions = [];
     this.versionsPending = false;
+    this.pendingMarks = {};
   }
 
   private async loadVersions(account: PlaylistEntry, vod: VodItem, token: number): Promise<void> {
@@ -424,6 +483,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     const concealing = ParentalControlService.concealing;
     this.versions = movieVersions(vod, namesakes.filter(item =>
       !(hideArabic && hiddenAsArabic(item.name)) && !(concealing && isVodConcealed(item))));
+    this.applyPendingMarks(account, vod);
     if (this.mode === 'detail') this.renderDetail();
     // The closest copies first, so a stuttering one gives way without waiting on the rest.
     const current = this.versions.find(v => v.item.streamId === vod.streamId);
@@ -432,6 +492,18 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
       if (token !== this.stutterToken || this.copyChecksHalted) return;
       await this.checkCopy(account, version.item, token);
     }
+  }
+
+  private applyPendingMarks(account: PlaylistEntry, vod: VodItem): void {
+    const marks = this.pendingMarks;
+    this.pendingMarks = {};
+    if (!this.versions.length || (marks.watched === undefined && marks.hidden === undefined)) return;
+    StorageService.setCatalogMarks(account.id, 'vod', this.markIds(vod.streamId), marks);
+    if (marks.watched) {
+      this.markIds(vod.streamId).forEach(id => StorageService.clearResume(account.id, 'vod', id));
+    }
+    this.refreshMarks();
+    this.refreshResume();
   }
 
   private versionPlaceholders(): Safe[] {
@@ -490,7 +562,8 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
   }
 
   private movieWatchlistQueue(streamId: string): VodQueueItem[] {
-    const entries = this.visibleWatchlist('vod');
+    // One copy per movie, as the Watchlist rail shows them.
+    const entries = latestMovieVersions(this.visibleWatchlist('vod'));
     const index = entries.findIndex((entry) => entry.itemId === streamId);
     if (index < 0) return [];
     return entries.slice(index + 1).map((entry) => {
@@ -530,9 +603,9 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
       : '';
     const genre = info?.genre ? repairGenres(info.genre) : '';
     const meta = [year, mins, genre, vod.rating].filter((s) => !!s);
-    const watchlisted = StorageService.isWatchlisted(a.id, 'vod', vod.streamId);
-    const watched = this.watchedIds.has(vod.streamId);
-    const hidden = this.hiddenIds.has(vod.streamId);
+    const watchlisted = this.watchlistedCopies(a.id, vod.streamId).length > 0;
+    const watched = this.isWatched(vod.streamId);
+    const hidden = this.isHidden(vod.streamId);
 
     morph(this.layer('detail'), html`
       <div class="catalog-view catalog-detail movies-detail" data-key="${this.detailKey}" data-nav-container>

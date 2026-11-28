@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
-  PLAYLIST_URL, test, expect, enterTab, routeLiveManifest, routePlaylist, seedPlaylist, type Page,
+  PLAYLIST_URL, test, expect, enterTab, enterLiveSearch, routeLiveManifest, routePlaylist, seedPlaylist, type Page,
 } from './helpers';
 
 // A large playlist shows its first channels while the rest still downloads,
@@ -741,7 +741,7 @@ test('settings applied during a reload leave a due guide refresh for after it', 
   }
 });
 
-test('a Search opened during a reload keeps its loading hint past the load it replaced', async ({ page }) => {
+test('a Live search opened during a reload keeps its loading hint past the load it replaced', async ({ page }) => {
   const playlist = await serveHeldPlaylist();
   try {
     await seedPlaylist(page, playlist.url);
@@ -751,7 +751,7 @@ test('a Search opened during a reload keeps its loading hint past the load it re
     await page.locator('#refresh-data').click();
     await expect.poll(playlist.requests).toBe(2);
 
-    await enterTab(page, 'search');
+    await enterLiveSearch(page);
     await page.locator('.tab-bar-search-input').fill('Channel 5999');
     await expect(page.locator('.search-loading-more')).toBeVisible();
 
@@ -768,14 +768,14 @@ test('a Search opened during a reload keeps its loading hint past the load it re
   }
 });
 
-test('a Search opened while the channels arrive drops its loading hint when its source fails', async ({ page }) => {
+test('a Live search opened while the channels arrive drops its loading hint when its source fails', async ({ page }) => {
   const playlist = await serveHeldPlaylist();
   try {
     await seedPlaylist(page, playlist.url);
     await page.goto('/');
     await headShown(page);
 
-    await enterTab(page, 'search');
+    await enterLiveSearch(page);
     await page.locator('.tab-bar-search-input').fill('Channel 5999');
     await expect(page.locator('.search-loading-more')).toBeVisible();
 
@@ -788,19 +788,19 @@ test('a Search opened while the channels arrive drops its loading hint when its 
   }
 });
 
-test('a Search opened while the channels arrive finds the ones that came after it', async ({ page }) => {
+test('a Live search opened while the channels arrive finds the ones that came after it', async ({ page }) => {
   const playlist = await serveHeldPlaylist();
   try {
     await seedPlaylist(page, playlist.url);
     await page.goto('/');
     await headShown(page);
 
-    await enterTab(page, 'search');
+    await enterLiveSearch(page);
     await page.locator('.tab-bar-search-input').fill('Channel 5999');
     await expect(page.locator('#view-search')).toBeVisible();
     await expect(page.locator('.search-results')).not.toContainText('Channel 5999');
     // More channels are on their way, so the results say they are not final.
-    await expect(page.locator('.search-results .search-channel-row, .search-results .search-channel-tile').first()).toBeVisible();
+    await expect(page.locator('.search-results .search-channel-row').first()).toBeVisible();
     await expect(page.locator('.search-loading-more')).toBeVisible();
     await expect(page.locator('#view-search .search-view')).toHaveAttribute('data-search-partial', 'true');
 

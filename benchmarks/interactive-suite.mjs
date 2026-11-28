@@ -603,7 +603,7 @@ export function installInteractiveProbe(config) {
       && view.getAttribute('data-search-query') === query
       && view.getAttribute('data-search-pending') === 'false';
   };
-  const SEARCH_RESULTS = '.catalog-tile, .search-channel-row, .search-channel-tile, .search-program-row';
+  const SEARCH_RESULTS = '.catalog-tile, .search-channel-row';
   const typeQuery = async (name, query, ready) => {
     await nextTask();
     const input = document.querySelector('.tab-bar-search-input');
@@ -729,13 +729,12 @@ export function installInteractiveProbe(config) {
     });
     await typeQuery('firstCandidate', config.needle, () =>
       searchSettled(config.needle) && !!searchView().querySelector(SEARCH_RESULTS));
-    // Channels and programs answer first; movies and series join once indexed.
+    // The menu's search answers once movies and series are indexed; it shows
+    // no channels, which Live searches on its own.
     await watch('allResults', () => searchSettled(config.needle)
       && searchView().getAttribute('data-search-partial') === 'false');
     probe.hits = {
-      channels: document.querySelectorAll(
-        '#view-search .search-channel-row, #view-search .search-channel-tile',
-      ).length,
+      channels: document.querySelectorAll('#view-search [data-channel-index]').length,
       movies: document.querySelectorAll('#view-search [data-search-virtual="movies"] .catalog-tile').length,
       series: document.querySelectorAll('#view-search [data-search-virtual="series"] .catalog-tile').length,
     };
@@ -1070,11 +1069,14 @@ export function assertInteractiveFlow(name, report, fixture) {
     // A run whose catalogs loaded only in part reports partialCatalogs and
     // cannot find every movie or series; any other run must find each needle.
     const partial = report.search.partialCatalogs?.samples ?? [];
-    for (const kind of ['channels', 'movies', 'series']) {
+    for (const kind of ['movies', 'series']) {
       report.search.hits[kind].samples.forEach((count, run) => {
-        if (kind !== 'channels' && partial[run] > 0) return;
+        if (partial[run] > 0) return;
         if (count < 1) throw new Error(`Interactive ${name} found no ${kind} needle`);
       });
     }
+    report.search.hits.channels.samples.forEach((count) => {
+      if (count > 0) throw new Error(`Interactive ${name} showed channels in the menu's Search`);
+    });
   }
 }

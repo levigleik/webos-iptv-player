@@ -22,7 +22,7 @@ import { StorageService } from '../services/storage-service';
 import { RecentlyWatchedService, type RecentlyWatchedItem } from '../services/recently-watched';
 import { ChannelHealthService } from '../services/channel-health';
 import { groupIcon } from './group-icon';
-import { NAV_HORIZONTAL_ICON, PLAYING_ICON, favoriteIcon } from './icons';
+import { NAV_HORIZONTAL_ICON, PLAYING_ICON, SEARCH_ICON, favoriteIcon } from './icons';
 import { backKey, okHint } from './key-hints';
 import { channelLockBadge, liveGroupLockBadge } from './parental-badge';
 import { showToast } from './toast';
@@ -57,9 +57,10 @@ export interface ChannelListOptions {
   ) => void;
   onChannelsChanged?: () => void;
   onEpgMappingChanged?: () => void;
-  onEpgOffsetChanged?: () => void;
   onEnterPreview?: () => boolean;
   onListFocus?: () => void;
+  // Live's own search, of its channels only.
+  onSearch?: () => void;
   getPreviewHintState?: () => PreviewHintState;
   onEnterManagement?: () => void;
   authorizeEdit?: (proceed: () => void) => void;
@@ -76,6 +77,7 @@ export class ChannelList {
   private onChannelsChanged: () => void;
   private onEnterPreview: () => boolean;
   private onListFocus: () => void;
+  private onSearch: () => void;
   private getPreviewHintState: () => PreviewHintState;
   private nav: SpatialNav;
   private editor: ChannelListEditor;
@@ -133,9 +135,9 @@ export class ChannelList {
       onChannelSelect,
       onChannelsChanged = () => {},
       onEpgMappingChanged = () => {},
-      onEpgOffsetChanged = () => {},
       onEnterPreview = () => false,
       onListFocus = () => {},
+      onSearch = () => {},
       getPreviewHintState = () => 'off',
       onEnterManagement = () => {},
       authorizeEdit = proceed => proceed(),
@@ -146,6 +148,7 @@ export class ChannelList {
     this.onChannelsChanged = onChannelsChanged;
     this.onEnterPreview = onEnterPreview;
     this.onListFocus = onListFocus;
+    this.onSearch = onSearch;
     this.getPreviewHintState = getPreviewHintState;
     // One list per app; a new instance takes the id over.
     liveList?.dispose();
@@ -201,7 +204,6 @@ export class ChannelList {
       onEnterManagement,
       onChannelsChanged: () => this.onChannelsChanged(),
       onEpgMappingChanged,
-      onEpgOffsetChanged,
       getCurrentGroup: () => this.currentGroup,
       getCurrentPlaylist: () => this.currentPlaylist,
       requestEditMode: group => this.enterEditMode(group),
@@ -370,14 +372,25 @@ export class ChannelList {
           <div class="sidebar-header">
             <div class="channel-count">${
               this.loadingChannels && !totalChannels ? '' : tp('channel.count', totalChannels)}</div>
-            ${editing || showingRecent
+            ${editing
               ? html`<div class="channel-edit-btn-spacer" aria-hidden="true"></div>`
               : html`
-                <button class="channel-edit-btn"
-                        data-key="edit-channels"
-                        data-focusable data-edit-channels
-                        aria-label="${t('settings.editChannelList')}"
-                        title="${t('settings.editChannelList')}"><img src="assets/icons/pencil.svg" alt=""></button>
+                <div class="sidebar-header-actions">
+                  ${managingFavorites ? '' : html`
+                    <button class="channel-search-btn"
+                            data-key="search-channels"
+                            data-focusable data-search-channels
+                            aria-label="${t('search.channels')}"
+                            title="${t('search.channels')}">${raw(SEARCH_ICON)}</button>
+                  `}
+                  ${showingRecent ? '' : html`
+                    <button class="channel-edit-btn"
+                            data-key="edit-channels"
+                            data-focusable data-edit-channels
+                            aria-label="${t('settings.editChannelList')}"
+                            title="${t('settings.editChannelList')}"><img src="assets/icons/pencil.svg" alt=""></button>
+                  `}
+                </div>
               `}
           </div>
           ${showTabs ? html`
@@ -662,9 +675,9 @@ export class ChannelList {
         if (this.stepChannelList(action)) return true;
         // Above the sidebar's top sits the tab bar, never the channel list.
         if (action === 'up' && this.nav.focused?.closest('.sidebar')) {
-          const edit = this.container.querySelector<HTMLElement>('[data-edit-channels]');
-          if (!edit || edit === this.nav.focused) return false;
-          this.nav.focus(edit);
+          const header = this.headerButton();
+          if (!header || this.nav.focused.closest('.sidebar-header')) return false;
+          this.nav.focus(header);
           return true;
         }
         return this.nav.move(action);
@@ -689,6 +702,8 @@ export class ChannelList {
 
         if (focused.dataset.editChannels !== undefined) {
           this.enterEditMode();
+        } else if (focused.dataset.searchChannels !== undefined) {
+          this.onSearch();
         } else if (focused.dataset.favoriteManage !== undefined) {
           this.editor.enterFavoriteManagement();
         } else if (focused.dataset.playlist !== undefined) {
@@ -748,6 +763,18 @@ export class ChannelList {
     const focused = this.nav.focused;
     if (!focused) return false;
 
+    // Search and Edit step to each other; past them the regions take over.
+    if ((action === 'left' || action === 'right') && focused.closest('.sidebar-header')) {
+      const buttons = Array.from(
+        this.container.querySelectorAll<HTMLElement>('.sidebar-header [data-focusable]'),
+      );
+      const next = buttons[buttons.indexOf(focused) + (action === 'left' ? -1 : 1)];
+      if (next) {
+        this.nav.focus(next);
+        return true;
+      }
+    }
+
     if (focused.dataset.playlist !== undefined) {
       const tabs = Array.from(
         this.container.querySelectorAll<HTMLElement>('.playlist-tab[data-playlist]'),
@@ -759,15 +786,15 @@ export class ChannelList {
         return true;
       }
       if (action === 'up') {
-        const edit = this.container.querySelector<HTMLElement>('[data-edit-channels]');
-        if (edit) this.nav.focus(edit);
-        return !!edit;
+        const header = this.headerButton();
+        if (header) this.nav.focus(header);
+        return !!header;
       }
       if (action === 'down') return this.focusActiveGroup();
       return false;
     }
 
-    if (action === 'down' && focused.dataset.editChannels !== undefined) {
+    if (action === 'down' && focused.closest('.sidebar-header')) {
       return this.focusActivePlaylist() || this.focusFirstChannel();
     }
 
@@ -784,6 +811,11 @@ export class ChannelList {
       return this.focusActivePlaylist();
     }
     return false;
+  }
+
+  // Up into the header lands on its first button, Search.
+  private headerButton(): HTMLElement | null {
+    return this.container.querySelector<HTMLElement>('.sidebar-header [data-focusable]');
   }
 
   private hasPlaylistTabs(): boolean {
@@ -907,6 +939,13 @@ export class ChannelList {
     );
     if (target) this.nav.focus(target);
     return true;
+  }
+
+  /** A channel picked in Live's own search, shown and played as OK on its row would. */
+  selectChannel(index: number): void {
+    this.markPlaying(index);
+    this.revealChannel(index); // may widen currentGroup — read scope after
+    this.onChannelSelect(index, undefined, this.currentScope(), 'expand-current');
   }
 
   /** On entering the view: the entry point, or with `resume` where focus was left, brought into view. */

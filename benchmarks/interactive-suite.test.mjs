@@ -5,14 +5,14 @@ const fixture = { m3uChannels: 10, liveEntries: 5 };
 const liveReport = afterReady => ({
   live: { interactiveMs: { p50: 1 }, channels: { samples: [10, 10] }, afterReady },
 });
-const searchReport = ({ hits, partialCatalogs, settled }) => ({
+const searchReport = ({ hits, partialCatalogs, settled, channels = [0, 0] }) => ({
   live: { interactiveMs: { p50: 1 }, channels: { samples: [5, 5] } },
   search: {
     firstCandidateMs: { p50: 1 },
     settled,
     partialCatalogs: { samples: partialCatalogs },
     hits: {
-      channels: { samples: [1, 1] },
+      channels: { samples: channels },
       movies: { samples: hits },
       series: { samples: hits },
     },
@@ -49,5 +49,11 @@ describe('assertInteractiveFlow', () => {
     expect(() => assertInteractiveFlow('searchCold', searchReport({
       hits: [1, 0], partialCatalogs: [2, 0],
     }), fixture)).toThrow('searchCold found no movies needle');
+  });
+
+  it('fails a menu Search that shows channels, which only Live searches', () => {
+    expect(() => assertInteractiveFlow('searchCold', searchReport({
+      hits: [1, 1], partialCatalogs: [0, 0], channels: [0, 1],
+    }), fixture)).toThrow("searchCold showed channels in the menu's Search");
   });
 });

@@ -1,11 +1,5 @@
-import {
-  cacheRecordTimestamp,
-  CATALOG_STORE,
-  EPG_STORE,
-  PLAYLIST_STORE,
-} from '../services/idb-schema';
+import { cacheRecordTimestamp, CATALOG_STORE, PLAYLIST_STORE } from '../services/idb-schema';
 import { foldSearchText } from '../utils/channel-search';
-import { isPackedEpg, unpackEpg } from '../services/epg-cache-codec';
 import { SearchCacheError, type CachedRecord } from './search-cache-reader';
 import type { SearchCacheRecord, SearchIndexCandidate } from './tasks';
 
@@ -28,16 +22,12 @@ export interface SourceIndex {
   fields: number;
   text: string;
   ends: Uint32Array;
-  /** EPG only: each channel id's programme count, in record order. */
-  runIds?: string[];
-  runCounts?: Uint32Array;
 }
 
 type Fields = Record<string, unknown>;
 
 const FIELDS: Record<SearchCacheRecord['store'], number> = {
   [PLAYLIST_STORE]: 2,
-  [EPG_STORE]: 3,
   [CATALOG_STORE]: 1,
 };
 
@@ -67,12 +57,9 @@ function listOf(value: unknown): unknown[] {
 export function buildSourceIndex(ref: SearchCacheRecord, raw: CachedRecord | null): SourceIndex {
   if (!raw) throw new SearchCacheError('record_missing');
   if (cacheRecordTimestamp(raw) !== ref.timestamp) throw new SearchCacheError('record_changed');
-  const stored: unknown = raw.data;
-  const data: unknown = isPackedEpg(stored) ? unpackEpg(stored) : stored;
+  const data: unknown = raw.data;
   const values: string[] = [];
   let length = 0;
-  let runIds: string[] | undefined;
-  let runCounts: number[] | undefined;
   if (ref.store === PLAYLIST_STORE) {
     const channels = listOf(data && (data as Fields).channels);
     for (const item of channels) {
@@ -83,25 +70,6 @@ export function buildSourceIndex(ref: SearchCacheRecord, raw: CachedRecord | nul
       );
     }
     length = channels.length;
-  } else if (ref.store === EPG_STORE) {
-    const programmes = fieldsOf(data && (data as Fields).programmes);
-    runIds = [];
-    runCounts = [];
-    for (const id in programmes) {
-      if (!Object.prototype.hasOwnProperty.call(programmes, id)) continue;
-      const list = listOf(programmes[id]);
-      for (const item of list) {
-        const programme = fieldsOf(item);
-        values.push(
-          foldSearchText(text(programme.title)),
-          foldSearchText(text(programme.category)),
-          foldSearchText(text(programme.description)),
-        );
-      }
-      runIds.push(id);
-      runCounts.push(list.length);
-      length += list.length;
-    }
   } else {
     const items = listOf(data);
     for (const item of items) values.push(foldSearchText(text(fieldsOf(item).name)));
@@ -113,7 +81,7 @@ export function buildSourceIndex(ref: SearchCacheRecord, raw: CachedRecord | nul
     end += values[i].length;
     ends[i] = end;
   }
-  const index: SourceIndex = {
+  return {
     key: sourceIndexKey(ref),
     prefix: sourceIndexPrefix(ref.store, ref.key),
     sourceStore: ref.store,
@@ -125,11 +93,6 @@ export function buildSourceIndex(ref: SearchCacheRecord, raw: CachedRecord | nul
     text: values.join(''),
     ends,
   };
-  if (runIds && runCounts) {
-    index.runIds = runIds;
-    index.runCounts = new Uint32Array(runCounts);
-  }
-  return index;
 }
 
 // A stored index for another record version, format, or of a broken shape
@@ -151,16 +114,6 @@ export function parseSourceIndex(ref: SearchCacheRecord, raw: CachedRecord | nul
       || (index.ends.length ? index.ends[index.ends.length - 1] : 0) !== index.text.length) {
     return null;
   }
-  if (ref.store === EPG_STORE) {
-    const { runIds, runCounts } = index;
-    if (!Array.isArray(runIds) || !(runCounts instanceof Uint32Array)
-        || runIds.length !== runCounts.length) {
-      return null;
-    }
-    let total = 0;
-    for (let i = 0; i < runCounts.length; i++) total += runCounts[i];
-    if (total !== index.length) return null;
-  }
   return {
     key: index.key,
     prefix: sourceIndexPrefix(ref.store, ref.key),
@@ -172,7 +125,6 @@ export function parseSourceIndex(ref: SearchCacheRecord, raw: CachedRecord | nul
     fields,
     text: index.text,
     ends: index.ends,
-    ...(ref.store === EPG_STORE ? { runIds: index.runIds, runCounts: index.runCounts } : {}),
   };
 }
 
@@ -182,7 +134,7 @@ export function sourceIndexValue(index: SourceIndex, item: number, field: number
 }
 
 export function sourceIndexRecord(index: SourceIndex): CachedRecord {
-  const record: CachedRecord = {
+  return {
     key: index.key,
     sourceStore: index.sourceStore,
     sourceKey: index.sourceKey,
@@ -193,18 +145,8 @@ export function sourceIndexRecord(index: SourceIndex): CachedRecord {
     text: index.text,
     ends: index.ends,
   };
-  if (index.runIds && index.runCounts) {
-    record.runIds = index.runIds;
-    record.runCounts = index.runCounts;
-  }
-  return record;
 }
 
 export function sourceIndexCandidate(index: SourceIndex): SearchIndexCandidate {
-  let bytes = 256 + index.text.length * 2 + index.ends.byteLength;
-  if (index.runIds && index.runCounts) {
-    for (const id of index.runIds) bytes += id.length * 2 + 8;
-    bytes += index.runCounts.byteLength;
-  }
-  return { key: index.key, prefix: index.prefix, bytes };
+  return { key: index.key, prefix: index.prefix, bytes: 256 + index.text.length * 2 + index.ends.byteLength };
 }

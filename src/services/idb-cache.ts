@@ -2196,6 +2196,27 @@ export function reserveSearchIndex(
   });
 }
 
+// Search once indexed the guide records too; it no longer reads their indexes.
+const RETIRED_SEARCH_SOURCES: readonly string[] = [EPG_STORE];
+
+/** Drops the stored Search indexes of sources Search no longer reads. */
+export function dropRetiredSearchIndexes(): Promise<number> {
+  return enqueueMutation(async () => {
+    const db = await openDb();
+    if (!db) return 0;
+    const retired = (await collectCandidates()).filter(item => item.store === SEARCH_INDEX_STORE
+      && typeof item.key === 'string' && RETIRED_SEARCH_SOURCES.indexOf(indexSourceStore(item.key)) >= 0);
+    await deleteCandidates(retired);
+    // Also drops an index written without accounting.
+    const tx = db.transaction(SEARCH_INDEX_STORE, 'readwrite');
+    for (const store of RETIRED_SEARCH_SOURCES) {
+      tx.objectStore(SEARCH_INDEX_STORE).delete(IDBKeyRange.bound(`${store}|`, `${store}|\uffff`));
+    }
+    await transactionDone(tx);
+    return retired.length;
+  });
+}
+
 // Settles a reservation once the app worker's write finished: a failed write
 // gives the room back, and a write that raced a cache clear is removed.
 export function settleSearchIndex(

@@ -34,14 +34,40 @@ test.describe('Section search', () => {
     await expect.poll(() => focusedKey(page)).toBe('search');
   });
 
-  test('the menu search still looks through channels too', async ({ page }) => {
+  test('the menu search looks through movies and series, not channels', async ({ page }) => {
     await homeLoaded(page);
     await page.keyboard.press('Escape');
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Enter');
-    await expect(page.locator('.tab-bar-search-input')).toHaveAttribute('placeholder', 'Search channels, movies, and series…');
+    await expect(page.locator('.tab-bar-search-input')).toHaveAttribute('placeholder', 'Search movies and series…');
     await page.keyboard.type('o');
-    await expect(page.locator('#view-search h2').first()).toHaveText('Channels');
+    await expect(page.locator('#view-search .catalog-rail-title')).toHaveText(['Movies', 'Series']);
+    await expect(page.locator('#view-search [data-channel-index]')).toHaveCount(0);
+  });
+
+  test('Live searches its channels from its header, and closing it keeps Live with the icon focused', async ({ page }) => {
+    await homeLoaded(page);
+    await page.keyboard.press('Escape');
+    const focusedSection = () => page.locator('.tab-bar-item.focused').getAttribute('data-section');
+    for (let i = 0; i < 8 && await focusedSection() !== 'live'; i++) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#view-channels')).toBeVisible();
+    // Left reaches the groups, and Up from them the header's Search.
+    await page.keyboard.press('ArrowLeft');
+    for (let i = 0; i < 12 && await focusedKey(page) !== 'search-channels'; i++) {
+      await page.keyboard.press('ArrowUp');
+    }
+    await expect.poll(() => focusedKey(page)).toBe('search-channels');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.tab-bar-search-input')).toHaveAttribute('placeholder', 'Search channels…');
+    await page.keyboard.type('a');
+    await expect(page.locator('#view-search .catalog-rail-title')).toHaveText(['Channels']);
+    await expect(page.locator('#view-search .catalog-tile')).toHaveCount(0);
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#view-channels')).toBeVisible();
+    await expect(page.locator('.tab-bar--open')).toHaveCount(0);
+    await expect.poll(() => focusedKey(page)).toBe('search-channels');
   });
 
   test('Movies keeps its filters in a panel beside its own search', async ({ page }) => {

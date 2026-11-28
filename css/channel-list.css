@@ -27,7 +27,8 @@
   color: var(--text-muted);
 }
 
-.channel-edit-btn {
+.channel-edit-btn,
+.channel-search-btn {
   width: 42px;
   height: 42px;
   padding: 8px;
@@ -37,6 +38,22 @@
   border-radius: var(--radius);
 }
 
+/* Search and Edit sit together at the header's right. */
+.sidebar-header-actions {
+  display: flex;
+  align-items: center;
+}
+
+.channel-search-btn + .channel-edit-btn {
+  margin-left: 8px;
+}
+
+.channel-search-btn svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .channel-edit-btn-spacer {
   width: 42px;
   height: 42px;
@@ -44,7 +61,9 @@
 }
 
 .channel-edit-btn:hover,
-.channel-edit-btn.focused {
+.channel-edit-btn.focused,
+.channel-search-btn:hover,
+.channel-search-btn.focused {
   color: var(--accent);
   background: var(--bg-tertiary);
 }

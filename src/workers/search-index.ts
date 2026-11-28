@@ -18,14 +18,7 @@ import {
   cacheRecordTimestamp,
   SEARCH_INDEX_STORE,
 } from '../services/idb-schema';
-import {
-  cachedChannelDocuments,
-  cachedNameDocuments,
-  cachedProgrammeRuns,
-  checkProgrammeRuns,
-  foldDocuments,
-  joinProgrammeRuns,
-} from './search-cache-documents';
+import { cachedChannelDocuments, cachedNameDocuments, foldDocuments } from './search-cache-documents';
 import {
   SearchCacheError,
   type CachedRecord,
@@ -92,9 +85,6 @@ function catalogReads(request: SearchIndexRequest): CatalogRead[] {
 export class SearchWorkerIndex {
   private sessionId: number | null = null;
   private channels: PreparedSearchItem<number>[] = [];
-  // Folded channel documents, which cached programme documents are joined with.
-  private channelDocuments: string[][] = [];
-  private programmes: PreparedSearchItem<number>[] = [];
   private movies = emptyNames();
   private series = emptyNames();
   // The record items behind each catalog name when the worker read the
@@ -193,8 +183,6 @@ export class SearchWorkerIndex {
       this.catalogTickets.series++;
       this.staging = {};
       this.channels = [];
-      this.channelDocuments = [];
-      this.programmes = [];
       this.clear('movies');
       this.clear('series');
     } else if (request.sessionId !== this.sessionId) {
@@ -205,8 +193,7 @@ export class SearchWorkerIndex {
     if (request.cachedSeries) this.catalogTickets.series++;
 
     if (request.chunk && !this.applyChunk(request.chunk)) return { accepted: false };
-    if (!request.cachedChannels && !request.cachedProgrammes
-        && !request.cachedMovies && !request.cachedSeries
+    if (!request.cachedChannels && !request.cachedMovies && !request.cachedSeries
         && !request.catalogMovies && !request.catalogSeries) {
       return { accepted: true };
     }
@@ -240,39 +227,16 @@ export class SearchWorkerIndex {
         await build();
       } catch (error) {
         // The page posts this source next; until then queries must not rank
-        // previous channels or programmes against its new rows.
-        if (source === 'channels' || source === 'programmes') this.clear(source);
+        // previous channels against its new rows.
+        if (source === 'channels') this.clear(source);
         unresolved.push({ source, reason: failureReason(error) });
       }
     };
-    const { cachedChannels, cachedProgrammes, cachedMovies, cachedSeries } = request;
+    const { cachedChannels, cachedMovies, cachedSeries } = request;
     if (cachedChannels) {
       await resolve('channels', async () => {
-        const documents = cachedChannelDocuments(await load(cachedChannels.record), cachedChannels);
-        this.channelDocuments = documents;
-        this.channels = prepareFolded(documents);
+        this.channels = prepareFolded(cachedChannelDocuments(await load(cachedChannels.record), cachedChannels));
       });
-    }
-    if (cachedProgrammes) {
-      if (unresolved.some(entry => entry.source === 'channels')) {
-        this.clear('programmes');
-        unresolved.push({ source: 'programmes', reason: 'channels_unresolved' });
-      } else {
-        await resolve('programmes', async () => {
-          checkProgrammeRuns(cachedProgrammes);
-          const runs: Array<string[][] | undefined> = [];
-          for (let record = 0; record < cachedProgrammes.records.length; record++) {
-            cachedProgrammeRuns(
-              await load(cachedProgrammes.records[record]),
-              record,
-              cachedProgrammes,
-              this.channelDocuments,
-              runs,
-            );
-          }
-          this.programmes = prepareFolded(joinProgrammeRuns(runs, cachedProgrammes));
-        });
-      }
     }
     if (cachedMovies) {
       await resolve('movies', async () => {
@@ -589,13 +553,13 @@ export class SearchWorkerIndex {
     });
   }
 
-  // Channels and programmes are empty from their first slice until their
-  // last, as the page already ranks against its new rows. The catalog keeps
+  // Channels are empty from their first slice until their last, as the
+  // page already ranks against its new rows. The catalog keeps
   // its previous names until the swap, which the page tracks per source.
   private applyChunk(chunk: SearchIndexChunk): boolean {
     const { source } = chunk;
     if (chunk.start === 0) {
-      if (source === 'channels' || source === 'programmes') this.clear(source);
+      if (source === 'channels') this.clear(source);
       else this.catalogTickets[source]++;
       this.staging[source] = { documents: [], names: [] };
     }
@@ -610,8 +574,7 @@ export class SearchWorkerIndex {
     if (chunk.names) for (const name of chunk.names) staged.names.push(name);
     if (count + incoming.length < chunk.total) return true;
     delete this.staging[source];
-    if (source === 'channels') this.setChannels(staged.documents);
-    else if (source === 'programmes') this.programmes = prepareFolded(foldDocuments(staged.documents));
+    if (source === 'channels') this.channels = prepareFolded(foldDocuments(staged.documents));
     else if (source === 'movies') {
       this.clear('movies');
       this.movies = foldedNames(staged.names.map(foldSearchText));
@@ -623,8 +586,7 @@ export class SearchWorkerIndex {
   }
 
   private clear(source: SearchIndexSource): void {
-    if (source === 'channels') this.setChannels([]);
-    else if (source === 'programmes') this.programmes = [];
+    if (source === 'channels') this.channels = [];
     else if (source === 'movies') {
       this.movies = emptyNames();
       if (this.movieItems) this.delivery = newDelivery(this.delivery.epoch + 1);
@@ -636,18 +598,12 @@ export class SearchWorkerIndex {
     }
   }
 
-  private setChannels(documents: string[][]): void {
-    this.channelDocuments = foldDocuments(documents);
-    this.channels = prepareFolded(this.channelDocuments);
-  }
-
   private runQuery(request: SearchQueryRequest): SearchQueryResponse | null {
     if (request.sessionId !== this.sessionId) return null;
     const response: SearchQueryResponse = {
-      channels: rankedFields(this.channels, request.query, request.limit),
-      programmes: request.includeProgrammes === false
+      channels: request.includeChannels === false
         ? emptyResult()
-        : rankedFields(this.programmes, request.query, request.limit),
+        : rankedFields(this.channels, request.query, request.limit),
       movies: request.includeCatalog
         ? rankedNames(this.movies, request.query, request.limit)
         : emptyResult(),
