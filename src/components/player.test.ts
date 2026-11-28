@@ -2692,6 +2692,18 @@ describe('Player VOD mode', () => {
     expect(video.currentTime).toBe(100 - CONFIG.PLAYER.SEEK_END_PAD);
   });
 
+  it('does not step back when the position is already at the limit', () => {
+    const video = fakeVideo(100);
+    player.init(video);
+    player.playVod(req({
+      itemId: 'e1', kind: 'episode', watchlistOwner: { kind: 'series', itemId: 's1' },
+    }));
+    video.currentTime = 99;
+    player.skipIntro(30);
+    expect(StorageService.setSkipIntro).toHaveBeenCalledWith('x1', 's1', 30);
+    expect(video.currentTime).toBe(99);
+  });
+
   it('offers no Skip intro for a movie', () => {
     const video = fakeVideo(3600);
     player.init(video);

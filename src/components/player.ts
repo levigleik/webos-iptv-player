@@ -2479,7 +2479,9 @@ export class Player {
     const range = this.seekRange();
     if (!vod || !seriesId || !range || !this.skipIntroState().available) return;
     StorageService.setSkipIntro(vod.accountId, seriesId, seconds);
-    this.seekTo(Math.min(range.max, this.playbackPosition() + seconds));
+    // Already at the limit: skipping must not step back.
+    const position = this.playbackPosition();
+    if (position < range.max) this.seekTo(Math.min(range.max, position + seconds));
   }
 
   getPlaybackRateState(): PlaybackRateState {

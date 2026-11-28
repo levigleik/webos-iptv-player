@@ -141,6 +141,11 @@ describe('PlayerOsd', () => {
     expect(osd.handleMenuAction('up')).toBe(true);
     expect(osd.handleMenuAction('select')).toBe(true);
     expect(callbacks.onOpenMenu).toHaveBeenCalledTimes(1);
+    // What OK opens may outrank the OSD, so the OSD gives its keys up first.
+    expect(Focus.owner()?.id).not.toBe('player.osd');
+    expect(osd.handleMenuAction('select')).toBe(false);
+
+    osd.focusMenu();
     expect(osd.handleMenuAction('down')).toBe(true);
     expect(Focus.owner()?.id).not.toBe('player.osd');
     expect(osd.handleMenuAction('select')).toBe(false);
@@ -168,12 +173,42 @@ describe('PlayerOsd', () => {
     expect(Focus.owner()?.focusKey).toBe('osd-skip');
     expect(osd.handleMenuAction('left')).toBe(true); // nothing further left
     expect(Focus.owner()?.focusKey).toBe('osd-skip');
-    expect(osd.handleMenuAction('select')).toBe(true);
-    expect(callbacks.onSkipIntro).toHaveBeenCalledTimes(1);
-    expect(callbacks.onOpenMenu).not.toHaveBeenCalled();
     expect(osd.handleMenuAction('right')).toBe(true);
     expect(Focus.owner()?.focusKey).toBe('osd-menu');
     expect(osd.handleMenuAction('right')).toBe(false); // off the pair: seeks
+  });
+
+  it('opens the picker from the Skip intro button without keeping the keys', () => {
+    state = snapshot({ playback: playback(120), vodTitle: 'Video 1', skipIntro: true });
+    osd.show();
+    osd.focusMenu();
+    osd.handleMenuAction('left');
+    expect(osd.handleMenuAction('select')).toBe(true);
+    expect(callbacks.onSkipIntro).toHaveBeenCalledTimes(1);
+    expect(callbacks.onOpenMenu).not.toHaveBeenCalled();
+    expect(Focus.owner()?.id).not.toBe('player.osd');
+  });
+
+  it('falls back to the settings button when Skip intro leaves while focused', () => {
+    state = snapshot({ playback: playback(120), vodTitle: 'Video 1', skipIntro: true });
+    osd.show();
+    osd.focusMenu();
+    osd.handleMenuAction('left');
+    state = { ...state, skipIntro: false };
+    osd.render();
+    Focus.flush();
+    expect(Focus.owner()?.id).toBe('player.osd');
+    expect(Focus.owner()?.focusKey).toBe('osd-menu');
+    expect(osd.handleMenuAction('select')).toBe(true);
+    expect(callbacks.onOpenMenu).toHaveBeenCalledTimes(1);
+    expect(callbacks.onSkipIntro).not.toHaveBeenCalled();
+
+    // It coming back later does not pull the keys off the settings button.
+    osd.focusMenu();
+    state = { ...state, skipIntro: true };
+    osd.render();
+    expect(osd.handleMenuAction('select')).toBe(true);
+    expect(callbacks.onOpenMenu).toHaveBeenCalledTimes(2);
   });
 
   it('has no Skip intro button for a movie', () => {

@@ -211,7 +211,7 @@ export class PlayerOsd {
         id: 'player.osd',
         root: osd,
         when: () => inShownView(osd),
-        defaultKey: () => this.focusedKey,
+        defaultKey: () => this.skipFocused() ? SKIP_KEY : MENU_KEY,
       });
     }
     if (!this.menuFocused) {
@@ -229,9 +229,10 @@ export class PlayerOsd {
     if (!this.menuFocused) return false;
     this.resetTimer();
     const hasSkip = this.callbacks.getSnapshot().skipIntro;
-    const skip = this.focusedKey === SKIP_KEY && hasSkip;
+    if (this.focusedKey === SKIP_KEY && !hasSkip) this.focusedKey = MENU_KEY;
+    const skip = this.skipFocused();
     if (action === 'select') {
-      if (skip) this.callbacks.onSkipIntro(); else this.callbacks.onOpenMenu();
+      this.activate(skip ? this.callbacks.onSkipIntro : this.callbacks.onOpenMenu);
     } else if (action === 'left' && !skip && hasSkip) {
       this.moveMenuFocus(SKIP_KEY);
     } else if (action === 'right' && skip) {
@@ -244,6 +245,18 @@ export class PlayerOsd {
     } else if (action === 'down') this.releaseMenu();
     else if (action !== 'up') return false;
     return true;
+  }
+
+  // The Skip intro button can leave while focused, such as on a channel step.
+  private skipFocused(): boolean {
+    return this.focusedKey === SKIP_KEY && this.callbacks.getSnapshot().skipIntro;
+  }
+
+  // What a button opens may outrank this scope (the subtitle search panel
+  // does not), so it must not keep the keys.
+  private activate(open: () => void): void {
+    this.releaseMenu();
+    open();
   }
 
   private moveMenuFocus(key: string): void {
@@ -711,8 +724,8 @@ export class PlayerOsd {
       return;
     }
     if (this.seekAtPointer(x, y)) return;
-    if (this.hitsControl('[data-open-menu]', x, y)) this.callbacks.onOpenMenu();
-    else if (this.hitsControl('[data-skip-intro]', x, y)) this.callbacks.onSkipIntro();
+    if (this.hitsControl('[data-open-menu]', x, y)) this.activate(this.callbacks.onOpenMenu);
+    else if (this.hitsControl('[data-skip-intro]', x, y)) this.activate(this.callbacks.onSkipIntro);
     else if (this.hitsControl('[data-playpause]', x, y)) this.callbacks.onPauseToggle();
     else if (this.hitsControl('[data-golive]', x, y)) this.callbacks.onGoLive();
     else if (this.hitsControl('[data-resync]', x, y)) this.callbacks.onResync();

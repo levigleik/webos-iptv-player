@@ -393,6 +393,13 @@ function legacyRecords(key: string, value: unknown): {
           .map(item => record(`aspect:${item}`, (value as Record<string, AspectRatio>)[item])),
         replacePrefix: 'aspect:',
       };
+    case 'skip_intros':
+      return {
+        store: 'channel-state',
+        records: Object.keys(value as Record<string, number>)
+          .map(item => record(`skip-intro:${item}`, (value as Record<string, number>)[item])),
+        replacePrefix: 'skip-intro:',
+      };
     case 'resume':
       return {
         store: 'playback-progress',
@@ -554,6 +561,7 @@ async function initUserData(): Promise<void> {
     ['subtitle_prefs', {}],
     ['subtitle_offsets', {}],
     ['aspect_ratios', {}],
+    ['skip_intros', {}],
     ['resume', {}],
     ['watchlist', {}],
     ['online_sub_picks', {}],

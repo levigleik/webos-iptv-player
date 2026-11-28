@@ -75,6 +75,7 @@ describe('StorageService IndexedDB migration', () => {
     }));
     localStorage.setItem('iptv_subtitle_offsets', JSON.stringify({ ch1: 1.5 }));
     localStorage.setItem('iptv_aspect_ratios', JSON.stringify({ ch1: 'zoom' }));
+    localStorage.setItem('iptv_skip_intros', JSON.stringify({ 'x1|s1': 85 }));
     localStorage.setItem('iptv_resume', JSON.stringify({ 'x1|vod|10': resume }));
     localStorage.setItem('iptv_watchlist', JSON.stringify({ 'x1|vod|10': watch }));
     localStorage.setItem('iptv_online_sub_picks', JSON.stringify({
@@ -106,6 +107,7 @@ describe('StorageService IndexedDB migration', () => {
     });
     expect(StorageService.getSubtitleOffset('ch1')).toBe(1.5);
     expect(StorageService.getAspectRatio('ch1')).toBe('zoom');
+    expect(StorageService.getSkipIntro('x1', 's1')).toBe(85);
     expect(StorageService.getResume('x1', 'vod', '10')).toEqual(resume);
     expect(StorageService.getWatchlist('x1', 'vod')).toEqual([watch]);
     expect(StorageService.getCatchupProgress('ch1', 5_000)).toEqual({
@@ -129,6 +131,7 @@ describe('StorageService IndexedDB migration', () => {
       'subtitle_prefs',
       'subtitle_offsets',
       'aspect_ratios',
+      'skip_intros',
       'resume',
       'watchlist',
       'online_sub_picks',
