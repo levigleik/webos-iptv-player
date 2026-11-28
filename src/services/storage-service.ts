@@ -9,6 +9,7 @@ import { normalizeXtreamBaseUrl } from '../utils/xtream-url';
 import { createLogger } from '../utils/logger';
 import { isLocalePreference, type LocalePreference } from '../i18n';
 import { isAspectRatio, type AspectRatio } from './aspect-ratio';
+import { isSkipIntroSeconds } from './skip-intro';
 import {
   DEFAULT_ANIMATION_MODE,
   isAnimationMode,
@@ -53,6 +54,7 @@ interface UserDataState {
   subtitlePrefs: Record<string, SubtitlePref>;
   subtitleOffsets: Record<string, number>;
   aspectRatios: Record<string, AspectRatio>;
+  skipIntros: Record<string, number>;
   resume: Record<string, ResumeEntry>;
   watchlist: Record<string, WatchlistEntry>;
   marks: Record<string, CatalogMark>;
@@ -258,6 +260,8 @@ function allUserRecords(data: UserDataState): Parameters<typeof replaceAllUserDa
         .map(key => record(`offset:${key}`, data.subtitleOffsets[key])),
       ...Object.keys(data.aspectRatios)
         .map(key => record(`aspect:${key}`, data.aspectRatios[key])),
+      ...Object.keys(data.skipIntros)
+        .map(key => record(`skip-intro:${key}`, data.skipIntros[key])),
       ...Object.keys(data.liveCategorySnapshots).map(key =>
         record(LIVE_CATEGORY_KEY_PREFIX + key, data.liveCategorySnapshots[key])),
     ],
@@ -476,6 +480,7 @@ async function loadUserDataState(): Promise<UserDataState> {
     subtitlePrefs: {},
     subtitleOffsets: {},
     aspectRatios: {},
+    skipIntros: {},
     resume: {},
     watchlist: {},
     marks: {},
@@ -505,6 +510,8 @@ async function loadUserDataState(): Promise<UserDataState> {
         item.value as XtreamLiveCategorySnapshot;
     } else if (item.key.startsWith('offset:')) {
       data.subtitleOffsets[item.key.slice(7)] = item.value as number;
+    } else if (item.key.startsWith('skip-intro:')) {
+      if (isSkipIntroSeconds(item.value)) data.skipIntros[item.key.slice(11)] = item.value;
     } else if (item.key.startsWith('aspect:')) {
       if (isAspectRatio(item.value)) data.aspectRatios[item.key.slice(7)] = item.value;
     } else if (item.key.startsWith('custom:channel:') && data.channelCustomization) {
@@ -1339,6 +1346,27 @@ export const StorageService = {
     const all = get<Record<string, AspectRatio>>('aspect_ratios', {});
     if (mode !== 'auto') all[channelId] = mode; else delete all[channelId];
     set('aspect_ratios', all);
+  },
+
+  // How far "Skip intro" jumps for one series; absent = never chosen.
+  getSkipIntro(accountId: string, seriesId: string): number | null {
+    const all = userData
+      ? userData.skipIntros
+      : get<Record<string, number>>('skip_intros', {});
+    const seconds = all[`${accountId}|${seriesId}`];
+    return isSkipIntroSeconds(seconds) ? seconds : null;
+  },
+  setSkipIntro(accountId: string, seriesId: string, seconds: number): void {
+    if (!isSkipIntroSeconds(seconds)) return;
+    const key = `${accountId}|${seriesId}`;
+    if (userData) {
+      userData.skipIntros[key] = seconds;
+      persistUserChanges('channel-state', [record(`skip-intro:${key}`, seconds)]);
+      return;
+    }
+    const all = get<Record<string, number>>('skip_intros', {});
+    all[key] = seconds;
+    set('skip_intros', all);
   },
 
   // The app left a non-original TV aspect ratio that it has not restored.

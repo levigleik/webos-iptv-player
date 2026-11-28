@@ -197,6 +197,83 @@ test('CH+ and CH- step through a series\' episodes', async ({ page }) => {
   await expect(title).toContainText('S1 E1');
 });
 
+// Green (or the OSD button) opens the picker on the series' saved length; OK or
+// Green again skips by it, and the next episode remembers the choice.
+test('Skip intro asks once, then remembers the length for the series', async ({ page }) => {
+  await seedSeries(page);
+  await neuterVideo(page);
+  await routeThreeEpisodes(page);
+  await page.goto('/');
+  await playSecondEpisode(page);
+
+  const osd = page.locator('#player-osd');
+  const menu = page.locator('#player-menu');
+  const video = page.locator('#video-player');
+  await expect(osd.locator('.osd-vod-detail')).toContainText('S1 E2');
+  // The stubbed element has no media, so give it the length a real one reports.
+  await video.evaluate((el) => {
+    Object.defineProperty(el, 'duration', { value: 1500, configurable: true });
+    (el as HTMLVideoElement).currentTime = 10;
+    el.dispatchEvent(new Event('loadedmetadata'));
+  });
+  const green = () => page.evaluate(() =>
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 404, bubbles: true })));
+  const time = () => video.evaluate((el) => (el as HTMLVideoElement).currentTime);
+
+  await page.keyboard.press('ArrowUp'); // brings the OSD back after the key above
+  await expect(osd.locator('[data-skip-intro]')).toBeVisible();
+
+  await green();
+  await expect(menu).toHaveClass(/visible/);
+  await expect(menu.locator('h2')).toHaveText('Skip intro');
+  await expect(menu.locator('.menu-item.focused .menu-track-label')).toHaveText('1m30s');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(menu.locator('.menu-item.focused .menu-track-label')).toHaveText('1m');
+  await green();
+  await expect(menu).not.toHaveClass(/visible/);
+  expect(await time()).toBe(70);
+
+  await page.keyboard.press('PageUp'); // next episode, same series
+  await expect(osd.locator('.osd-vod-detail')).toContainText('S1 E3');
+  await video.evaluate((el) => {
+    Object.defineProperty(el, 'duration', { value: 1500, configurable: true });
+    el.dispatchEvent(new Event('loadedmetadata'));
+  });
+  await page.keyboard.press('ArrowUp');
+  await green();
+  await expect(menu.locator('.menu-item.focused .menu-track-label')).toHaveText('1m');
+});
+
+// The OSD button sits left of the settings button; Up then Left reaches it with the remote.
+test('the OSD Skip intro button opens the picker from the remote', async ({ page }) => {
+  await seedSeries(page);
+  await neuterVideo(page);
+  await routeThreeEpisodes(page);
+  await page.goto('/');
+  await playSecondEpisode(page);
+
+  const osd = page.locator('#player-osd');
+  const menu = page.locator('#player-menu');
+  await page.locator('#video-player').evaluate((el) => {
+    Object.defineProperty(el, 'duration', { value: 1500, configurable: true });
+    el.dispatchEvent(new Event('loadedmetadata'));
+  });
+  await page.keyboard.press('ArrowUp');
+  const skip = osd.locator('[data-skip-intro]');
+  await expect(skip).toBeVisible();
+  const [skipBox, gearBox] = await Promise.all([
+    skip.boundingBox(), osd.locator('[data-open-menu]').boundingBox(),
+  ]);
+  expect(skipBox!.x + skipBox!.width).toBeLessThan(gearBox!.x);
+
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
+  await expect(skip).toHaveClass(/(^|\s)focused(\s|$)/);
+  await page.keyboard.press('Enter');
+  await expect(menu.locator('h2')).toHaveText('Skip intro');
+});
+
 // Back is not the only way out of an episode: Home, power-off, or a killed app
 // never reach it, and the place must still be in Continue Watching.
 test('an episode keeps its place when the app goes to the background', async ({ page }) => {

@@ -767,4 +767,66 @@ describe('PlayerMenu', () => {
       expect(onAction).toHaveBeenCalledWith('blue');
     });
   });
+
+  describe('Skip intro', () => {
+    let skip: { available: boolean; seconds: number };
+    let selectSkipIntro: Mock<(seconds: number) => void>;
+
+    beforeEach(() => {
+      skip = { available: true, seconds: 85 };
+      selectSkipIntro = vi.fn<(seconds: number) => void>();
+      getCurrentChannel.mockReturnValue(null);
+      menu = new PlayerMenu(
+        container, getCurrentChannel, onAction,
+        getAudioTracks, selectAudioTrack,
+        getSubtitleTracks, selectSubtitleTrack,
+        getSubtitleOffsetState, openSubtitleOffset,
+        getPlaybackRateState, selectPlaybackRate,
+        subtitleSearchAvailable, openSubtitleSearch,
+        () => null, () => {},
+        () => skip, selectSkipIntro,
+      );
+    });
+
+    it('shows a main-menu row with the saved length', () => {
+      menu.show();
+      const row = items().find(i => i.dataset.menuAction === '__skip_open__');
+      expect(row?.textContent).toContain('Skip intro');
+      expect(row?.textContent).toContain('1m25s');
+    });
+
+    it('has no row or picker when the title is not a series episode', () => {
+      skip = { available: false, seconds: 90 };
+      menu.show();
+      expect(items().some(i => i.dataset.menuAction === '__skip_open__')).toBe(false);
+      menu.hide();
+      menu.toggleSkipIntro();
+      expect(menu.visible).toBe(false);
+    });
+
+    it('opens the picker on the saved length; the key again skips by it', () => {
+      menu.toggleSkipIntro();
+      expect(menu.visible).toBe(true);
+      expect(items().slice(1).map(i => i.querySelector('.menu-track-label')?.textContent))
+        .toEqual(['15s', '30s', '45s', '1m', '1m25s', '1m30s', '2m']);
+      expect(el.querySelector('.menu-item.focused')?.getAttribute('data-skip-seconds')).toBe('85');
+      menu.toggleSkipIntro();
+      expect(selectSkipIntro).toHaveBeenCalledWith(85);
+      expect(menu.visible).toBe(false);
+    });
+
+    it('picks another length with the D-pad', () => {
+      menu.toggleSkipIntro();
+      menu.handleAction('down');
+      menu.handleAction('select');
+      expect(selectSkipIntro).toHaveBeenCalledWith(90);
+      expect(menu.visible).toBe(false);
+    });
+
+    it('Back returns to the main menu', () => {
+      menu.toggleSkipIntro();
+      expect(menu.handleBack()).toBe(true);
+      expect(items().some(i => i.dataset.menuAction === '__skip_open__')).toBe(true);
+    });
+  });
 });

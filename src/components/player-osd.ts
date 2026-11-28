@@ -1,15 +1,18 @@
-import type { CatchupInfo, Channel, Programme, VodQueueItem } from '../types';
+import type { Action, CatchupInfo, Channel, Programme, VodQueueItem } from '../types';
 import { StorageService } from '../services/storage-service';
-import { $, hide, html, raw, type Safe, show } from '../utils/dom';
+import { $, hide, html, inShownView, raw, type Safe, show } from '../utils/dom';
 import { type DvrState } from '../utils/dvr';
 import { morph } from '../utils/morph';
 import { formatDuration, formatPosition, formatTime, getProgress } from '../utils/time';
 import { t, tp } from '../i18n';
-import { PAUSE_ICON, PLAY_ICON, PLAYER_SETTINGS_ICON, RESYNC_ICON } from './icons';
+import { PAUSE_ICON, PLAY_ICON, PLAYER_SETTINGS_ICON, RESYNC_ICON, SKIP_INTRO_ICON } from './icons';
 import type { SeekThumbnail } from '../services/seek-preview';
 import { CONFIG } from '../config';
+import { Focus, type FocusScope } from '../navigation/focus-scope';
 import { InputMode } from '../navigation/input-mode';
 
+const MENU_KEY = 'osd-menu';
+const SKIP_KEY = 'osd-skip';
 const THUMB_WIDTH = CONFIG.PLAYER.SEEK_PREVIEW_WIDTH;
 const THUMB_HEIGHT = Math.round(THUMB_WIDTH * 9 / 16);
 
@@ -25,6 +28,8 @@ export interface PlayerOsdSnapshot {
   vodTitle: string | null;
   /** An episode's "S1 E2 · Title" under its series name in vodTitle. */
   vodDetail: string;
+  // Whether the episode has a Skip intro button.
+  skipIntro: boolean;
   upNextSeconds: number;
   upNext: PlayerOsdUpNext | null;
   /** Which episode skips are open; null when the VOD isn't an episode. */
@@ -102,6 +107,7 @@ export interface PlayerOsdOptions {
   onPlayNext: () => void;
   onCancelNext: () => void;
   onOpenMenu: () => void;
+  onSkipIntro: () => void;
 }
 
 function audioTrackText(name: string): string {
@@ -119,6 +125,11 @@ export class PlayerOsd {
   // re-requesting a broken image (which would thrash the OSD layout).
   private failedIcons = new Set<string>();
   private hoverFrame = 0;
+  // The settings button holds the keys while up, so Up reaches it and OK opens
+  // the panel without the Yellow key.
+  private menuScope: FocusScope | null = null;
+  private menuFocused = false;
+  private focusedKey = MENU_KEY;
 
   constructor(private container: HTMLElement, private callbacks: PlayerOsdOptions) {
     // Activate OSD controls on click by coordinate hit-test (vs e.target) since
@@ -191,8 +202,64 @@ export class PlayerOsd {
     this.resetTimer();
   }
 
+  /** Up from the transport: the settings button takes the ring and the keys. */
+  focusMenu(): boolean {
+    const osd = $('#player-osd', this.container);
+    if (!osd || !this.visible || this.message) return false;
+    if (!this.menuScope) {
+      this.menuScope = Focus.register({
+        id: 'player.osd',
+        root: osd,
+        when: () => inShownView(osd),
+        defaultKey: () => this.focusedKey,
+      });
+    }
+    if (!this.menuFocused) {
+      this.menuFocused = true;
+      Focus.push(this.menuScope);
+    }
+    this.focusedKey = MENU_KEY;
+    this.menuScope.focus(MENU_KEY, 'key');
+    this.resetTimer();
+    return true;
+  }
+
+  /** True when a top-right button took the key; Left/Right off the pair release it and fall through to seek. */
+  handleMenuAction(action: Action): boolean {
+    if (!this.menuFocused) return false;
+    this.resetTimer();
+    const hasSkip = this.callbacks.getSnapshot().skipIntro;
+    const skip = this.focusedKey === SKIP_KEY && hasSkip;
+    if (action === 'select') {
+      if (skip) this.callbacks.onSkipIntro(); else this.callbacks.onOpenMenu();
+    } else if (action === 'left' && !skip && hasSkip) {
+      this.moveMenuFocus(SKIP_KEY);
+    } else if (action === 'right' && skip) {
+      this.moveMenuFocus(MENU_KEY);
+    } else if (action === 'left' && skip) {
+      // Nothing further left: the pair holds the key.
+    } else if (action === 'left' || action === 'right') {
+      this.releaseMenu();
+      return false;
+    } else if (action === 'down') this.releaseMenu();
+    else if (action !== 'up') return false;
+    return true;
+  }
+
+  private moveMenuFocus(key: string): void {
+    this.focusedKey = key;
+    this.menuScope?.focus(key, 'key');
+  }
+
+  private releaseMenu(): void {
+    if (!this.menuFocused || !this.menuScope) return;
+    this.menuFocused = false;
+    Focus.pop(this.menuScope);
+  }
+
   hide(): void {
     this.visible = false;
+    this.releaseMenu();
     this.cancelHoverFrame();
     this.callbacks.onHoverFraction(null);
     const osd = $('#player-osd', this.container);
@@ -334,6 +401,7 @@ export class PlayerOsd {
   updateMessage(message: string): void {
     const osd = $('#player-osd', this.container);
     if (!osd) return;
+    this.releaseMenu();
     morph(osd, html`<div class="osd-message">${message}</div>`);
     this.message = true;
     // Keep the OSD visible so metadata can repaint over this once the stream
@@ -513,6 +581,7 @@ export class PlayerOsd {
         </div>
         <div class="osd-vod-tools">
           ${this.renderStreamInfo(state.streamInfo)}
+          ${state.skipIntro ? this.skipIntroButton() : ''}
           ${this.menuButton()}
         </div>
       </div>
@@ -550,10 +619,15 @@ export class PlayerOsd {
     `;
   }
 
+  // Opens the Skip intro picker for a series episode.
+  private skipIntroButton(): Safe {
+    return html`<button class="osd-skip-btn" data-skip-intro data-key="${SKIP_KEY}">${raw(SKIP_INTRO_ICON)}${t('player.skipIntro')}</button>`;
+  }
+
   // Opens the player's settings panel (aspect ratio, tracks, speed). It
   // floats at the top right, so on the live bar it leaves the flow.
   private menuButton(): Safe {
-    return html`<button class="osd-dvr-btn osd-menu-btn" data-open-menu>${raw(PLAYER_SETTINGS_ICON)}</button>`;
+    return html`<button class="osd-dvr-btn osd-menu-btn" data-open-menu data-key="${MENU_KEY}">${raw(PLAYER_SETTINGS_ICON)}</button>`;
   }
 
   /** The OSD "Resync A/V" button (catch-up + VOD only). Pointer-hit-tested by
@@ -638,6 +712,7 @@ export class PlayerOsd {
     }
     if (this.seekAtPointer(x, y)) return;
     if (this.hitsControl('[data-open-menu]', x, y)) this.callbacks.onOpenMenu();
+    else if (this.hitsControl('[data-skip-intro]', x, y)) this.callbacks.onSkipIntro();
     else if (this.hitsControl('[data-playpause]', x, y)) this.callbacks.onPauseToggle();
     else if (this.hitsControl('[data-golive]', x, y)) this.callbacks.onGoLive();
     else if (this.hitsControl('[data-resync]', x, y)) this.callbacks.onResync();

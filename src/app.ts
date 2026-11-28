@@ -207,6 +207,10 @@ class App {
       this.sidebar.hide();
       this.menu.show();
     };
+    this.player.onOpenSkipIntro = () => {
+      this.sidebar.hide();
+      this.menu.toggleSkipIntro();
+    };
     this.epgGrid = new EpgGrid(
       this.views.epg,
       (idx, catchup, scope) => this.playChannel(idx, catchup, scope),
@@ -294,6 +298,8 @@ class App {
       () => this.player.openSubtitleSearch(),
       () => this.player.getAspectRatio(),
       (mode) => this.player.setAspectRatio(mode),
+      () => this.player.skipIntroState(),
+      (seconds) => this.player.skipIntro(seconds),
     );
 
     this.movies = new Movies(this.views.movies, {
@@ -1964,6 +1970,12 @@ class App {
       this.player.stop();
       this.settings.render();
       this.showView('settings');
+      return;
+    }
+    // Green skips the intro of a series episode, where it has no other meaning.
+    if (action === 'green' && currentView === 'player' && this.player.skipIntroState().available) {
+      this.sidebar.hide();
+      this.menu.toggleSkipIntro();
       return;
     }
     if (action === 'green' && currentView === 'player' && (this.sidebar.visible || this.menu.visible)) {

@@ -126,6 +126,57 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
+.player-osd .osd-menu-btn {
+  border-radius: var(--radius);
+  border: 2px solid transparent;
+}
+
+.player-osd .osd-menu-btn.focused {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--accent-glow), 0 0 20px var(--accent-glow);
+}
+
+.osd-vod-tools .osd-skip-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 56px;
+  margin-right: 16px;
+  padding: 0 24px 0 16px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-primary);
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.osd-vod-tools .osd-skip-btn svg {
+  width: 36px;
+  height: 36px;
+  margin-right: 8px;
+}
+
+/* The dot echoes the Green key that opens the same picker. */
+.osd-vod-tools .osd-skip-btn::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--remote-key-green);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.osd-vod-tools .osd-skip-btn.focused {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--accent-glow), 0 0 20px var(--accent-glow);
+}
+
 .player-osd .osd-menu-btn svg {
   width: 44px;
   height: 44px;
@@ -1201,6 +1252,7 @@
 .menu-icon.subtitle { color: #1abc9c; }
 .menu-icon.speed { color: #f5b041; }
 .menu-icon.aspect { color: #f06292; }
+.menu-icon.skip { color: var(--remote-key-green); }
 .menu-icon svg { display: block; width: 22px; height: 22px; }
 /* Deeper shades for the light Frosted panel; the row label carries the meaning. */
 [data-overlay="frosted"] .menu-icon.audio { color: #8e44ad; }

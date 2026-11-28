@@ -202,6 +202,7 @@ export const TR_MESSAGES = {
   'player.subtitleSync': 'Altyazı Eşitleme',
   'player.playbackSpeed': 'Oynatma Hızı',
   'player.aspectRatio': 'En Boy Oranı',
+  'player.skipIntro': 'Girişi atla',
   'player.aspectAuto': 'Otomatik',
   'player.aspectZoom': 'Yakınlaştırma',
   'player.aspectRatioFailed': 'Bu en boy oranı uygulanamadı.',

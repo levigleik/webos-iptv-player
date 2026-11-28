@@ -214,6 +214,7 @@ export const PL_MESSAGES = {
   'player.subtitleSync': 'Synchronizacja napisów',
   'player.playbackSpeed': 'Szybkość odtwarzania',
   'player.aspectRatio': 'Format obrazu',
+  'player.skipIntro': 'Pomiń intro',
   'player.aspectAuto': 'Automatyczny',
   'player.aspectZoom': 'Zoom',
   'player.aspectRatioFailed': 'Nie udało się zastosować tego formatu obrazu.',

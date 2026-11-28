@@ -214,6 +214,7 @@ export const RU_MESSAGES = {
   'player.subtitleSync': 'Синхронизация субтитров',
   'player.playbackSpeed': 'Скорость воспроизведения',
   'player.aspectRatio': 'Формат экрана',
+  'player.skipIntro': 'Пропустить заставку',
   'player.aspectAuto': 'Автоматически',
   'player.aspectZoom': 'Увеличение',
   'player.aspectRatioFailed': 'Не удалось применить этот формат экрана.',

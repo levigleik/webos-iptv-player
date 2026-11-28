@@ -204,6 +204,7 @@ export const IT_MESSAGES = {
   'player.subtitleSync': 'Sincronizzazione sottotitoli',
   'player.playbackSpeed': 'Velocità di riproduzione',
   'player.aspectRatio': 'Formato immagine',
+  'player.skipIntro': 'Salta intro',
   'player.aspectAuto': 'Automatico',
   'player.aspectZoom': 'Zoom',
   'player.aspectRatioFailed': 'Impossibile applicare questo formato immagine.',

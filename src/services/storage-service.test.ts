@@ -645,6 +645,23 @@ describe('StorageService', () => {
     });
   });
 
+  describe('skip intro', () => {
+    it('is unset until chosen, then round-trips per series', () => {
+      expect(StorageService.getSkipIntro('x1', 's1')).toBeNull();
+      StorageService.setSkipIntro('x1', 's1', 85);
+      StorageService.setSkipIntro('x1', 's2', 30);
+      expect(StorageService.getSkipIntro('x1', 's1')).toBe(85);
+      expect(StorageService.getSkipIntro('x1', 's2')).toBe(30);
+      expect(StorageService.getSkipIntro('x2', 's1')).toBeNull();
+    });
+    it('ignores a length outside the offered ones', () => {
+      StorageService.setSkipIntro('x1', 's1', 77);
+      expect(StorageService.getSkipIntro('x1', 's1')).toBeNull();
+      localStorage.setItem('iptv_skip_intros', JSON.stringify({ 'x1|s1': 77 }));
+      expect(StorageService.getSkipIntro('x1', 's1')).toBeNull();
+    });
+  });
+
   describe('aspect ratios', () => {
     it('defaults to auto and round-trips per key', () => {
       expect(StorageService.getAspectRatio('ch1')).toBe('auto');

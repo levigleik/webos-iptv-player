@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Focus } from '../navigation/focus-scope';
 import { notifyPointerGone } from '../navigation/input-mode';
 import { CONFIG } from '../config';
 import { StorageService } from '../services/storage-service';
@@ -41,6 +42,7 @@ function snapshot(overrides: Partial<PlayerOsdSnapshot> = {}): PlayerOsdSnapshot
     catchup: null,
     vodTitle: null,
     vodDetail: '',
+    skipIntro: false,
     upNextSeconds: 0,
     upNext: null,
     dvr: null,
@@ -88,11 +90,13 @@ describe('PlayerOsd', () => {
       onPlayNext: vi.fn(),
       onCancelNext: vi.fn(),
       onOpenMenu: vi.fn(),
+      onSkipIntro: vi.fn(),
     };
     osd = new PlayerOsd(container, callbacks);
   });
 
   afterEach(() => {
+    Focus.uninstall();
     vi.useRealTimers();
     document.body.innerHTML = '';
   });
@@ -123,6 +127,61 @@ describe('PlayerOsd', () => {
     osd.hide();
     expect(osd.pointerPosition()).toEqual({ x: null, y: null });
     expect(container.querySelector('#player-osd')?.classList.contains('hidden')).toBe(true);
+  });
+
+  it('hands the keys to the settings button until Down, Left, Right, or hide', () => {
+    expect(osd.focusMenu()).toBe(false); // hidden OSD
+    state = snapshot({ playback: playback(120), vodTitle: 'Video 1' });
+    osd.show();
+    expect(osd.handleMenuAction('select')).toBe(false);
+
+    expect(osd.focusMenu()).toBe(true);
+    expect(Focus.owner()?.id).toBe('player.osd');
+    expect(Focus.owner()?.focusKey).toBe('osd-menu');
+    expect(osd.handleMenuAction('up')).toBe(true);
+    expect(osd.handleMenuAction('select')).toBe(true);
+    expect(callbacks.onOpenMenu).toHaveBeenCalledTimes(1);
+    expect(osd.handleMenuAction('down')).toBe(true);
+    expect(Focus.owner()?.id).not.toBe('player.osd');
+    expect(osd.handleMenuAction('select')).toBe(false);
+
+    osd.focusMenu();
+    expect(osd.handleMenuAction('left')).toBe(false); // seeks, releasing the button
+    expect(osd.handleMenuAction('select')).toBe(false);
+
+    osd.focusMenu();
+    osd.hide();
+    expect(osd.handleMenuAction('select')).toBe(false);
+    expect(callbacks.onOpenMenu).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds a Skip intro button left of the settings button for a series episode', () => {
+    state = snapshot({ playback: playback(120), vodTitle: 'Video 1', skipIntro: true });
+    osd.show();
+    const skip = container.querySelector('[data-skip-intro]');
+    const menu = container.querySelector('[data-open-menu]');
+    expect(skip).not.toBeNull();
+    expect(skip!.compareDocumentPosition(menu!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    osd.focusMenu();
+    expect(osd.handleMenuAction('left')).toBe(true);
+    expect(Focus.owner()?.focusKey).toBe('osd-skip');
+    expect(osd.handleMenuAction('left')).toBe(true); // nothing further left
+    expect(Focus.owner()?.focusKey).toBe('osd-skip');
+    expect(osd.handleMenuAction('select')).toBe(true);
+    expect(callbacks.onSkipIntro).toHaveBeenCalledTimes(1);
+    expect(callbacks.onOpenMenu).not.toHaveBeenCalled();
+    expect(osd.handleMenuAction('right')).toBe(true);
+    expect(Focus.owner()?.focusKey).toBe('osd-menu');
+    expect(osd.handleMenuAction('right')).toBe(false); // off the pair: seeks
+  });
+
+  it('has no Skip intro button for a movie', () => {
+    state = snapshot({ playback: playback(120), vodTitle: 'Video 1' });
+    osd.show();
+    expect(container.querySelector('[data-skip-intro]')).toBeNull();
+    osd.focusMenu();
+    expect(osd.handleMenuAction('left')).toBe(false);
   });
 
   it('uses the configured auto-hide timeout', () => {
@@ -498,7 +557,7 @@ describe('PlayerOsd movie transport', () => {
     const osd = new PlayerOsd(container, {
       getSnapshot: () => state, canAutoReveal: () => true, canSeek: () => true,
       onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
-      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onOpenMenu: vi.fn(),
+      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onOpenMenu: vi.fn(), onSkipIntro: vi.fn(),
     });
     osd.show();
     const transport = Array.from(container.querySelectorAll('.osd-transport > button'));
@@ -517,7 +576,7 @@ describe('PlayerOsd settings button', () => {
     const osd = new PlayerOsd(container, {
       getSnapshot: () => state, canAutoReveal: () => true, canSeek: () => true,
       onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
-      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onOpenMenu,
+      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onOpenMenu, onSkipIntro: vi.fn(),
     });
     osd.show();
     const button = () => container.querySelector<HTMLElement>('[data-open-menu]')!;
@@ -547,6 +606,7 @@ describe('PlayerOsd VOD heading', () => {
       onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
       onPlayNext: vi.fn(), onCancelNext: vi.fn(),
       onOpenMenu: vi.fn(),
+      onSkipIntro: vi.fn(),
     });
     osd.show();
     expect(container.querySelector('.osd-channel-name')?.textContent).toBe('Series One');

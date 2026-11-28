@@ -206,6 +206,7 @@ export const PT_BR_MESSAGES = {
   'player.subtitleSync': 'Sincronização das legendas',
   'player.playbackSpeed': 'Velocidade de reprodução',
   'player.aspectRatio': 'Proporção da tela',
+  'player.skipIntro': 'Pular abertura',
   'player.aspectAuto': 'Automático',
   'player.aspectZoom': 'Zoom',
   'player.aspectRatioFailed': 'Não foi possível aplicar esta proporção da tela.',

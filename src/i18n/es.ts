@@ -206,6 +206,7 @@ export const ES_MESSAGES = {
   'player.subtitleSync': 'Sincronizar subtítulos',
   'player.playbackSpeed': 'Velocidad de reproducción',
   'player.aspectRatio': 'Relación de aspecto',
+  'player.skipIntro': 'Saltar intro',
   'player.aspectAuto': 'Automático',
   'player.aspectZoom': 'Zoom',
   'player.aspectRatioFailed': 'No se pudo aplicar esta relación de aspecto.',

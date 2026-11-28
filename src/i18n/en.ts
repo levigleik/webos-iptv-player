@@ -208,6 +208,7 @@ export const EN_MESSAGES = {
   'player.subtitleSync': 'Subtitle Sync',
   'player.playbackSpeed': 'Playback Speed',
   'player.aspectRatio': 'Aspect Ratio',
+  'player.skipIntro': 'Skip intro',
   'player.aspectAuto': 'Auto',
   'player.aspectZoom': 'Zoom',
   'player.aspectRatioFailed': 'This aspect ratio could not be applied.',

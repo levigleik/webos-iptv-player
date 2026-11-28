@@ -1191,6 +1191,38 @@ test('Yellow and the OSD settings button open the movie player settings', async 
   await expect(menu).toHaveClass(/visible/);
 });
 
+// Up from the movie OSD's transport reaches the settings button, OK opens the
+// panel, and Down leaves it again.
+test('Up reaches the movie OSD settings button and OK opens the player settings', async ({ page }) => {
+  await seedMovies(page);
+  await routeLiveManifest(page);
+  await neuterVideo(page);
+  await page.goto('/');
+  await liveLoaded(page);
+
+  await enterTab(page, 'movies');
+  await page.locator('#view-movies .catalog-tile[data-item-id="10"]').first().click();
+  await expect(page.locator('#view-movies .detail-plot')).toContainText('A plot.');
+  await page.locator('#view-movies .detail-btn').first().click();
+  const osd = page.locator('#player-osd');
+  const menu = page.locator('#player-menu');
+  const button = osd.locator('[data-open-menu]');
+  await expect(osd).toBeVisible();
+  await expect(button).not.toHaveClass(/(^|\s)focused(\s|$)/);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(button).toHaveClass(/(^|\s)focused(\s|$)/);
+  await page.keyboard.press('ArrowDown');
+  await expect(button).not.toHaveClass(/(^|\s)focused(\s|$)/);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(button).toHaveClass(/(^|\s)focused(\s|$)/);
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveClass(/visible/);
+  await expect(menu.locator('.menu-item.focused')).toHaveCount(1);
+  await expect(button).not.toHaveClass(/(^|\s)focused(\s|$)/);
+});
+
 // More like this: the franchise first, other copies of the movie never; Down
 // from the actions reaches the rail and OK opens a title from it.
 test('a movie detail lists More like this and opens a title from it with the remote', async ({ page }) => {

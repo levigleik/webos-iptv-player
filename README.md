@@ -371,7 +371,7 @@ Open with the **Blue** key or **Settings** in the menu. Sections:
 
 | Key | Player | Channel List | EPG |
 |-----|--------|-------------|-----|
-| Up/Down | Channel +/- | Navigate | Navigate within pane |
+| Up/Down | Channel +/- (Up with the seek OSD up reaches its Skip intro and settings buttons) | Navigate | Navigate within pane |
 | Left | Seek back on movies, episodes, and catch-up (live DVR: while the OSD shows); otherwise open sidebar, then groups | Move toward groups | Previous pane or day |
 | Right | Seek forward on movies, episodes, and catch-up (live DVR: while the OSD shows); otherwise open menu | Move toward channels | Next pane, day, or Reminder Manager |
 | OK/Enter | Toggle OSD; pause/resume; activate overlay | Select channel | Play channel/program or open Reminder Manager |
@@ -379,7 +379,7 @@ Open with the **Blue** key or **Settings** in the menu. Sections:
 | Red | Open EPG | Open EPG | — |
 | Blue | Open settings | Open settings | Open settings |
 | Yellow | Open or close the menu (also the OSD's settings button) | Edit channel list | Search guide |
-| Green | Toggle favorite (in sidebar/menu) | Toggle favorite (on focused channel) | Jump to today |
+| Green | Skip intro on a series episode; toggle favorite (in sidebar/menu) | Toggle favorite (on focused channel) | Jump to today |
 | Play/Pause | Pause/resume playback | — | — |
 | Rewind/Fast-Forward | To oldest / Go to live (live DVR) | — | — |
 | Ch +/- | Channel +/- | Previous/next channel | Jump 10 channels/programs |

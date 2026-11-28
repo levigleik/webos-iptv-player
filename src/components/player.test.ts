@@ -32,6 +32,7 @@ vi.mock('../services/storage-service', () => ({
     touchRecentlyWatchedLive: vi.fn(),
     getSubtitleOffset: vi.fn(() => 0), setSubtitleOffset: vi.fn(),
     getAspectRatio: vi.fn(() => 'auto'), setAspectRatio: vi.fn(),
+    getSkipIntro: vi.fn(() => null), setSkipIntro: vi.fn(),
     getChannelCycleMode: vi.fn(() => 'global'),
     getLiveReconnectAttempts: vi.fn(() => 3),
     getHeaderPlayback: vi.fn(() => 'off'),
@@ -1989,6 +1990,22 @@ describe('Player live DVR', () => {
     expect(container.querySelector('[data-seekbar]')).not.toBeNull();
   });
 
+  it('Up reaches the OSD settings button instead of stepping the channel', () => {
+    const step = vi.spyOn(player as unknown as { channelUp(): void }, 'channelUp');
+    const onOpenMenu = vi.fn();
+    player.onOpenMenu = onOpenMenu;
+    player.handleAction('up');
+    expect(step).not.toHaveBeenCalled();
+    expect(Focus.owner()?.id).toBe('player.osd');
+    player.handleAction('select');
+    expect(onOpenMenu).toHaveBeenCalledTimes(1);
+    player.handleAction('down');
+    expect(Focus.owner()?.id).not.toBe('player.osd');
+    player['osd'].hide(); // no seek UI: Up zaps again
+    player.handleAction('up');
+    expect(step).toHaveBeenCalledTimes(1);
+  });
+
   it('resyncAV is a no-op on live (no finite decode to re-lock)', () => {
     expect(live.currentTime).toBe(60);
     player.resyncAV();
@@ -2646,6 +2663,44 @@ describe('Player VOD mode', () => {
       episodeQueue: [next],
       watchlistOwner: { kind: 'series', itemId: 's1' },
     }), { keepStart: false });
+  });
+
+  it('skips the intro of a series episode by the saved length and remembers it', () => {
+    const video = fakeVideo(3600);
+    player.init(video);
+    player.playVod(req({
+      itemId: 'e1', kind: 'episode', watchlistOwner: { kind: 'series', itemId: 's1' },
+    }));
+    video.currentTime = 20;
+    expect(player.skipIntroState()).toEqual({ available: true, seconds: 90 });
+    vi.mocked(StorageService.getSkipIntro).mockReturnValueOnce(60);
+    expect(player.skipIntroState().seconds).toBe(60);
+
+    player.skipIntro(85);
+    expect(StorageService.setSkipIntro).toHaveBeenCalledWith('x1', 's1', 85);
+    expect(video.currentTime).toBe(105);
+  });
+
+  it('never skips past the end of the episode', () => {
+    const video = fakeVideo(100);
+    player.init(video);
+    player.playVod(req({
+      itemId: 'e1', kind: 'episode', watchlistOwner: { kind: 'series', itemId: 's1' },
+    }));
+    video.currentTime = 50;
+    player.skipIntro(120);
+    expect(video.currentTime).toBe(100 - CONFIG.PLAYER.SEEK_END_PAD);
+  });
+
+  it('offers no Skip intro for a movie', () => {
+    const video = fakeVideo(3600);
+    player.init(video);
+    player.playVod(req());
+    expect(player.skipIntroState().available).toBe(false);
+    player.skipIntro(90);
+    expect(StorageService.setSkipIntro).not.toHaveBeenCalled();
+    expect(video.currentTime).toBe(0);
+    expect(container.querySelector('[data-skip-intro]')).toBeNull();
   });
 
   it('clears resume and Watchlist state when a movie ends', () => {

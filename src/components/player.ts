@@ -41,6 +41,8 @@ import {
 import { EpgService } from '../services/epg-service';
 import { StorageService } from '../services/storage-service';
 import { TvAspectRatio, type AspectRatio } from '../services/aspect-ratio';
+import { SKIP_INTRO_DEFAULT } from '../services/skip-intro';
+import type { SkipIntroState } from './player-menu';
 import { CONFIG } from '../config';
 import { StallWatchdog, type StallProbe, type StallRecovery } from '../utils/stall-watchdog';
 import { StartupWatchdog, type StartupFailure, type StartupProbe } from '../utils/startup-watchdog';
@@ -199,6 +201,8 @@ export class Player {
   private aspectSession = 0;
   // Opens the player's settings panel, which App owns.
   onOpenMenu: () => void = () => {};
+  // Opens the Skip intro picker, which lives in App's player menu.
+  onOpenSkipIntro: () => void = () => {};
 
   constructor(
     container: HTMLElement,
@@ -292,6 +296,7 @@ export class Player {
       onPlayNext: () => this.playNextItem(),
       onCancelNext: () => this.cancelNextItem(),
       onOpenMenu: () => this.onOpenMenu(),
+      onSkipIntro: () => this.onOpenSkipIntro(),
     });
     this.stallWatchdog = new StallWatchdog({
       probe: (): StallProbe => {
@@ -1209,8 +1214,8 @@ export class Player {
         if (!KeyHandler.isWheelAction()) this.skipEpisode(action === 'channel_up' ? 1 : -1);
         break;
       case 'up':
-        // No channels to step through: Up brings up the OSD.
-        this.showOSD();
+        // No channels to step through: Up brings up the OSD, then reaches its settings button.
+        if (!this.osd.isVisible() || !this.osd.focusMenu()) this.showOSD();
         break;
       default:
         break; // Down is a no-op (no channels in VOD)
@@ -2177,6 +2182,7 @@ export class Player {
       catchup: this.catchupInfo,
       vodTitle: this.vod ? vodHeading(this.vod).title : null,
       vodDetail: this.vod ? vodHeading(this.vod).detail : '',
+      skipIntro: this.skipIntroState().available,
       upNextSeconds: this.upNextSeconds,
       upNext: this.vod && this.upNextSeconds > 0 ? upNextCard(this.vod) : null,
       dvr: win && video
@@ -2457,6 +2463,25 @@ export class Player {
     this.tracks.selectSubtitleTrack(index);
   }
 
+  // Only a series episode skips: its length is remembered per series.
+  skipIntroState(): SkipIntroState {
+    const vod = this.vod;
+    const seriesId = vod?.kind === 'episode' ? vod.watchlistOwner?.itemId : undefined;
+    const available = !!vod && !!seriesId && this.playbackActive && this.upNextSeconds <= 0
+      && this.seekRange() !== null;
+    const saved = vod && seriesId ? StorageService.getSkipIntro(vod.accountId, seriesId) : null;
+    return { available, seconds: saved ?? SKIP_INTRO_DEFAULT };
+  }
+
+  skipIntro(seconds: number): void {
+    const vod = this.vod;
+    const seriesId = vod?.watchlistOwner?.itemId;
+    const range = this.seekRange();
+    if (!vod || !seriesId || !range || !this.skipIntroState().available) return;
+    StorageService.setSkipIntro(vod.accountId, seriesId, seconds);
+    this.seekTo(Math.min(range.max, this.playbackPosition() + seconds));
+  }
+
   getPlaybackRateState(): PlaybackRateState {
     return {
       // webOS's native HLS/DASH pipeline accepts setPlayRate but keeps 1x.
@@ -2556,6 +2581,7 @@ export class Player {
     // Any non-OK button means 5-way/button input, so a tracked cursor position
     // is stale — drop it so OK toggles the OSD rather than seeking.
     if (action !== 'select') this.osd.clearPointer();
+    if (this.osd.handleMenuAction(action)) return;
     if (this.vod) { this.handleVodAction(action); return; }
     switch (action) {
       case 'back':
@@ -2580,6 +2606,10 @@ export class Player {
         this.scrubBy(1);
         break;
       case 'up':
+        // The seek UI's play/pause row has no channel to step to: Up reaches the settings button.
+        if (this.canSeek() && this.osd.focusMenu()) break;
+        this.channelUp();
+        break;
       case 'channel_up':
         this.channelUp();
         break;

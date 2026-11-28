@@ -206,6 +206,7 @@ export const DE_MESSAGES = {
   'player.subtitleSync': 'Untertitel synchronisieren',
   'player.playbackSpeed': 'Wiedergabegeschwindigkeit',
   'player.aspectRatio': 'Bildformat',
+  'player.skipIntro': 'Intro überspringen',
   'player.aspectAuto': 'Automatisch',
   'player.aspectZoom': 'Zoom',
   'player.aspectRatioFailed': 'Dieses Bildformat konnte nicht angewendet werden.',

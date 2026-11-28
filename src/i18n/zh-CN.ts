@@ -202,6 +202,7 @@ export const ZH_CN_MESSAGES = {
   'player.subtitleSync': '字幕同步',
   'player.playbackSpeed': '播放速度',
   'player.aspectRatio': '画面比例',
+  'player.skipIntro': '跳过片头',
   'player.aspectAuto': '自动',
   'player.aspectZoom': '缩放',
   'player.aspectRatioFailed': '无法应用此画面比例。',
