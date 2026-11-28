@@ -645,6 +645,17 @@ describe('StorageService', () => {
     });
   });
 
+  describe('online subtitle config', () => {
+    it('hides other languages only once turned on', () => {
+      expect(StorageService.getOnlineSubtitleConfig().onlyPreferredLanguage).toBe(false);
+      const config = StorageService.getOnlineSubtitleConfig();
+      StorageService.setOnlineSubtitleConfig({ ...config, preferredLanguage: 'pt', onlyPreferredLanguage: true });
+      expect(StorageService.getOnlineSubtitleConfig()).toMatchObject({
+        preferredLanguage: 'pt', onlyPreferredLanguage: true,
+      });
+    });
+  });
+
   describe('skip intro', () => {
     it('is unset until chosen, then round-trips per series', () => {
       expect(StorageService.getSkipIntro('x1', 's1')).toBeNull();

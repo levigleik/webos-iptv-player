@@ -15,6 +15,7 @@ describe('subtitleSearchService', () => {
   it('ranks preferred language first, then by downloads', async () => {
     StorageService.setOnlineSubtitleConfig({
       preferredLanguage: 'zh',
+      onlyPreferredLanguage: false,
       subdl: { apiKey: 'k' },
       assrt: { apiKey: '' },
       opensubtitles: { apiKey: '', username: '', password: '', token: '', tokenTs: 0 },
@@ -29,9 +30,43 @@ describe('subtitleSearchService', () => {
     expect(out[1].language).toBe('en');
   });
 
+  describe('hiding other languages', () => {
+    const search = async (preferredLanguage: string, onlyPreferredLanguage: boolean) => {
+      StorageService.setOnlineSubtitleConfig({
+        preferredLanguage,
+        onlyPreferredLanguage,
+        subdl: { apiKey: 'k' },
+        assrt: { apiKey: '' },
+        opensubtitles: { apiKey: '', username: '', password: '', token: '', tokenTs: 0 },
+      });
+      const service = new SubtitleSearchService([
+        { id: 'subdl', label: 'SubDL', isConfigured: () => true,
+          search: async () => ['EN', 'BR_PT', 'PT', 'pt-BR', 'pt-PT', 'ES', ''].map(language => r({ language })),
+          download: async () => ({ text: 't', format: 'srt' }) },
+      ]);
+      return (await service.search({ type: 'movie', title: 'Alpha' })).map(x => x.language);
+    };
+
+    it('keeps Portuguese and Brazilian Portuguese, in every spelling providers use', async () => {
+      expect((await search('pt', true)).sort()).toEqual(['BR_PT', 'PT', 'pt-BR', 'pt-PT']);
+    });
+
+    it('keeps only the region when the preference names one', async () => {
+      expect((await search('pt-BR', true)).sort()).toEqual(['BR_PT', 'pt-BR']);
+    });
+
+    it('only ranks when the option is off, and does nothing without a preference', async () => {
+      const ranked = await search('pt', false);
+      expect(ranked).toHaveLength(7);
+      expect(ranked.slice(0, 4).sort()).toEqual(['BR_PT', 'PT', 'pt-BR', 'pt-PT']);
+      expect(await search('', true)).toHaveLength(7);
+    });
+  });
+
   it('survives one provider throwing', async () => {
     StorageService.setOnlineSubtitleConfig({
       preferredLanguage: '',
+      onlyPreferredLanguage: false,
       subdl: { apiKey: 'k' },
       assrt: { apiKey: '' },
       opensubtitles: { apiKey: 'a', username: 'u', password: 'p', token: '', tokenTs: 0 },
@@ -55,6 +90,7 @@ describe('subtitleSearchService', () => {
     try {
       StorageService.setOnlineSubtitleConfig({
         preferredLanguage: '',
+        onlyPreferredLanguage: false,
         subdl: { apiKey: 'k' },
         assrt: { apiKey: '' },
         opensubtitles: { apiKey: 'a', username: 'u', password: 'p', token: '', tokenTs: 0 },

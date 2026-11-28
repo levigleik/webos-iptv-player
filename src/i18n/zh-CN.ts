@@ -376,6 +376,8 @@ export const ZH_CN_MESSAGES = {
   'settings.onlineSubtitles': '在线字幕',
   'settings.preferredSubtitle': '首选字幕语言',
   'settings.any': '不限',
+  'settings.hideOtherSubtitleLanguages': '隐藏其他语言',
+  'settings.hideOtherSubtitleLanguagesHint': '不显示其他语言的结果。需先选择首选字幕语言。',
   'settings.apiKey': 'API 密钥',
   'settings.assrtToken': 'API 令牌',
   'settings.assrtDescription': 'Assrt.net 主要提供中文字幕，令牌可选，留空时使用共享令牌。',

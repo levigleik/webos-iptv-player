@@ -379,6 +379,8 @@ export const IT_MESSAGES = {
   'settings.onlineSubtitles': 'Sottotitoli online',
   'settings.preferredSubtitle': 'Lingua dei sottotitoli preferita',
   'settings.any': 'Qualsiasi',
+  'settings.hideOtherSubtitleLanguages': 'Nascondi altre lingue',
+  'settings.hideOtherSubtitleLanguagesHint': 'I risultati in altre lingue non vengono mostrati. Richiede una lingua preferita.',
   'settings.apiKey': 'Chiave API',
   'settings.assrtToken': 'Token API',
   'settings.assrtDescription': 'Assrt.net offre principalmente sottotitoli in cinese. Il token è facoltativo; lascia vuoto per usare il token condiviso.',

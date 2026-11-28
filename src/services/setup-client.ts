@@ -205,6 +205,7 @@ class SetupClientImpl {
     const previousOnlineSubtitles = StorageService.getOnlineSubtitleConfig();
     let onlineSubtitles: OnlineSubtitleConfig = {
       preferredLanguage: previousOnlineSubtitles.preferredLanguage,
+      onlyPreferredLanguage: previousOnlineSubtitles.onlyPreferredLanguage,
       subdl: { ...previousOnlineSubtitles.subdl },
       assrt: { ...previousOnlineSubtitles.assrt },
       opensubtitles: { ...previousOnlineSubtitles.opensubtitles },

@@ -149,7 +149,8 @@ test.describe('Settings navigation', () => {
       return {
         dropdownTitle: titleGap('#os-pref-lang'),
         toggleTitle: titleGap('#overlay-style'),
-        dropdownToNextTitle: rows[0].querySelector('label')!.getBoundingClientRect().top
+        dropdownToNextTitle: document.querySelector('#os-only-pref-lang')!.closest('.settings-item')!
+          .querySelector('.settings-item-title')!.getBoundingClientRect().top
           - document.querySelector('#os-pref-lang')!.getBoundingClientRect().bottom,
         inputToNextTitle: rows[1].querySelector('label')!.getBoundingClientRect().top
           - document.querySelector('#subdl-key')!.getBoundingClientRect().bottom,
@@ -158,8 +159,9 @@ test.describe('Settings navigation', () => {
 
     expect(gaps.dropdownTitle).toBe(gaps.toggleTitle);
     expect(gaps.dropdownTitle).toBe(10);
-    expect(gaps.dropdownToNextTitle).toBe(gaps.inputToNextTitle);
-    expect(gaps.dropdownToNextTitle).toBe(12);
+    // The dropdown is followed by another item (20px), the inputs by a row label (12px).
+    expect(gaps.dropdownToNextTitle).toBe(20);
+    expect(gaps.inputToNextTitle).toBe(12);
   });
 
   test('lays out Advanced settings as a continuous three-column matrix', async ({ page }) => {

@@ -36,6 +36,7 @@ export interface SubtitleProvider {
 
 export interface OnlineSubtitleConfig {
   preferredLanguage: string;               // e.g. 'zh', '' = none
+  onlyPreferredLanguage: boolean;          // drop results in other languages
   subdl: { apiKey: string };
   assrt: { apiKey: string };
   opensubtitles: { apiKey: string; username: string; password: string; token: string; tokenTs: number };
@@ -43,6 +44,7 @@ export interface OnlineSubtitleConfig {
 
 export const EMPTY_ONLINE_CONFIG: OnlineSubtitleConfig = {
   preferredLanguage: '',
+  onlyPreferredLanguage: false,
   subdl: { apiKey: '' },
   assrt: { apiKey: '' },
   opensubtitles: { apiKey: '', username: '', password: '', token: '', tokenTs: 0 },

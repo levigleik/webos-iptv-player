@@ -1049,6 +1049,11 @@ export class Settings {
                   <div class="settings-item-title">${t('settings.preferredSubtitle')}</div>
                   ${dropdown('os-pref-lang', subtitleLanguages(), os.preferredLanguage)}
                 </div>
+                <div class="settings-item">
+                  <div class="settings-item-title">${t('settings.hideOtherSubtitleLanguages')}</div>
+                  ${toggleGroup('os-only-pref-lang', [{ value: 'on', label: t('settings.on') }, { value: 'off', label: t('settings.off') }], os.onlyPreferredLanguage ? 'on' : 'off')}
+                  <div class="settings-item-hint">${t('settings.hideOtherSubtitleLanguagesHint')}</div>
+                </div>
                 <div class="settings-row">
                   <div class="settings-field wide">
                     <label><span class="settings-domain">SubDL.com</span> ${t('settings.apiKey')}</label>
@@ -3159,6 +3164,7 @@ export class Settings {
       && osVal('os-pass') === prevOs.opensubtitles.password;
     StorageService.setOnlineSubtitleConfig({
       preferredLanguage: ($('#os-pref-lang', this.container) as HTMLElement | null)?.dataset.value ?? '',
+      onlyPreferredLanguage: $('#os-only-pref-lang .toggle-option.active', this.container)?.dataset.value === 'on',
       subdl: { apiKey: osVal('subdl-key') },
       assrt: { apiKey: osVal('assrt-key') },
       opensubtitles: {

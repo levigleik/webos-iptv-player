@@ -57,6 +57,7 @@ const {
     locale: 'system' as const,
     onlineSubtitles: {
       preferredLanguage: '',
+      onlyPreferredLanguage: false,
       subdl: { apiKey: '' },
       opensubtitles: { apiKey: '', username: '', password: '', token: '', tokenTs: 0 },
       assrt: { apiKey: '' },
@@ -297,6 +298,7 @@ beforeEach(() => {
   storageMock.getSelectedXtreamAccountId.mockReturnValue(null);
   state.onlineSubtitles = {
     preferredLanguage: '',
+    onlyPreferredLanguage: false,
     subdl: { apiKey: '' },
     opensubtitles: { apiKey: '', username: '', password: '', token: '', tokenTs: 0 },
     assrt: { apiKey: '' },
@@ -1833,6 +1835,17 @@ describe('Settings.save', () => {
     expect(cfg.subdl.apiKey).toBe('SK');
     expect(cfg.opensubtitles).toMatchObject({ apiKey: 'OK', username: 'u', password: 'p' });
     expect(cfg.preferredLanguage).toBe('zh-CN');
+  });
+
+  it('saves hiding other subtitle languages, off by default', () => {
+    settings.render();
+    const active = () => container.querySelector('#os-only-pref-lang .toggle-option.active')!.getAttribute('data-value');
+    expect(active()).toBe('off');
+    click('#os-only-pref-lang [data-value="on"]');
+    click('#save-settings');
+    expect(storageMock.getOnlineSubtitleConfig().onlyPreferredLanguage).toBe(true);
+    settings.render();
+    expect(active()).toBe('on');
   });
 
   it('saves the TMDB key, trimmed', () => {

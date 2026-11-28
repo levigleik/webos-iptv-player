@@ -376,6 +376,8 @@ export const TR_MESSAGES = {
   'settings.onlineSubtitles': 'Çevrimiçi Altyazılar',
   'settings.preferredSubtitle': 'Tercih edilen altyazı dili',
   'settings.any': 'Tümü',
+  'settings.hideOtherSubtitleLanguages': 'Diğer dilleri gizle',
+  'settings.hideOtherSubtitleLanguagesHint': 'Diğer dillerdeki sonuçlar gösterilmez. Tercih edilen bir dil gerekir.',
   'settings.apiKey': 'API anahtarı',
   'settings.assrtToken': 'API belirteci',
   'settings.assrtDescription': 'Assrt.net ağırlıklı olarak Çince altyazı sunar. Belirteç isteğe bağlıdır; ortak belirteci kullanmak için boş bırakın.',

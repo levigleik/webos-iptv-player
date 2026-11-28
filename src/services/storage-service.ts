@@ -1557,6 +1557,7 @@ export const StorageService = {
     const s = get<Partial<OnlineSubtitleConfig>>('online_subtitles', {});
     return {
       preferredLanguage: s.preferredLanguage ?? '',
+      onlyPreferredLanguage: s.onlyPreferredLanguage === true,
       subdl: { apiKey: s.subdl?.apiKey ?? '' },
       assrt: { apiKey: s.assrt?.apiKey ?? '' },
       opensubtitles: {

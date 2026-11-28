@@ -28,10 +28,19 @@ function buildProviders(): SubtitleProvider[] {
   return [os, subdl, assrt]; // order defines the tie-break precedence
 }
 
+// Providers spell a language 'pt', 'pt-BR', 'PT_BR', or SubDL's 'BR_PT'.
+function languageParts(code: string): string[] {
+  const parts = code.toLowerCase().split(/[-_]/);
+  return parts[0] === 'br' && parts[1] === 'pt' ? ['pt', 'br'] : parts;
+}
+
+// A bare preference ('pt') covers its regional variants; a regional one ('pt-BR') only itself.
 function langMatches(resultLang: string, preferred: string): boolean {
   if (!preferred) return false;
-  const base = (s: string) => s.toLowerCase().split('-')[0];
-  return base(resultLang) === base(preferred);
+  const result = languageParts(resultLang);
+  const wanted = languageParts(preferred);
+  if (result[0] !== wanted[0]) return false;
+  return wanted.length === 1 || result[1] === wanted[1];
 }
 
 // The providers are searched together, so the slowest one decides when results
@@ -67,10 +76,12 @@ export class SubtitleSearchService {
     if (!providers.length) { log.info('online search skipped — no providers configured'); return []; }
     const settled = await Promise.all(providers.map((p) => withTimeout(() => p.search(q), p.id)));
     const merged = settled.reduce<OnlineSubtitleResult[]>((acc, arr) => acc.concat(arr), []);
-    const pref = this.preferredLanguage();
+    const config = StorageService.getOnlineSubtitleConfig();
+    const pref = config.preferredLanguage;
     const rank = (x: OnlineSubtitleResult) => (langMatches(x.language, pref) ? 0 : 1);
     const providerOrder = (x: OnlineSubtitleResult) => this.providers.findIndex((p) => p.id === x.providerId);
-    const results = merged.sort((a, b) => rank(a) - rank(b) || b.downloads - a.downloads || providerOrder(a) - providerOrder(b));
+    const kept = pref && config.onlyPreferredLanguage ? merged.filter((x) => langMatches(x.language, pref)) : merged;
+    const results = kept.sort((a, b) => rank(a) - rank(b) || b.downloads - a.downloads || providerOrder(a) - providerOrder(b));
     log.info('online search:', results.length, 'result(s) from', providers.length, 'provider(s)');
     return results;
   }
