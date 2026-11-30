@@ -328,7 +328,7 @@ existing skill format.
 
 | ID | Task | Status | Deps | TV |
 |---|---|---|---|---|
-| TZ-601 | README "Install on a Samsung TV" section | todo | TZ-203, TZ-504 | |
+| TZ-601 | README "Install on a Samsung TV" section | done:C | TZ-203, TZ-504 | |
 | TZ-602 | TizenBrew module | todo | TZ-203 | ✓ |
 | TZ-603 | MVP acceptance pass on the TV | todo | phases 1–5, TZ-601 | ✓ |
 
@@ -549,6 +549,11 @@ One line per finished or blocked task, newest last:
 - 2026-11-30 · C · TZ-505 · `.agents/skills/tizen-device/SKILL.md` and
   its row in the AGENTS.md skill table (the build commands and CI notes
   were added with TZ-206 and TZ-504)
+- 2026-11-30 · C · TZ-601 · README section "Install on a Samsung TV
+  (preview)": Developer Mode, a Samsung certificate, then `tz pack`,
+  `tz install`, `tz run` on the unzipped release. The steps were followed
+  from a zip on the emulator; the Tizen build now clears `tz pack` leftovers
+  from `dist-tizen/`. The Chinese README is not updated
 
 
 ## Revision log

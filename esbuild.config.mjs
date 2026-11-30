@@ -59,6 +59,10 @@ if (outputIndexHtml === indexHtml) {
 writeFileSync(`${OUT}/index.html`, outputIndexHtml);
 let tizenIds = null;
 if (IS_TIZEN) {
+  // `tz pack` run inside the output dir leaves these behind; keep them out of a package.
+  for (const leftover of ['Debug', 'projects', 'tizen_web_project.yaml']) {
+    rmSync(`${OUT}/${leftover}`, { recursive: true, force: true });
+  }
   const configXml = readFileSync('tizen/config.xml', 'utf8');
   tizenIds = readApplicationIds(configXml);
   writeFileSync(`${OUT}/config.xml`, syncConfigVersion(configXml, version));
