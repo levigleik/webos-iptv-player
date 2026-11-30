@@ -523,6 +523,9 @@ One line per finished or blocked task, newest last:
   work without CORS headers, and HLS (hls.js), TS (mpegts.js), and DASH
   (Shaka) all play; no workaround decision needed. Both results are to
   be repeated on a real TV. `build-tizen.sh --seed-playlist` added
+- 2026-11-30 · C · — · Tizen drops the webOS branding: `CONFIG.APP_NAME`
+  and the page title read `__PLATFORM__` (found on the emulator); TZ-302
+  also checked there: Back twice leaves to the Smart Hub
 
 
 ## Revision log

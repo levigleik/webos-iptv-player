@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { readApplicationIds, syncConfigVersion } from './tizen-config.mjs';
+import { readApplicationIds, syncConfigVersion, tizenIndexHtml } from './tizen-config.mjs';
 
 const template = readFileSync('tizen/config.xml', 'utf8');
 
@@ -22,6 +22,26 @@ describe('syncConfigVersion', () => {
 
   it('rejects a config without a widget version', () => {
     expect(() => syncConfigVersion('<widget id="x"/>', '1.0.0')).toThrow(/widget/);
+  });
+});
+
+describe('tizenIndexHtml', () => {
+  const html = readFileSync('index.html', 'utf8');
+  const marker = '<!-- preview-libs -->';
+
+  it('loads the WebAPIs and MSE engines in place of the marker', () => {
+    const out = tizenIndexHtml(html, marker);
+    expect(out).not.toContain(marker);
+    expect(out).toContain('$WEBAPIS/webapis/webapis.js');
+    expect(out.indexOf('js/mse-libs.js')).toBeLessThan(out.indexOf('js/app.js'));
+  });
+
+  it('drops the webOS branding from the title', () => {
+    expect(tizenIndexHtml(html, marker)).toContain('<title>IPTV Player</title>');
+  });
+
+  it('fails when the marker is missing', () => {
+    expect(() => tizenIndexHtml('<html></html>', marker)).toThrow(/marker/);
   });
 });
 

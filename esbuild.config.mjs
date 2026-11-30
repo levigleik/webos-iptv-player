@@ -5,7 +5,7 @@ import {
   scanBundle,
   formatViolations,
 } from './scripts/compat-gate.mjs';
-import { readApplicationIds, syncConfigVersion } from './scripts/tizen-config.mjs';
+import { readApplicationIds, syncConfigVersion, tizenIndexHtml } from './scripts/tizen-config.mjs';
 import { validateShakaBundle } from './scripts/shaka-compat-gate.mjs';
 import { writeThirdPartyNotices } from './scripts/third-party-notices.mjs';
 import {
@@ -50,10 +50,9 @@ function transformStylesheets(outDir) {
 mkdirSync(OUT, { recursive: true });
 const indexHtml = readFileSync('index.html', 'utf8');
 const previewLibsMarker = '<!-- preview-libs -->';
-const markerReplacement = IS_TIZEN
-  ? '<script src="$WEBAPIS/webapis/webapis.js"></script>\n<script src="js/mse-libs.js"></script>'
-  : isPreview ? '<script src="js/preview-libs.js"></script>' : '';
-const outputIndexHtml = indexHtml.replace(previewLibsMarker, markerReplacement);
+const outputIndexHtml = IS_TIZEN
+  ? tizenIndexHtml(indexHtml, previewLibsMarker)
+  : indexHtml.replace(previewLibsMarker, isPreview ? '<script src="js/preview-libs.js"></script>' : '');
 if (outputIndexHtml === indexHtml) {
   throw new Error('Build could not find the preview library marker in index.html.');
 }

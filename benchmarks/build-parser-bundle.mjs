@@ -14,6 +14,7 @@ const define = {
   __APP_VERSION__: JSON.stringify('0.0.0-benchmark'),
   __SERVICE_ID__: JSON.stringify(service.id),
   __ENABLE_PSEUDO_LOCALE__: 'false',
+  __PLATFORM__: JSON.stringify('webos'),
 };
 await mkdir('test-output/benchmarks', { recursive: true });
 await esbuild.build({

@@ -188,9 +188,11 @@ build constant; `scripts/sync-version.mjs` runs on `npm version`.
 
 ## Conventions
 
-- **Build-time constants** `__APP_VERSION__`, `__APP_ID__`, `__SERVICE_ID__`
-  are injected via esbuild `define`. Keep all three in lockstep across
-  `esbuild.config.mjs`, `vitest.config.ts`, and `src/globals.d.ts`.
+- **Build-time constants** `__APP_VERSION__`, `__APP_ID__`, `__SERVICE_ID__`,
+  and `__PLATFORM__` (`webos` or `tizen`) are injected via esbuild
+  `define`. Keep them in lockstep across `esbuild.config.mjs`,
+  `vitest.config.ts`, `src/globals.d.ts`, and
+  `benchmarks/build-parser-bundle.mjs`.
 - **XSS safety.** Channel names, program titles, group titles, and logo URLs
   come from untrusted M3U/XMLTV. Always interpolate them through `html`
   (auto-escapes); wrap only genuinely trusted markup in `raw(...)`. E2E tests
