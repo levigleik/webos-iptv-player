@@ -45,6 +45,10 @@ and look at screenshots:
 - `ydotoold --socket-path=<sock> --socket-own=<uid>:<gid>` (root), then
   `YDOTOOL_SOCKET=<sock> ydotool key <code>:1 <code>:0`. Codes: Down 108,
   Enter 28, Esc 1 (Back); Alt+Tab `56:1 15:1 15:0 56:0` raises the window.
+- **Keys go to whatever has focus.** `ydotool` types into the user's
+  editor or chat if the emulator window is not in front. Screenshot first,
+  send keys only when the emulator is visibly focused, and stop when the
+  user is typing.
 - `spectacle -b -n -f -o <png>` captures the screen on KDE Wayland; crop to
   the emulator window and read the PNG.
 - Serve synthetic media from the host (`python3 -m http.server`) and reach
