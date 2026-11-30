@@ -1,11 +1,10 @@
 import type { Platform } from '../types';
+import { keys } from './keys';
 import { lifecycle } from './lifecycle';
 import { reminders } from './reminders';
 import { service } from './service';
 import { system } from './system';
 
-// Back is 10009 on Samsung remotes. TZ-301 adds key registration and the
-// remaining keys once TZ-004 has measured them on a TV.
 export const platform: Platform = {
   id: 'tizen',
   capabilities: {
@@ -16,12 +15,7 @@ export const platform: Platform = {
     systemAspectRatio: false,
     pointerRemote: true,
   },
-  keys: {
-    register() {},
-    isBack: (e) => e.keyCode === 10009,
-    isCursorShow: () => false,
-    isCursorHide: () => false,
-  },
+  keys,
   lifecycle,
   service,
   reminders,

@@ -21,6 +21,7 @@ export const platform: Platform = {
   keys: {
     register() {},
     isBack: (e) => e.keyCode === CONFIG.KEYS.BACK,
+    actionFor: () => undefined,
     isCursorShow: (e) => e.keyCode === CONFIG.KEYS.CURSOR_SHOW,
     isCursorHide: (e) => e.keyCode === CONFIG.KEYS.CURSOR_HIDE,
   },

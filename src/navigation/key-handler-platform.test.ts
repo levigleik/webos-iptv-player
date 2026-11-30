@@ -11,6 +11,7 @@ vi.mock('../platform', () => ({
     keys: {
       register() {},
       isBack: (e: KeyboardEvent) => e.keyCode === 10009,
+      actionFor: (e: KeyboardEvent) => (e.keyCode === 10252 ? 'play_pause' : undefined),
       isCursorShow: () => false,
       isCursorHide: () => false,
     },
@@ -53,6 +54,16 @@ describe('KeyHandler with another platform', () => {
     document.body.appendChild(input);
     press(10009, input);
     expect(handler).toHaveBeenCalledWith('back');
+  });
+
+  it('maps a platform-only key and lets it through a text input', () => {
+    press(10252);
+    expect(handler).toHaveBeenCalledWith('play_pause');
+    handler.mockClear();
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    press(10252, input);
+    expect(handler).toHaveBeenCalledWith('play_pause');
   });
 
   it('isBackKey accepts the platform code and desktop Escape only', () => {

@@ -1205,6 +1205,9 @@ export class Player {
       case 'pause':
         if (this.videoEl && !this.videoEl.paused) this.pauseToggle();
         break;
+      case 'play_pause':
+        this.pauseToggle();
+        break;
       case 'yellow':
         this.showOSD();
         break;
@@ -2627,6 +2630,9 @@ export class Player {
         break;
       case 'pause':
         if (this.videoEl && !this.videoEl.paused) this.pauseToggle();
+        break;
+      case 'play_pause':
+        this.pauseToggle();
         break;
       case 'rewind':
         this.goToOldest();

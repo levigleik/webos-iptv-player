@@ -196,7 +196,7 @@ Design: [input-and-lifecycle.md](input-and-lifecycle.md).
 
 | ID | Task | Status | Deps | TV |
 |---|---|---|---|---|
-| TZ-301 | Tizen `platform.keys` with key registration | todo | TZ-104, TZ-004 | ✓ |
+| TZ-301 | Tizen `platform.keys` with key registration | done:C | TZ-104, TZ-004 | ✓ |
 | TZ-302 | Exit through `application.exit()` | todo | TZ-103 | ✓ |
 | TZ-303 | Visibility, suspend, and resume on Tizen | todo | TZ-103, TZ-008 | ✓ |
 | TZ-304 | Screen saver off during playback | todo | TZ-102 | ✓ |
@@ -514,6 +514,11 @@ One line per finished or blocked task, newest last:
 - 2026-11-30 · C · TZ-205 · `assets/tizen/icon.png` (117x117) shipped in
   the Tizen build; how it looks in the TV's app list is still to be
   checked on a TV
+- 2026-11-30 · C · TZ-301 · Tizen keys: `registerKeyBatch` with a
+  one-by-one fallback, Back 10009, and `play_pause` / channel up and
+  down (10252, 427, 428) through a new `PlatformKeys.actionFor`; the
+  app boots on the emulator with registration on. No key has been
+  pressed on a device yet, so the codes stay **(verify)** until TZ-004
 
 
 ## Revision log

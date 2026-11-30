@@ -13,10 +13,14 @@ export interface PlatformCapabilities {
   pointerRemote: boolean;
 }
 
+import type { Action } from '../types';
+
 export interface PlatformKeys {
   /** Register the keys the app uses with the OS, where it requires that. */
   register(): void;
   isBack(e: KeyboardEvent): boolean;
+  /** Keys only this platform's remote has; the shared codes live in CONFIG. */
+  actionFor(e: KeyboardEvent): Action | undefined;
   isCursorShow(e: KeyboardEvent): boolean;
   isCursorHide(e: KeyboardEvent): boolean;
 }

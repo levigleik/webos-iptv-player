@@ -47,11 +47,12 @@ const INPUT_PASSTHROUGH_KEYS = new Set<number>([
 ]);
 
 function actionFor(e: KeyboardEvent): Action | undefined {
-  return platform.keys.isBack(e) ? 'back' : ACTION_MAP[e.keyCode];
+  return platform.keys.isBack(e) ? 'back' : platform.keys.actionFor(e) ?? ACTION_MAP[e.keyCode];
 }
 
 function isPassthroughKey(e: KeyboardEvent): boolean {
-  return INPUT_PASSTHROUGH_KEYS.has(e.keyCode) || platform.keys.isBack(e);
+  return INPUT_PASSTHROUGH_KEYS.has(e.keyCode) || platform.keys.isBack(e)
+    || platform.keys.actionFor(e) !== undefined;
 }
 
 let activeHandler: ActionHandler | null = null;
@@ -122,6 +123,7 @@ function handleNumber(digit: number): void {
 
 export const KeyHandler = {
   init(): void {
+    platform.keys.register();
     // Capture phase, and logging only: components with their own keydown
     // listeners stop propagation, so a bubble-phase log never sees those
     // presses — and a button that "does nothing" must still leave a trace.

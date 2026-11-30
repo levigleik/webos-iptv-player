@@ -414,7 +414,7 @@ export type Action =
   | 'select' | 'back'
   | 'red' | 'green' | 'yellow' | 'blue'
   | 'channel_up' | 'channel_down'
-  | 'play' | 'pause' | 'stop'
+  | 'play' | 'pause' | 'play_pause' | 'stop'
   | 'rewind' | 'fast_forward'
   | 'number' | 'number_input' | 'number_cancel';
 

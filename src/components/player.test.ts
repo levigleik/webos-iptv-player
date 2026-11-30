@@ -645,6 +645,13 @@ describe('Player catch-up pause/play', () => {
     expect(video.paused).toBe(false);
   });
 
+  it('the play-pause remote key flips playback each press', () => {
+    player.handleAction('play_pause');
+    expect(video.paused).toBe(true);
+    player.handleAction('play_pause');
+    expect(video.paused).toBe(false);
+  });
+
   it('lets Back hide the OSD only while paused', () => {
     remoteKeys();
     expect(player.hideOsdForBack()).toBe(false); // playing: Back stops

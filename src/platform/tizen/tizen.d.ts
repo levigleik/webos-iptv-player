@@ -4,8 +4,14 @@ interface TizenApplication {
   exit(): void;
 }
 
+interface TizenTvInputDevice {
+  registerKey(keyName: string): void;
+  registerKeyBatch(keyNames: string[], onSuccess?: () => void, onError?: (e: unknown) => void): void;
+}
+
 interface TizenGlobal {
   application?: { getCurrentApplication(): TizenApplication };
+  tvinputdevice?: TizenTvInputDevice;
 }
 
 interface Window {
