@@ -96,8 +96,46 @@ certificate** whose distributor certificate lists the TV's **DUID**.
    **TV**. Sign in with a Samsung account, create the author certificate,
    then create the distributor certificate with privilege level `Public`
    and the connected TV's DUID added.
-5. Sign and package with that profile:
-   `tizen package -t wgt -s <profile> -- dist-tizen`.
+5. Make it the active profile (`tz security-profiles set-active`) and
+   package with `tz pack` (see "SDK CLI" below).
+
+## SDK CLI
+
+The current VS Code Tizen extension (SDK 10) installs its tools under
+`~/.tizen-extension-platform/server/sdktools/data/tools/`: `sdb` in
+`tools/`, and the `tz` CLI in `tools/tizen-core/`. `tz` replaces the old
+Tizen Studio `tizen` CLI. In the steps here, `tizen package`/`install`/`run`
+mean `tz pack`/`install`/`run`.
+
+- Install **10.0 TV** in the Package Manager's Advanced SDK Installation
+  tab. It adds the `tv-samsung` web profiles (7.0 and up).
+- `tz new -T web_app` fails because the SDK lacks the web template files
+  under `tizen-core/templates/web*/`. Build the project by hand instead: a
+  `config.xml` plus `.project`/`.tproject` copied from
+  `tizen-core/templates/web/`. `tz pack` then writes
+  `tizen_web_project.yaml` and `Debug/<name>.wgt`. `tizen/hello/` is the
+  working example.
+- With no active profile, `tz pack` signs with the SDK's test
+  certificate, which a real TV rejects.
+- **Emulator.** The extension can create a TV emulator VM
+  (`T-samsung-10.0-x86_64`, x86 QEMU with KVM and host GL). On Fedora its
+  binary needs `sdl12-compat` (`libSDL-1.2.so.0`). Then
+  `tz emul list-vm`, `tz emul launch -n <vm>`, and `sdb devices` shows
+  `emulator-26101`. `sdb shell` is denied on the TV image.
+- **The default signing fails on the emulator too.** `tz pack` without a
+  profile signs with the SDK's test distributor, which expired in 2022.
+  The newer `tizen-distributor-signer-new.p12` (valid to 2032) with a
+  `tz cert` author certificate still ends in `install failed[118, -12]`,
+  `Invalid certificate chain`. The TV image wants a **Samsung**
+  certificate, which only the extension's Certificate Manager can create
+  (Samsung account sign-in). The emulator needs no real DUID **(verify)**.
+- `tz security-profiles remove <name>` takes the name as an argument.
+- The Java `package-manager-cli.bin` does not work with this SDK layout
+  (no `.info/repository.info`), so install packages from the extension's
+  Package Manager.
+- The extension expects Ubuntu packages. On Fedora its `apt-get` prompt
+  can be ignored once `webkit2gtk4.1`, `libsoup3`, and `gtk3` are
+  installed.
 
 Never commit certificate files, passwords, or a DUID. The profile lives in
 the user's Tizen data directory, outside the repo.
@@ -135,3 +173,7 @@ to the AGENTS.md command list when it lands.
 ## Revision log
 
 - 2026-11-28 · C · created
+- 2026-11-28 · C · SDK CLI section: `tz` replaces `tizen`, hand-built
+  project workaround, `tizen/hello/` spike app
+- 2026-11-30 · C · SDK CLI: emulator launch on Fedora, and why the test
+  certificate fails (expired distributor, Samsung certificate needed)

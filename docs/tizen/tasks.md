@@ -25,7 +25,7 @@ MVP.
 | ID | Task | Status | Deps | TV |
 |---|---|---|---|---|
 | TZ-001 | Record the test TV's facts | todo | — | ✓ |
-| TZ-002 | Sideload a hello-world `.wgt` | todo | — | ✓ |
+| TZ-002 | Sideload a hello-world `.wgt` | blocked | — | ✓ |
 | TZ-003 | CORS behavior of a packaged app | todo | TZ-002 | ✓ |
 | TZ-004 | Remote key names and codes | todo | TZ-002 | ✓ |
 | TZ-005 | MSE capability and engine playback | todo | TZ-002 | ✓ |
@@ -89,10 +89,10 @@ existing webOS tests are the proof. No TV is needed. Design:
 
 | ID | Task | Status | Deps | TV |
 |---|---|---|---|---|
-| TZ-101 | `__PLATFORM__` define and `@platform/impl` alias | todo | — | |
-| TZ-102 | `src/platform/types.ts` and the webOS implementation skeleton | todo | TZ-101 | |
+| TZ-101 | `__PLATFORM__` define and `@platform/impl` alias | done:C | — | |
+| TZ-102 | `src/platform/types.ts` and the webOS implementation skeleton | done:C | TZ-101 | |
 | TZ-103 | Move app lifecycle and the bundled-service calls behind the platform | todo | TZ-102 | |
-| TZ-104 | `isBackKey()` and cursor keys through `platform.keys` | todo | TZ-102 | |
+| TZ-104 | `isBackKey()` and cursor keys through `platform.keys` | done:C | TZ-102 | |
 | TZ-105 | Reminders behind `platform.reminders` | todo | TZ-102 | |
 | TZ-106 | Gate the Settings service blocks by capability | todo | TZ-102 | |
 | TZ-107 | Player paths by capability instead of `isWebOS()` | todo | TZ-102 | |
@@ -154,8 +154,8 @@ Design: [build-and-packaging.md](build-and-packaging.md).
 
 | ID | Task | Status | Deps | TV |
 |---|---|---|---|---|
-| TZ-201 | `tizen/config.xml` template, IDs, version sync | todo | TZ-101 | |
-| TZ-202 | Tizen esbuild output in `dist-tizen/` | todo | TZ-101, TZ-201 | |
+| TZ-201 | `tizen/config.xml` template, IDs, version sync | done:C | TZ-101 | |
+| TZ-202 | Tizen esbuild output in `dist-tizen/` | done:C | TZ-101, TZ-201 | |
 | TZ-203 | `build-tizen.sh [--install]` | todo | TZ-202, TZ-002 | ✓ |
 | TZ-204 | Per-target compat and lint gates | todo | TZ-202 | |
 | TZ-205 | Tizen icons and assets | todo | TZ-201 | |
@@ -454,6 +454,30 @@ One line per finished or blocked task, newest last:
 `YYYY-MM-DD · X · TZ-nnn · summary`.
 
 - 2026-11-28 · C · — · plan created (docs/tizen)
+- 2026-11-28 · C · TZ-002 · tizen/hello spike packs with `tz pack`;
+  next: Samsung certificate with the TV's DUID, then install
+- 2026-11-28 · C · TZ-002 · blocked: needs the user's Samsung certificate
+  (TV DUID) and the TV in Developer Mode; resume at the install step
+- 2026-11-30 · C · TZ-002 · TV emulator launches and `sdb` sees it; the
+  hello `.wgt` is rejected (`Invalid certificate chain`) with every
+  test certificate, so it still needs a Samsung certificate made in the
+  extension's Certificate Manager (the emulator needs no real DUID)
+- 2026-11-30 · C · TZ-201 · `tizen/config.xml` (`LennyIptv1.Iptv`) and
+  `scripts/tizen-config.mjs` version sync and ID checks, with tests
+- 2026-11-28 · C · TZ-101 · `--platform` flag, `__PLATFORM__` define, and
+  `@platform/impl` alias (esbuild, vitest, tsconfig); webOS `dist/`
+  byte-identical, `--platform=tizen` fails until TZ-202
+- 2026-11-28 · C · TZ-102 · `src/platform/` types, index, and webOS
+  skeleton with capabilities and keys; lifecycle, reminders, and system
+  facets are added by TZ-103/105/108
+- 2026-11-28 · C · TZ-104 · `isBackKey()` (`src/navigation/keys.ts`) and
+  `platform.keys` for Back and cursor keys in the key handler and edge
+  scroll; a mocked second platform's Back routes to `back`- 2026-11-30 · C · TZ-202 · `--platform=tizen` builds `dist-tizen/`
+  (chrome94, `config.xml` with the synced version, `$WEBAPIS` script,
+  `js/mse-libs.js`, no appinfo or service); a minimal
+  `src/platform/tizen/index.ts` backs the alias until TZ-301; webOS
+  `dist/` byte-identical
+
 
 ## Revision log
 

@@ -1,0 +1,31 @@
+html, body {
+  margin: 0;
+  background: #111;
+  color: #eee;
+  font: 24px/1.4 sans-serif;
+}
+
+body {
+  padding: 48px 80px;
+}
+
+h1 { font-size: 40px; margin: 0 0 8px; }
+h2 { font-size: 28px; margin: 32px 0 8px; color: #8cf; }
+.hint { color: #aaa; }
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 24px;
+  margin: 0;
+}
+
+dt { color: #aaa; }
+dd { margin: 0; word-break: break-all; }
+
+#keys {
+  margin: 0;
+  max-height: 420px;
+  overflow: hidden;
+  font-family: monospace;
+}

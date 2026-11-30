@@ -30,6 +30,16 @@ Add one section per spike, headed with its task ID:
 - Consequence for the plan: … (docs updated: …)
 ```
 
+## Emulator (not a TV)
+
+Measured on the SDK's TV emulator, so it never replaces a TV result.
+
+- 2026-11-30 · C · `sdb capability`: `profile_name:tv`,
+  `platform_version:10.0`, `cpu_arch:x86_64`, `secure_protocol:enabled`.
+  Install of a test-signed `.wgt` fails with `Invalid certificate chain`;
+  see [build-and-packaging.md](build-and-packaging.md#sdk-cli).
+
 ## Revision log
 
 - 2026-11-28 · C · created (empty)
+- 2026-11-30 · C · emulator section

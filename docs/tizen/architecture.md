@@ -169,4 +169,6 @@ These need no change, and the docs point to them so no one rewrites them:
 
 ## Revision log
 
+- 2026-11-28 · C · TZ-102: `Platform` starts with `id`, `capabilities`, and
+  `keys`; each later phase-1 task adds its facet instead of stubbing it
 - 2026-11-28 · C · created
