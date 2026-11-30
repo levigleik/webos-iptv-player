@@ -186,6 +186,17 @@ waits for the fake `tizen`/`webapis` globals (`TZ-502`/`TZ-503`).
   module, documents publishing it, and records what differs inside
   TizenBrew (origin, CORS, `webapis` availability).
 
+  **Module format (research, 2026-11-30, still to verify against the
+  current TizenBrew repo):** TizenBrew's `docs/MODULES.md` describes an
+  *app module* as an unmodified web page, whose `package.json` sets
+  `packageType: "app"`, `appName`, and `appPath` (the index file, such as
+  `app/index.html`). A *service module* adds `serviceFile` and a `keys`
+  list of keys to register through the TVInputDevice API. The shape of
+  `keys` and the valid names are not documented in what was found. This
+  app would be an app module over `dist-tizen/`, but without the Samsung
+  signing step its `webapis` access, origin, and CORS behavior can differ,
+  which is what `TZ-602` has to measure.
+
 ## Revision log
 
 - 2026-11-28 · C · created
@@ -199,3 +210,4 @@ waits for the fake `tizen`/`webapis` globals (`TZ-502`/`TZ-503`).
 - 2026-11-30 · C · compat gate: Tizen platform code lints at `browserslist.tizen`
   (chrome 94); the Tizen bundle scan is skipped
 - 2026-11-30 · C · icons: `assets/tizen/icon.png` at 117x117
+- 2026-11-30 · C · TizenBrew module format notes (research only)
