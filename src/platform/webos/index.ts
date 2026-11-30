@@ -1,5 +1,7 @@
 import { CONFIG } from '../../config';
 import type { Platform } from '../types';
+import { lifecycle } from './lifecycle';
+import { service } from './service';
 
 export const platform: Platform = {
   id: 'webos',
@@ -17,4 +19,6 @@ export const platform: Platform = {
     isCursorShow: (e) => e.keyCode === CONFIG.KEYS.CURSOR_SHOW,
     isCursorHide: (e) => e.keyCode === CONFIG.KEYS.CURSOR_HIDE,
   },
+  lifecycle,
+  service,
 };

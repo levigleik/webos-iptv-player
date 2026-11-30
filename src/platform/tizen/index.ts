@@ -1,4 +1,6 @@
 import type { Platform } from '../types';
+import { lifecycle } from './lifecycle';
+import { service } from './service';
 
 // Back is 10009 on Samsung remotes. TZ-301 adds key registration and the
 // remaining keys once TZ-004 has measured them on a TV.
@@ -18,4 +20,6 @@ export const platform: Platform = {
     isCursorShow: () => false,
     isCursorHide: () => false,
   },
+  lifecycle,
+  service,
 };

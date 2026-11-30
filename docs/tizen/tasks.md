@@ -91,7 +91,7 @@ existing webOS tests are the proof. No TV is needed. Design:
 |---|---|---|---|---|
 | TZ-101 | `__PLATFORM__` define and `@platform/impl` alias | done:C | — | |
 | TZ-102 | `src/platform/types.ts` and the webOS implementation skeleton | done:C | TZ-101 | |
-| TZ-103 | Move app lifecycle and the bundled-service calls behind the platform | todo | TZ-102 | |
+| TZ-103 | Move app lifecycle and the bundled-service calls behind the platform | done:C | TZ-102 | |
 | TZ-104 | `isBackKey()` and cursor keys through `platform.keys` | done:C | TZ-102 | |
 | TZ-105 | Reminders behind `platform.reminders` | todo | TZ-102 | |
 | TZ-106 | Gate the Settings service blocks by capability | todo | TZ-102 | |
@@ -477,6 +477,11 @@ One line per finished or blocked task, newest last:
   `js/mse-libs.js`, no appinfo or service); a minimal
   `src/platform/tizen/index.ts` backs the alias until TZ-301; webOS
   `dist/` byte-identical
+- 2026-11-30 · C · TZ-103 · `platform.lifecycle` and `platform.service`
+  (webOS moves the Luna start/stop/dev-mode/events code out of `app.ts`;
+  Tizen is inert); startup and relaunch E2E pass. The parental-controls
+  "reminder launch for a hidden locked channel" E2E already fails on the
+  pre-port commit, so it is not from this change
 
 
 ## Revision log
