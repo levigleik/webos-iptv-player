@@ -156,10 +156,10 @@ Design: [build-and-packaging.md](build-and-packaging.md).
 |---|---|---|---|---|
 | TZ-201 | `tizen/config.xml` template, IDs, version sync | done:C | TZ-101 | |
 | TZ-202 | Tizen esbuild output in `dist-tizen/` | done:C | TZ-101, TZ-201 | |
-| TZ-203 | `build-tizen.sh [--install]` | todo | TZ-202, TZ-002 | ✓ |
+| TZ-203 | `build-tizen.sh [--install]` | done:C | TZ-202, TZ-002 | ✓ |
 | TZ-204 | Per-target compat and lint gates | todo | TZ-202 | |
 | TZ-205 | Tizen icons and assets | todo | TZ-201 | |
-| TZ-206 | npm scripts and AGENTS.md commands | todo | TZ-203 | |
+| TZ-206 | npm scripts and AGENTS.md commands | done:C | TZ-203 | |
 
 **TZ-201 · config.xml.** Choose the package ID (10 alphanumerics) and
 the application ID. Write `tizen/config.xml` with the privileges from
@@ -501,6 +501,10 @@ One line per finished or blocked task, newest last:
   startup log (OS name and version only); `logEnvironment` takes it as
   an argument, which avoids a logger/platform import cycle. Phase 1 is
   complete
+- 2026-11-30 · C · TZ-203, TZ-206 · `build-tizen.sh [--install]`,
+  `build:tizen`, and `package:tizen`; on the emulator the app boots to
+  its first screen after `--install`. `preview:tizen` waits for the fake
+  Tizen globals (TZ-502/503). The real-TV boot is still to be checked
 
 
 ## Revision log

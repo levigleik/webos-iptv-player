@@ -147,17 +147,25 @@ the user's Tizen data directory, outside the repo.
 
 It mirrors `build.sh`:
 
-1. `npm run lint`, then `node esbuild.config.mjs --platform=tizen` (with
-   typecheck, as `npm run build` does today).
-2. `tizen package -t wgt -s "${TIZEN_PROFILE:-iptv}" -- dist-tizen` →
-   `IptvPlay01.wgt` (or a versioned name).
-3. With `--install [device]`: `tizen install -n <wgt> -t <device>`, then
-   a cold restart. Kill the running app if possible **(verify the
-   command)**, then `tizen run -p <app id> -t <device>`. The webOS lesson
-   applies here too: a plain relaunch may resume a stale instance.
+1. `npm run lint`, then `npm run build:tizen` (typecheck plus
+   `node esbuild.config.mjs --platform=tizen`).
+2. Copies `dist-tizen/` to `build/tizen/iptv-tizen/` and runs `tz pack`
+   there with the active signing profile, because `tz pack` writes
+   `Debug/` and a project yaml beside the sources. The result is copied
+   to `iptv-tizen-<version>.wgt`.
+3. With `--install [target]`: `sdb shell 0 was_kill <app id>`, then
+   `tz install -p build/tizen/iptv-tizen/Debug/iptv-tizen.wgt`, then
+   `tz run -p <package id>`.
 
-npm scripts: `build:tizen`, `preview:tizen`, `package:tizen`. Add each
-to the AGENTS.md command list when it lands.
+`tz install` quirk: it derives an app ID from the **file name** and
+uninstalls it first, which fails when the name differs from the previous
+install. Installing the same `iptv-tizen.wgt` name every time updates the
+app in place and keeps its data. The script falls back to
+`tz uninstall` and a retry after a different name (app data is lost).
+
+Set `TZ_BIN` or `SDB_BIN` to override the tool paths. npm scripts:
+`build:tizen` and `package:tizen` (`./build-tizen.sh`). `preview:tizen`
+waits for the fake `tizen`/`webapis` globals (`TZ-502`/`TZ-503`).
 
 ## Distribution ([D-005](decisions.md#d-005))
 
@@ -182,3 +190,4 @@ to the AGENTS.md command list when it lands.
   certificate fails (expired distributor, Samsung certificate needed)
 - 2026-11-30 · C · a Samsung certificate profile installs on the emulator;
   `tz run` takes the package ID
+- 2026-11-30 · C · `build-tizen.sh` as built, with the `tz install` file-name quirk

@@ -89,6 +89,8 @@ npm run screenshots            # regenerate README screenshots
 npm run service:smoke          # bundled service on real Node.js 0.12.2
 npm run service:smoke:matrix   # webOS 4-26 Node runtime matrix
 ./build.sh [--install [device]]  # package the IPK (see webos-device)
+npm run build:tizen            # typecheck + Tizen bundle into dist-tizen/
+./build-tizen.sh [--install [target]]  # sign and package the WGT (docs/tizen)
 ```
 
 Run a single test by file or name:
