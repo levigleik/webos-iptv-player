@@ -303,7 +303,7 @@ Design: [tooling-and-testing.md](tooling-and-testing.md).
 | TZ-502 | `src/test/fake-tizen.ts` shared fakes | todo | TZ-102 | |
 | TZ-503 | Playwright `tizen-sim` project | todo | TZ-202, TZ-502 | |
 | TZ-504 | CI `package-tizen` job and Tizen typecheck | done:C | TZ-202 | |
-| TZ-505 | `tizen-device` skill and AGENTS.md section | todo | TZ-203, TZ-501 | |
+| TZ-505 | `tizen-device` skill and AGENTS.md section | done:C | TZ-203, TZ-501 | |
 
 **TZ-501 · Device script.** The subcommands in the
 [tooling table](tooling-and-testing.md#device-scripts-scriptstizensh).
@@ -546,6 +546,9 @@ One line per finished or blocked task, newest last:
   typecheck already runs in `typecheck:all` (the Tizen implementation
   lives under `src/`). Not run on GitHub yet, so the first green run is
   still to be seen
+- 2026-11-30 · C · TZ-505 · `.agents/skills/tizen-device/SKILL.md` and
+  its row in the AGENTS.md skill table (the build commands and CI notes
+  were added with TZ-206 and TZ-504)
 
 
 ## Revision log
