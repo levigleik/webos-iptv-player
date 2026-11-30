@@ -157,7 +157,7 @@ Design: [build-and-packaging.md](build-and-packaging.md).
 | TZ-201 | `tizen/config.xml` template, IDs, version sync | done:C | TZ-101 | |
 | TZ-202 | Tizen esbuild output in `dist-tizen/` | done:C | TZ-101, TZ-201 | |
 | TZ-203 | `build-tizen.sh [--install]` | done:C | TZ-202, TZ-002 | ✓ |
-| TZ-204 | Per-target compat and lint gates | todo | TZ-202 | |
+| TZ-204 | Per-target compat and lint gates | done:C | TZ-202 | |
 | TZ-205 | Tizen icons and assets | todo | TZ-201 | |
 | TZ-206 | npm scripts and AGENTS.md commands | done:C | TZ-203 | |
 
@@ -505,6 +505,12 @@ One line per finished or blocked task, newest last:
   `build:tizen`, and `package:tizen`; on the emulator the app boots to
   its first screen after `--install`. `preview:tizen` waits for the fake
   Tizen globals (TZ-502/503). The real-TV boot is still to be checked
+- 2026-11-30 · C · TZ-204 · ESLint override for `src/platform/tizen/**`
+  and `src/components/avplay/**` at Chromium 94 through
+  `browserslist.tizen` (the plugin unions settings with package.json, so
+  an explicit config file is needed); `tizen.d.ts` declares the globals;
+  the Tizen bundle scan is skipped with a logged reason. A test shows
+  `Object.hasOwn` fails in shared code and passes in Tizen code
 
 
 ## Revision log

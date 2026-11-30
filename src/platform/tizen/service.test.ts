@@ -29,12 +29,10 @@ describe('Tizen platform', () => {
 
   it('exits through the Tizen application when present', () => {
     const exit = vi.fn();
-    (window as unknown as { tizen: object }).tizen = {
-      application: { getCurrentApplication: () => ({ exit }) },
-    };
+    window.tizen = { application: { getCurrentApplication: () => ({ exit }) } };
     lifecycle.exit();
     expect(exit).toHaveBeenCalledOnce();
-    delete (window as unknown as { tizen?: object }).tizen;
+    delete window.tizen;
   });
 
   it('falls back to closing the window', () => {

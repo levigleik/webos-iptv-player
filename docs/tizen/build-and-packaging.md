@@ -191,3 +191,5 @@ waits for the fake `tizen`/`webapis` globals (`TZ-502`/`TZ-503`).
 - 2026-11-30 · C · a Samsung certificate profile installs on the emulator;
   `tz run` takes the package ID
 - 2026-11-30 · C · `build-tizen.sh` as built, with the `tz install` file-name quirk
+- 2026-11-30 · C · compat gate: Tizen platform code lints at `browserslist.tizen`
+  (chrome 94); the Tizen bundle scan is skipped
