@@ -111,6 +111,8 @@ compat gate; `vitest run`) in parallel with Playwright E2E split across
 four `e2e` shards; once both pass, `package` runs the esbuild bundle,
 `service:smoke:matrix`, and packages the IPK. Pushes/PRs to `main`
 build; tagged `v*` pushes publish a GitHub release with the `.ipk`.
+A parallel `package-tizen` job bundles `dist-tizen/` and uploads it as an
+unsigned zip (CI has no Samsung certificate), attached to the release too.
 
 ## Versioning
 

@@ -302,7 +302,7 @@ Design: [tooling-and-testing.md](tooling-and-testing.md).
 | TZ-501 | `scripts/tizen.sh` and the CDP client port mode | todo | TZ-007 | ✓ |
 | TZ-502 | `src/test/fake-tizen.ts` shared fakes | todo | TZ-102 | |
 | TZ-503 | Playwright `tizen-sim` project | todo | TZ-202, TZ-502 | |
-| TZ-504 | CI `package-tizen` job and Tizen typecheck | todo | TZ-202 | |
+| TZ-504 | CI `package-tizen` job and Tizen typecheck | done:C | TZ-202 | |
 | TZ-505 | `tizen-device` skill and AGENTS.md section | todo | TZ-203, TZ-501 | |
 
 **TZ-501 · Device script.** The subcommands in the
@@ -541,6 +541,11 @@ One line per finished or blocked task, newest last:
   or a new value when the app comes to the front, and one value is
   delivered once. Unit tests use a fake app control; the real event is
   still **(verify)** for TZ-008
+- 2026-11-30 · C · TZ-504 · CI `package-tizen` job builds `dist-tizen/`,
+  zips it unsigned, uploads it, and attaches it on tags. The Tizen
+  typecheck already runs in `typecheck:all` (the Tizen implementation
+  lives under `src/`). Not run on GitHub yet, so the first green run is
+  still to be seen
 
 
 ## Revision log
