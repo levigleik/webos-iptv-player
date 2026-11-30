@@ -86,7 +86,7 @@ info "Built: $WGT ($(du -h "$WGT" | cut -f1))"
 
 if [ -n "$INSTALL" ]; then
   TARGET_ARGS=()
-  [ -n "$INSTALL_TARGET" ] && TARGET_ARGS=(-t "$INSTALL_TARGET")
+  [ -n "$INSTALL_TARGET" ] && TARGET_ARGS=(-e "$INSTALL_TARGET")
   APP_PACKAGE=$(sed -n 's/.*<tizen:application[^>]* package="\([^"]*\)".*/\1/p' tizen/config.xml)
   [ -n "$APP_PACKAGE" ] || error "No package ID in tizen/config.xml."
   # `tz install` derives an app ID from the file name and uninstalls it first,

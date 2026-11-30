@@ -24,13 +24,13 @@ MVP.
 
 | ID | Task | Status | Deps | TV |
 |---|---|---|---|---|
-| TZ-001 | Record the test TV's facts | todo | — | ✓ |
+| TZ-001 | Record the test TV's facts | done:C | — | ✓ |
 | TZ-002 | Sideload a hello-world `.wgt` | done:C | — | ✓ |
 | TZ-003 | CORS behavior of a packaged app | done:C | TZ-002 | ✓ |
 | TZ-004 | Remote key names and codes | todo | TZ-002 | ✓ |
 | TZ-005 | MSE capability and engine playback | todo | TZ-002 | ✓ |
 | TZ-006 | AVPlay with the web UI on top | todo | TZ-002 | ✓ |
-| TZ-007 | Remote debugging over CDP | todo | TZ-002 | ✓ |
+| TZ-007 | Remote debugging over CDP | done:C | TZ-002 | ✓ |
 | TZ-008 | Lifecycle: Home, relaunch, exit | todo | TZ-002 | ✓ |
 
 **TZ-001 · Record the test TV's facts.** Fill the "Test TV" table in
@@ -564,6 +564,17 @@ One line per finished or blocked task, newest last:
   1.9x on a real VOD, so TZ-406 holds under MSE. The aspect menu shows
   Auto, 16:9, 4:3, and Zoom, but its visual effect is not confirmed, so
   TZ-405 stays `todo`. A real Xtream account loads Movies and plays VOD
+- 2026-11-30 · C · TZ-001, TZ-007 · test TV recorded (2024, Tizen 9.0,
+  Chromium 120) and remote debugging works over `sdb ... shell 0 debug`
+  plus `sdb forward`; commands in device-notes.md. The remote type is
+  still to note
+- 2026-11-30 · C · TZ-005, TZ-203, TZ-301, TZ-406 · on the real TV: the MSE
+  capability table is recorded; the app installs and boots with
+  `build-tizen.sh --install`; Back, Yellow, and the media keys work from
+  synthetic key events (a real remote is still to press); HLS, movies,
+  and series play and seek; speed runs at 2.0x but the user reports the
+  audio stops at 2x, so TZ-406 stays open until that is understood. TS and
+  DASH (live) are left for last at the user's request
 
 
 ## Revision log

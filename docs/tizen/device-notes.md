@@ -12,11 +12,12 @@ enough.
 
 | Field | Value | By |
 |---|---|---|
-| Model year | _2023 or 2024 (to confirm)_ | |
-| Tizen version | | |
-| `navigator.userAgent` (Chromium version) | | |
-| Panel resolution / app viewport | | |
-| Remote model (pointer or not) | | |
+| Model year | 2024 (a Q-series 4K model) | C |
+| Tizen version | 9.0 | C |
+| `navigator.userAgent` (Chromium version) | `... Tizen 9.0 ... 120.0.6099.5/9.0 TV Safari/537.36`, so Chromium 120 | C |
+| Panel resolution / app viewport | 1920x1080, devicePixelRatio 1 | C |
+| Remote model (pointer or not) | not checked yet | |
+| CPU / memory as the page sees it | 4 cores, `deviceMemory` 1, JS heap limit about 347 MB, armv7 | C |
 
 ## Spike results
 
@@ -29,6 +30,39 @@ Add one section per spike, headed with its task ID:
 - Result: …
 - Consequence for the plan: … (docs updated: …)
 ```
+
+### TZ-001 / TZ-005 / TZ-007 · Real TV · 2026-11-30 · C
+
+- Remote debugging works on the TV: `sdb connect <tv>`, then
+  `sdb -s <tv> shell 0 debug <app id>` prints `port: N`, and
+  `sdb -s <tv> forward tcp:9333 tcp:N` exposes the inspector at
+  `http://localhost:9333/json` (a normal CDP page target, title and
+  `file:///index.html`). Runtime evaluation, console capture, synthetic
+  keys (`Input.dispatchKeyEvent` with `windowsVirtualKeyCode`), and
+  `Page.captureScreenshot` all work. Screenshots show the UI but **not the
+  video plane** (a playing video is white). The emulator never returned a
+  port; the TV does.
+- The app installs and launches with a Samsung developer certificate
+  profile. The Xtream account loaded 9,344 live channels (an 82 MB list,
+  about 19 s) and 39,188 EPG programmes with no CORS problem.
+- `MediaSource.isTypeSupported`: true for H.264, HEVC (`hvc1` and `hev1`),
+  AV1, VP9 (mp4 and webm), AAC, AC-3, E-AC-3, Opus (mp4 and webm), and
+  MP3; false only for `video/mp2t`. `canPlayType` for HLS is `maybe`.
+  `navigator.requestMediaKeySystemAccess` and `webapis.avplay` exist.
+- HLS through hls.js plays. A 1.5 MB-per-4 s test stream starved on the
+  Wi-Fi link to the PC (5 to 15 s per segment); the same pattern at 700
+  kbps played steadily with a growing buffer, so that was the test
+  network, not the app.
+- Movies and series play as a direct `video.src` (1920x800 and
+  1920x1080 files), seek with Left/Right, and pause, play, and play-pause
+  keys (19, 415, 10252) behave. Back (10009) opens the menu, and the
+  Yellow key (405) opens the player menu.
+- Playback speed: at 2x the position advanced 2.0x of wall time.
+  **The user reported the audio stops at 2x**; `webkitAudioDecodedByteCount`
+  stays 0 on this TV, so the audio check needs a listener (open question,
+  which rates lose audio).
+- The log line for direct playback still says "desktop direct VOD" on
+  Tizen.
 
 ## Emulator (not a TV)
 
@@ -99,3 +133,4 @@ tz run -p LennyIptv1                       # the PACKAGE id, not the app id
 - 2026-11-30 · C · TZ-002 emulator commands
 - 2026-11-30 · C · CORS and MSE playback on the emulator
 - 2026-11-30 · C · real provider, VOD, speed, and aspect on the emulator
+- 2026-11-30 · C · real TV facts, remote debugging, MSE table, VOD checks, and the 2x audio report
