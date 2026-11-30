@@ -165,7 +165,10 @@ install. Installing the same `iptv-tizen.wgt` name every time updates the
 app in place and keeps its data. The script falls back to
 `tz uninstall` and a retry after a different name (app data is lost).
 
-Set `TZ_BIN` or `SDB_BIN` to override the tool paths. npm scripts:
+`--seed-playlist <m3u url>` pre-fills one playlist on first launch (it edits
+only the packaged copy), so the emulator opens with channels. Run
+`tz uninstall` first to clear old app data. Set `TZ_BIN` or `SDB_BIN` to
+override the tool paths. npm scripts:
 `build:tizen` and `package:tizen` (`./build-tizen.sh`). `preview:tizen`
 waits for the fake `tizen`/`webapis` globals (`TZ-502`/`TZ-503`).
 

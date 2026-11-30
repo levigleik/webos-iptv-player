@@ -61,8 +61,25 @@ tz run -p LennyIptv1                       # the PACKAGE id, not the app id
   on KDE Wayland.
 - Still to confirm on a real TV: install with the TV's DUID certificate.
 
+### TZ-003 / TZ-402 · CORS and MSE playback · 2026-11-30 · C (emulator)
+
+- Setup: `build-tizen.sh --install --seed-playlist <url>` (a dev aid that
+  seeds one playlist in the packaged copy), a host server from
+  `python3 -m http.server` (no `Access-Control-Allow-Origin`) reached at
+  `http://10.0.2.2:8000`, and `ffmpeg` test patterns: HLS, MPEG-TS, DASH.
+- Result: the M3U and every HLS, TS, and DASH segment loaded cross-origin
+  with no CORS header. HLS plays through hls.js, TS through mpegts.js,
+  and DASH through Shaka (a running test pattern on screen each time).
+- Driving the emulator without CDP: `ydotool` (needs `ydotoold` and
+  `YDOTOOL_SOCKET`) sends keys. Alt+Tab raises the emulator window, then
+  Down (108), Enter (28), and Esc (1) navigate. Screenshots with `spectacle`.
+- Consequence: no CORS workaround is needed on the emulator. A real TV may
+  differ, so TZ-003 still needs one run there (docs updated:
+  features-and-services.md).
+
 ## Revision log
 
 - 2026-11-28 · C · created (empty)
 - 2026-11-30 · C · emulator section
 - 2026-11-30 · C · TZ-002 emulator commands
+- 2026-11-30 · C · CORS and MSE playback on the emulator

@@ -26,7 +26,7 @@ MVP.
 |---|---|---|---|---|
 | TZ-001 | Record the test TV's facts | todo | — | ✓ |
 | TZ-002 | Sideload a hello-world `.wgt` | done:C | — | ✓ |
-| TZ-003 | CORS behavior of a packaged app | todo | TZ-002 | ✓ |
+| TZ-003 | CORS behavior of a packaged app | done:C | TZ-002 | ✓ |
 | TZ-004 | Remote key names and codes | todo | TZ-002 | ✓ |
 | TZ-005 | MSE capability and engine playback | todo | TZ-002 | ✓ |
 | TZ-006 | AVPlay with the web UI on top | todo | TZ-002 | ✓ |
@@ -239,7 +239,7 @@ is resolved.
 | ID | Task | Status | Deps | TV |
 |---|---|---|---|---|
 | TZ-401 | Ship hls.js and mpegts.js in the Tizen build | todo | TZ-202 | |
-| TZ-402 | Tizen route through the MSE branch | todo | TZ-107, TZ-401, TZ-003 | ✓ |
+| TZ-402 | Tizen route through the MSE branch | done:C | TZ-107, TZ-401, TZ-003 | ✓ |
 | TZ-403 | Audio tracks under MSE (and TS limits) | todo | TZ-402 | ✓ |
 | TZ-404 | Subtitles and CEA-608 under MSE | todo | TZ-402 | ✓ |
 | TZ-405 | CSS aspect emulation on Tizen | todo | TZ-107 | ✓ |
@@ -519,6 +519,10 @@ One line per finished or blocked task, newest last:
   down (10252, 427, 428) through a new `PlatformKeys.actionFor`; the
   app boots on the emulator with registration on. No key has been
   pressed on a device yet, so the codes stay **(verify)** until TZ-004
+- 2026-11-30 · C · TZ-003, TZ-402 · on the emulator, cross-origin reads
+  work without CORS headers, and HLS (hls.js), TS (mpegts.js), and DASH
+  (Shaka) all play; no workaround decision needed. Both results are to
+  be repeated on a real TV. `build-tizen.sh --seed-playlist` added
 
 
 ## Revision log

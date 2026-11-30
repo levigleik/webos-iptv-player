@@ -68,6 +68,11 @@ Outcomes:
   local proxy (same research as TZ-801/802); or documenting that providers
   must send CORS headers. Log a decision in [decisions.md](decisions.md).
 
+**Emulator result (2026-11-30):** cross-origin reads of a playlist and of
+HLS, TS, and DASH segments without CORS headers all worked. See
+[device-notes.md](device-notes.md#tz-003--tz-402--cors-and-mse-playback--2026-11-30--c-emulator).
+Repeat on a real TV before treating it as settled.
+
 ## Header channels
 
 After the MVP, the header chain in `PlayerPipeline.planChain()` becomes,

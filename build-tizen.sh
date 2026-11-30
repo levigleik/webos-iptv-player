@@ -4,6 +4,22 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
+# Dev aid for the emulator: --seed-playlist <m3u url> pre-fills one playlist
+# on first launch. It only edits the packaged copy, never dist-tizen/.
+INSTALL=""
+INSTALL_TARGET=""
+SEED_PLAYLIST=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --install)
+      INSTALL=1
+      if [ -n "$2" ] && [ "${2#--}" = "$2" ]; then INSTALL_TARGET="$2"; shift; fi ;;
+    --seed-playlist) SEED_PLAYLIST="$2"; shift ;;
+    *) echo "Unknown option: $1" >&2; exit 1 ;;
+  esac
+  shift
+done
+
 GREEN='\033[0;32m'
 YELLOW='\033[0;33m'
 RED='\033[0;31m'
@@ -38,6 +54,21 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE"
 cp -r dist-tizen/. "$STAGE/"
 
+if [ -n "$SEED_PLAYLIST" ]; then
+  info "Seeding the test playlist $SEED_PLAYLIST (packaged copy only)..."
+  SEED_JS=$(SEED_URL="$SEED_PLAYLIST" node -e '
+    const entry = [{ id: "seed-1", name: "Test", url: process.env.SEED_URL }];
+    console.log("<script>try{if(!localStorage.getItem(\"iptv_playlists\"))localStorage.setItem(\"iptv_playlists\",JSON.stringify(" + JSON.stringify(entry) + "))}catch(e){}</script>");
+  ')
+  SEED_JS="$SEED_JS" node -e '
+    const fs = require("fs");
+    const p = process.argv[1];
+    const html = fs.readFileSync(p, "utf8");
+    fs.writeFileSync(p, html.replace("<script src=\"js/app.js\">", process.env.SEED_JS + "\n<script src=\"js/app.js\">"));
+  ' "$STAGE/index.html"
+  grep -q "seed-1" "$STAGE/index.html" || error "Could not inject the seed playlist."
+fi
+
 info "Packaging WGT (signed with the active Tizen profile)..."
 (cd "$STAGE" && "$TZ" pack) >/dev/null
 VERSION=$(node -p "require('./package.json').version")
@@ -45,9 +76,9 @@ WGT="iptv-tizen-$VERSION.wgt"
 cp "$STAGE/Debug/iptv-tizen.wgt" "$WGT"
 info "Built: $WGT ($(du -h "$WGT" | cut -f1))"
 
-if [ "$1" = "--install" ]; then
+if [ -n "$INSTALL" ]; then
   TARGET_ARGS=()
-  [ -n "$2" ] && TARGET_ARGS=(-t "$2")
+  [ -n "$INSTALL_TARGET" ] && TARGET_ARGS=(-t "$INSTALL_TARGET")
   APP_PACKAGE=$(sed -n 's/.*<tizen:application[^>]* package="\([^"]*\)".*/\1/p' tizen/config.xml)
   [ -n "$APP_PACKAGE" ] || error "No package ID in tizen/config.xml."
   # `tz install` derives an app ID from the file name and uninstalls it first,
@@ -56,9 +87,9 @@ if [ "$1" = "--install" ]; then
   # after a different name, the fallback below removes the old install first.
   APP_ID=$(sed -n 's/.*<tizen:application id="\([^"]*\)".*/\1/p' tizen/config.xml)
   info "Closing a running instance..."
-  "$SDB" ${2:+-s "$2"} shell 0 was_kill "$APP_ID" >/dev/null 2>&1 || true
+  "$SDB" ${INSTALL_TARGET:+-s "$INSTALL_TARGET"} shell 0 was_kill "$APP_ID" >/dev/null 2>&1 || true
   INSTALL_WGT="$STAGE/Debug/iptv-tizen.wgt"
-  info "Installing on ${2:-the connected device}..."
+  info "Installing on ${INSTALL_TARGET:-the connected device}..."
   if ! "$TZ" install -p "$INSTALL_WGT" "${TARGET_ARGS[@]}"; then
     warn "Install failed; removing the old install and retrying (app data is lost)."
     "$TZ" uninstall -p "$APP_PACKAGE.iptv-tizen" "${TARGET_ARGS[@]}" || true
