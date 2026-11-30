@@ -94,7 +94,7 @@ existing webOS tests are the proof. No TV is needed. Design:
 | TZ-103 | Move app lifecycle and the bundled-service calls behind the platform | done:C | TZ-102 | |
 | TZ-104 | `isBackKey()` and cursor keys through `platform.keys` | done:C | TZ-102 | |
 | TZ-105 | Reminders behind `platform.reminders` | done:C | TZ-102 | |
-| TZ-106 | Gate the Settings service blocks by capability | todo | TZ-102 | |
+| TZ-106 | Gate the Settings service blocks by capability | done:C | TZ-102 | |
 | TZ-107 | Player paths by capability instead of `isWebOS()` | todo | TZ-102 | |
 | TZ-108 | `logEnvironment()` through `platform.system.describe()` | todo | TZ-102 | |
 
@@ -485,6 +485,9 @@ One line per finished or blocked task, newest last:
 - 2026-11-30 · C · TZ-105 · `platform.reminders`: the Activity Manager
   calls moved to `src/platform/webos/reminders.ts`; Tizen schedules
   nothing and the in-app scan stays shared
+- 2026-11-30 · C · TZ-106 · Settings hides the LAN setup, uploads, and
+  HTTP header blocks by capability; `settings.spec.ts` has the same 10
+  failures before and after (pre-existing)
 
 
 ## Revision log
