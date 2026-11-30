@@ -389,6 +389,11 @@ export class Player {
       this.onPlaybackStateChanged();
     };
     onCurrent('pause', () => update('paused'));
+    // The TV's screen saver would cut in over a video it can't tell is playing.
+    onCurrent('playing', () => platform.system.setScreenSaverAllowed(false));
+    for (const type of ['pause', 'ended', 'emptied']) {
+      onCurrent(type, () => platform.system.setScreenSaverAllowed(true));
+    }
     onCurrent('volumechange', () => {
       if (this.liveSessionActive && !this.vod) this.rememberLiveAudio();
       update();
@@ -587,6 +592,7 @@ export class Player {
 
   suspend(): void {
     this.hidden = true;
+    platform.system.setScreenSaverAllowed(true);
     this.saveVodPlace();
     this.startupWatchdog.stop();
     // A pending skip waits for resume(); skipOrigin marks it.
@@ -1322,6 +1328,7 @@ export class Player {
     this.livePreviewMode = false;
     this.restoreLiveMute();
     this.playbackActive = false;
+    platform.system.setScreenSaverAllowed(true);
     this.wasPlayingBeforeHide = false;
     this.userPaused = false;
     this.lunaResume = null;

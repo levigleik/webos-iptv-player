@@ -14,6 +14,12 @@ interface TizenGlobal {
   tvinputdevice?: TizenTvInputDevice;
 }
 
+interface WebApisAppCommon {
+  AppCommonScreenSaverState: { SCREEN_SAVER_ON: number; SCREEN_SAVER_OFF: number };
+  setScreenSaver(state: number, onSuccess?: () => void, onError?: (e: unknown) => void): void;
+}
+
 interface Window {
   tizen?: TizenGlobal;
+  webapis?: { appcommon?: WebApisAppCommon };
 }

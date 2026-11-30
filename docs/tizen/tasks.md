@@ -199,7 +199,7 @@ Design: [input-and-lifecycle.md](input-and-lifecycle.md).
 | TZ-301 | Tizen `platform.keys` with key registration | done:C | TZ-104, TZ-004 | ✓ |
 | TZ-302 | Exit through `application.exit()` | todo | TZ-103 | ✓ |
 | TZ-303 | Visibility, suspend, and resume on Tizen | todo | TZ-103, TZ-008 | ✓ |
-| TZ-304 | Screen saver off during playback | todo | TZ-102 | ✓ |
+| TZ-304 | Screen saver off during playback | done:C | TZ-102 | ✓ |
 | TZ-305 | Launch data through app control | todo | TZ-103, TZ-008 | |
 | TZ-306 | Keys-only remote audit | todo | TZ-301 | ✓ |
 
@@ -530,6 +530,11 @@ One line per finished or blocked task, newest last:
   VOD whenever an MSE engine plays them (`!nativeStreaming`), with a
   state-matrix test for both pipelines. Catch-up speed stays out, and the
   1.5x check on a device is still to do
+- 2026-11-30 · C · TZ-304 · `platform.system.setScreenSaverAllowed()`
+  (Tizen: `webapis.appcommon.setScreenSaver`, once per change) is wired
+  to the video's playing, pause, ended, and emptied events, plus
+  suspend and stop; tests cover the transitions. Playback still runs on
+  the emulator. The 15-minute no-screen-saver check needs a real TV
 
 
 ## Revision log

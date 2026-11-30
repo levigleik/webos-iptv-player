@@ -646,6 +646,17 @@ describe('Player catch-up pause/play', () => {
     expect(video.paused).toBe(false);
   });
 
+  it('keeps the screen saver off only while a video plays', () => {
+    const saver = vi.spyOn(platform.system, 'setScreenSaverAllowed');
+    video.dispatchEvent(new Event('playing'));
+    expect(saver).toHaveBeenLastCalledWith(false);
+    video.dispatchEvent(new Event('pause'));
+    expect(saver).toHaveBeenLastCalledWith(true);
+    video.dispatchEvent(new Event('playing'));
+    player.stop();
+    expect(saver).toHaveBeenLastCalledWith(true);
+  });
+
   it('the play-pause remote key flips playback each press', () => {
     player.handleAction('play_pause');
     expect(video.paused).toBe(true);

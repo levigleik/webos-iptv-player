@@ -73,6 +73,8 @@ export interface PlatformEnvironment {
 }
 
 export interface PlatformSystem {
+  /** Keep the TV screen saver off while video plays. A no-op where the OS does it. */
+  setScreenSaverAllowed(allowed: boolean): void;
   /** For the startup log. Never a DUID, serial number, or account. */
   describe(): PlatformEnvironment;
 }
