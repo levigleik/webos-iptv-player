@@ -63,8 +63,7 @@ if (IS_TIZEN) {
   const configXml = readFileSync('tizen/config.xml', 'utf8');
   tizenIds = readApplicationIds(configXml);
   writeFileSync(`${OUT}/config.xml`, syncConfigVersion(configXml, version));
-  // Placeholder until TZ-205 adds the Samsung icon set.
-  cpSync('assets/icon130.png', `${OUT}/icon.png`);
+  cpSync('assets/tizen/icon.png', `${OUT}/icon.png`);
 } else {
   cpSync('appinfo.json', 'dist/appinfo.json');
 }

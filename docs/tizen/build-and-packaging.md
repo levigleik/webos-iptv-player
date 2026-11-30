@@ -76,9 +76,11 @@ A sketch. `TZ-201` settles the IDs and `TZ-002` validates the file on a TV.
 
 ## Icons
 
-Samsung asks for specific icon sizes (a 512×423 launcher image is
-commonly cited) **(verify)**. `TZ-205` checks the current requirement and
-adds the assets under `assets/tizen/`.
+`assets/tizen/icon.png` (117×117, resized from the webOS icon) is copied to
+`dist-tizen/icon.png`, which `config.xml` references. Samsung's TV design
+Q&A calls 117×117 the icon shown for test (sideloaded) apps. The 512×512
+store icon only matters for a Store submission, which D-005 rules out.
+Whether the launcher uses a larger file is **(verify)** on a real TV.
 
 ## Certificates
 
@@ -193,3 +195,4 @@ waits for the fake `tizen`/`webapis` globals (`TZ-502`/`TZ-503`).
 - 2026-11-30 · C · `build-tizen.sh` as built, with the `tz install` file-name quirk
 - 2026-11-30 · C · compat gate: Tizen platform code lints at `browserslist.tizen`
   (chrome 94); the Tizen bundle scan is skipped
+- 2026-11-30 · C · icons: `assets/tizen/icon.png` at 117x117

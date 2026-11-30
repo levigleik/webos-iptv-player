@@ -158,7 +158,7 @@ Design: [build-and-packaging.md](build-and-packaging.md).
 | TZ-202 | Tizen esbuild output in `dist-tizen/` | done:C | TZ-101, TZ-201 | |
 | TZ-203 | `build-tizen.sh [--install]` | done:C | TZ-202, TZ-002 | ✓ |
 | TZ-204 | Per-target compat and lint gates | done:C | TZ-202 | |
-| TZ-205 | Tizen icons and assets | todo | TZ-201 | |
+| TZ-205 | Tizen icons and assets | done:C | TZ-201 | |
 | TZ-206 | npm scripts and AGENTS.md commands | done:C | TZ-203 | |
 
 **TZ-201 · config.xml.** Choose the package ID (10 alphanumerics) and
@@ -511,6 +511,9 @@ One line per finished or blocked task, newest last:
   an explicit config file is needed); `tizen.d.ts` declares the globals;
   the Tizen bundle scan is skipped with a logged reason. A test shows
   `Object.hasOwn` fails in shared code and passes in Tizen code
+- 2026-11-30 · C · TZ-205 · `assets/tizen/icon.png` (117x117) shipped in
+  the Tizen build; how it looks in the TV's app list is still to be
+  checked on a TV
 
 
 ## Revision log
