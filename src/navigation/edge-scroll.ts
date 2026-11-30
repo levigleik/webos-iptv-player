@@ -2,6 +2,7 @@ import { CONFIG } from '../config';
 import { withInstantScroll } from '../utils/dom';
 import { Focus, Tier, type FocusScope } from './focus-scope';
 import { InputMode } from './input-mode';
+import { platform } from '../platform';
 
 interface Edge {
   track: HTMLElement;
@@ -199,7 +200,7 @@ export function installEdgeScroll(
     begin(next, performance.now());
   };
   const onKey = (event: KeyboardEvent): void => {
-    if (event.keyCode !== CONFIG.KEYS.CURSOR_SHOW) stop();
+    if (!platform.keys.isCursorShow(event)) stop();
   };
   const onCursor = (event: Event): void => {
     if ((event as CustomEvent<{ visibility?: boolean } | null>).detail?.visibility === false) stop();

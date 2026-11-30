@@ -13,6 +13,7 @@ import { SpatialNav, isFocusMove } from '../navigation/spatial-nav';
 import { Focus, type FocusScope, type Via } from '../navigation/focus-scope';
 import { FocusRing, ringShown } from '../navigation/focus-ring';
 import { InputMode } from '../navigation/input-mode';
+import { isBackKey } from '../navigation/keys';
 import { html, raw, Safe, withInstantScroll } from '../utils/dom';
 import { categoryLockBadge, lockBadge } from './parental-badge';
 import { SORT_ASCENDING_ICON, SORT_DESCENDING_ICON, SEE_ALL_ICON, REMOVE_ICON, CHECK_ICON, TRASH_ICON, PENCIL_ICON, SEARCH_ICON, FILTER_ICON } from './icons';
@@ -307,7 +308,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     this.container.addEventListener('keydown', (e: KeyboardEvent) => {
       const input = e.target as HTMLInputElement;
       if (!input.classList.contains('catalog-filter-input')) return;
-      const back = e.key === 'Escape' || e.keyCode === CONFIG.KEYS.BACK;
+      const back = isBackKey(e);
       const up = e.key === 'ArrowUp' || e.keyCode === CONFIG.KEYS.UP;
       const down = e.key === 'ArrowDown' || e.keyCode === CONFIG.KEYS.DOWN;
       const enter = e.key === 'Enter' || e.keyCode === CONFIG.KEYS.ENTER;

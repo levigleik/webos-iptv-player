@@ -20,7 +20,6 @@ import { CatchupResumePrompt } from './catchup-resume-prompt';
 import { showToast } from './toast';
 import { formatTime, formatDayLabel, displayDayKey, startOfDisplayDay, addDisplayDays, formatDuration } from '../utils/time';
 import { rankByName } from '../utils/channel-search';
-import { CONFIG } from '../config';
 import { bellIcon, CHEVRON_LEFT_ICON, REPLAY_ICON, SEARCH_ICON } from './icons';
 import { channelLockBadge } from './parental-badge';
 import { getLocale, t, tp, type SupportedLocale } from '../i18n';
@@ -33,6 +32,7 @@ import { catchupNeedsId, hasCatchup } from '../utils/catchup-url';
 import { liveBadge } from './live-badge';
 import { Focus, Tier, type FocusScope, type Via } from '../navigation/focus-scope';
 import { InputMode } from '../navigation/input-mode';
+import { isBackKey } from '../navigation/keys';
 
 const log = createLogger('EpgGrid');
 
@@ -958,7 +958,7 @@ export class EpgGrid {
         e.preventDefault();
         e.stopPropagation();
         this.exitSearchToChannels();
-      } else if (e.key === 'Escape' || e.keyCode === CONFIG.KEYS.BACK) {
+      } else if (isBackKey(e)) {
         e.preventDefault();
         e.stopPropagation();
         this.focusCol = 'filters';

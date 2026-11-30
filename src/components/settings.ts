@@ -3,6 +3,7 @@ import { $, $$, html, raw, type Safe } from '../utils/dom';
 import { morph } from '../utils/morph';
 import { SpatialNav, isFocusMove } from '../navigation/spatial-nav';
 import { Focus, type FocusScope, type Via } from '../navigation/focus-scope';
+import { isBackKey } from '../navigation/keys';
 import {
   NUMBER_ENTRY_OSD_TIMEOUT_MS_OPTIONS,
   LIVE_RECONNECT_ATTEMPT_OPTIONS,
@@ -610,7 +611,7 @@ export class Settings {
     this.container.addEventListener('keydown', (e: KeyboardEvent) => {
       const input = e.target as HTMLInputElement;
       if (input.tagName !== 'INPUT') return;
-      const back = e.key === 'Escape' || e.keyCode === CONFIG.KEYS.BACK;
+      const back = isBackKey(e);
       const up = e.key === 'ArrowUp' || e.keyCode === CONFIG.KEYS.UP;
       const down = e.key === 'ArrowDown' || e.keyCode === CONFIG.KEYS.DOWN;
       if (e.key !== 'Enter' && !up && !down && !back) return;
