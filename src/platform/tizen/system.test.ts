@@ -1,24 +1,23 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installFakeTizen, type FakeTizen } from '../../test/fake-tizen';
 import { system } from './system';
 
 const ON = 1;
 const OFF = 2;
 
+let fake: FakeTizen | null = null;
+
 function fakeAppCommon(fail = false) {
-  const setScreenSaver = vi.fn(() => { if (fail) throw new Error('denied'); });
-  window.webapis = {
-    appcommon: {
-      AppCommonScreenSaverState: { SCREEN_SAVER_ON: ON, SCREEN_SAVER_OFF: OFF },
-      setScreenSaver,
-    },
-  };
-  return setScreenSaver;
+  fake = installFakeTizen();
+  if (fail) fake.setScreenSaver.mockImplementation(() => { throw new Error('denied'); });
+  return fake.setScreenSaver;
 }
 
 afterEach(() => {
   system.setScreenSaverAllowed(true);
-  delete window.webapis;
+  fake?.uninstall();
+  fake = null;
 });
 
 describe('Tizen screen saver', () => {

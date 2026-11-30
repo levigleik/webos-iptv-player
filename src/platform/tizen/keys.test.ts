@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { installFakeTizen, type FakeTizen } from '../../test/fake-tizen';
 import { keys } from './keys';
 
 const key = (keyCode: number) => ({ keyCode }) as KeyboardEvent;
 
+let fake: FakeTizen | null = null;
+
 afterEach(() => {
-  delete window.tizen;
+  fake?.uninstall();
+  fake = null;
 });
 
 describe('Tizen keys', () => {
@@ -24,25 +28,23 @@ describe('Tizen keys', () => {
   });
 
   it('registers every key in one batch', () => {
-    const registerKeyBatch = vi.fn();
-    const registerKey = vi.fn();
-    window.tizen = { tvinputdevice: { registerKeyBatch, registerKey } };
+    fake = installFakeTizen();
     keys.register();
-    expect(registerKeyBatch).toHaveBeenCalledOnce();
-    expect(registerKeyBatch.mock.calls[0][0]).toEqual(expect.arrayContaining([
+    expect(fake.registerKeyBatch).toHaveBeenCalledOnce();
+    expect(fake.registerKeyBatch.mock.calls[0][0]).toEqual(expect.arrayContaining([
       'ColorF0Red', 'MediaPlayPause', 'ChannelUp', '0', '9',
     ]));
-    expect(registerKey).not.toHaveBeenCalled();
+    expect(fake.registerKey).not.toHaveBeenCalled();
   });
 
   it('falls back to one key at a time when the batch throws', () => {
-    const registerKeyBatch = vi.fn(() => { throw new Error('bad name'); });
-    const registerKey = vi.fn((name: string) => {
+    fake = installFakeTizen();
+    fake.registerKeyBatch.mockImplementation(() => { throw new Error('bad name'); });
+    fake.registerKey.mockImplementation((name: string) => {
       if (name === 'ChannelUp') throw new Error('unsupported');
     });
-    window.tizen = { tvinputdevice: { registerKeyBatch, registerKey } };
     expect(() => keys.register()).not.toThrow();
-    const names = registerKeyBatch.mock.calls.length === 1 ? registerKey.mock.calls.map(c => c[0]) : [];
+    const names = fake.registerKey.mock.calls.map(c => c[0]);
     expect(names).toContain('ChannelDown');
     expect(names).toContain('9');
     expect(names.length).toBe(22);

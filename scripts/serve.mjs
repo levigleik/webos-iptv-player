@@ -4,7 +4,8 @@ import { join, extname } from 'path';
 import { LEGACY_HEADER, readLegacyAsset } from './chromium-53-simulation.mjs';
 
 const PORT = Number(process.env.PREVIEW_PORT) || 3000;
-const DIR = 'dist';
+// dist-tizen for the Tizen E2E project (docs/tizen/tooling-and-testing.md).
+const DIR = process.env.PREVIEW_DIR || 'dist';
 
 const MIME = {
   '.css': 'text/css',

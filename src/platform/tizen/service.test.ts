@@ -5,6 +5,7 @@ const lunaRequest = vi.hoisted(() => vi.fn());
 vi.mock('../../services/luna', () => ({ lunaRequest, isLunaAvailable: () => true }));
 
 import { lifecycle } from './lifecycle';
+import { installFakeTizen } from '../../test/fake-tizen';
 import { reminders } from './reminders';
 import { service } from './service';
 
@@ -28,11 +29,10 @@ describe('Tizen platform', () => {
   });
 
   it('exits through the Tizen application when present', () => {
-    const exit = vi.fn();
-    window.tizen = { application: { getCurrentApplication: () => ({ exit }) } };
+    const fake = installFakeTizen();
     lifecycle.exit();
-    expect(exit).toHaveBeenCalledOnce();
-    delete window.tizen;
+    expect(fake.exit).toHaveBeenCalledOnce();
+    fake.uninstall();
   });
 
   it('falls back to closing the window', () => {

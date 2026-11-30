@@ -97,3 +97,4 @@ implementation fails CI.
 ## Revision log
 
 - 2026-11-28 · C · created
+- 2026-11-30 · C · `tizen-sim` serves `dist-tizen/` on :3001 via `PREVIEW_DIR`; the fakes are `src/test/fake-tizen.ts` (unit) and `e2e/tizen/fake-tizen.ts` (E2E)

@@ -300,8 +300,8 @@ Design: [tooling-and-testing.md](tooling-and-testing.md).
 | ID | Task | Status | Deps | TV |
 |---|---|---|---|---|
 | TZ-501 | `scripts/tizen.sh` and the CDP client port mode | todo | TZ-007 | ✓ |
-| TZ-502 | `src/test/fake-tizen.ts` shared fakes | todo | TZ-102 | |
-| TZ-503 | Playwright `tizen-sim` project | todo | TZ-202, TZ-502 | |
+| TZ-502 | `src/test/fake-tizen.ts` shared fakes | done:C | TZ-102 | |
+| TZ-503 | Playwright `tizen-sim` project | done:C | TZ-202, TZ-502 | |
 | TZ-504 | CI `package-tizen` job and Tizen typecheck | done:C | TZ-202 | |
 | TZ-505 | `tizen-device` skill and AGENTS.md section | done:C | TZ-203, TZ-501 | |
 
@@ -554,6 +554,12 @@ One line per finished or blocked task, newest last:
   `tz install`, `tz run` on the unzipped release. The steps were followed
   from a zip on the emulator; the Tizen build now clears `tz pack` leftovers
   from `dist-tizen/`. The Chinese README is not updated
+- 2026-11-30 · C · TZ-502, TZ-503 · `src/test/fake-tizen.ts` serves the
+  Tizen platform unit tests. The `tizen-sim` Playwright project serves
+  `dist-tizen/` on port 3001 with fake `tizen`/`webapis` globals and runs
+  only `e2e/tizen/`: key registration, branding, hidden Settings blocks,
+  and Back (10009) leading to `exit()`. The ring audit stays on. MSE
+  playback is not covered there yet
 
 
 ## Revision log

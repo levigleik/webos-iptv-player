@@ -1,21 +1,18 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installFakeTizen, type FakeTizen } from '../../test/fake-tizen';
 import { lifecycle } from './lifecycle';
 import { ReminderService } from '../../services/reminder-service';
 
-function launchWith(data: { key: string; value: string[] }[] | undefined) {
-  window.tizen = {
-    application: {
-      getCurrentApplication: () => ({
-        exit: vi.fn(),
-        getRequestedAppControl: () => ({ appControl: { data } }),
-      }),
-    },
-  };
-}
+let fake: FakeTizen;
+const launchWith = (data: Parameters<FakeTizen['launchWith']>[0]): void => fake.launchWith(data);
+
+beforeEach(() => {
+  fake = installFakeTizen();
+});
 
 afterEach(() => {
-  delete window.tizen;
+  fake.uninstall();
 });
 
 describe('Tizen launch data', () => {
