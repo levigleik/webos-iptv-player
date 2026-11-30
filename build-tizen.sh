@@ -54,19 +54,27 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE"
 cp -r dist-tizen/. "$STAGE/"
 
-if [ -n "$SEED_PLAYLIST" ]; then
-  info "Seeding the test playlist $SEED_PLAYLIST (packaged copy only)..."
-  SEED_JS=$(SEED_URL="$SEED_PLAYLIST" node -e '
-    const entry = [{ id: "seed-1", name: "Test", url: process.env.SEED_URL }];
-    console.log("<script>try{if(!localStorage.getItem(\"iptv_playlists\"))localStorage.setItem(\"iptv_playlists\",JSON.stringify(" + JSON.stringify(entry) + "))}catch(e){}</script>");
-  ')
-  SEED_JS="$SEED_JS" node -e '
+# Credentials come from the environment (SEED_XTREAM_URL, SEED_XTREAM_USER,
+# SEED_XTREAM_PASS), never from the command line or the repository.
+if [ -n "$SEED_PLAYLIST" ] || [ -n "$SEED_XTREAM_URL" ]; then
+  info "Seeding test sources into the packaged copy only..."
+  SEED_URL="$SEED_PLAYLIST" node -e '
     const fs = require("fs");
+    const entries = [];
+    if (process.env.SEED_URL) entries.push({ id: "seed-1", name: "Test", url: process.env.SEED_URL });
+    if (process.env.SEED_XTREAM_URL) {
+      entries.push({
+        id: "seed-xtream", name: "Xtream", url: process.env.SEED_XTREAM_URL, source: "xtream",
+        xtream: { username: process.env.SEED_XTREAM_USER || "", password: process.env.SEED_XTREAM_PASS || "" },
+      });
+    }
+    const script = "<script>try{if(!localStorage.getItem(\"iptv_playlists\"))localStorage.setItem(\"iptv_playlists\",JSON.stringify(" + JSON.stringify(entries) + "))}catch(e){}</script>";
     const p = process.argv[1];
     const html = fs.readFileSync(p, "utf8");
-    fs.writeFileSync(p, html.replace("<script src=\"js/app.js\">", process.env.SEED_JS + "\n<script src=\"js/app.js\">"));
-  ' "$STAGE/index.html"
-  grep -q "seed-1" "$STAGE/index.html" || error "Could not inject the seed playlist."
+    const marker = "<script src=\"js/app.js\">";
+    if (!html.includes(marker)) process.exit(1);
+    fs.writeFileSync(p, html.replace(marker, script + "\n" + marker));
+  ' "$STAGE/index.html" || error "Could not inject the seed sources."
 fi
 
 info "Packaging WGT (signed with the active Tizen profile)..."

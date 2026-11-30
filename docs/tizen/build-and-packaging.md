@@ -166,7 +166,10 @@ app in place and keeps its data. The script falls back to
 `tz uninstall` and a retry after a different name (app data is lost).
 
 `--seed-playlist <m3u url>` pre-fills one playlist on first launch (it edits
-only the packaged copy), so the emulator opens with channels. Run
+only the packaged copy), so the emulator opens with channels. An Xtream
+account seeds the same way from the environment (`SEED_XTREAM_URL`,
+`SEED_XTREAM_USER`, `SEED_XTREAM_PASS`), never from the command line or the
+repository; the packaged `.wgt` then holds the credentials, so don't share it. Run
 `tz uninstall` first to clear old app data. Set `TZ_BIN` or `SDB_BIN` to
 override the tool paths. npm scripts:
 `build:tizen` and `package:tizen` (`./build-tizen.sh`). `preview:tizen`
