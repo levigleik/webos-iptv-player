@@ -200,7 +200,7 @@ Design: [input-and-lifecycle.md](input-and-lifecycle.md).
 | TZ-302 | Exit through `application.exit()` | todo | TZ-103 | ✓ |
 | TZ-303 | Visibility, suspend, and resume on Tizen | todo | TZ-103, TZ-008 | ✓ |
 | TZ-304 | Screen saver off during playback | done:C | TZ-102 | ✓ |
-| TZ-305 | Launch data through app control | todo | TZ-103, TZ-008 | |
+| TZ-305 | Launch data through app control | done:C | TZ-103, TZ-008 | |
 | TZ-306 | Keys-only remote audit | todo | TZ-301 | ✓ |
 
 **TZ-301 · Keys.** `src/platform/tizen/keys.ts`: register the supported
@@ -535,6 +535,12 @@ One line per finished or blocked task, newest last:
   to the video's playing, pause, ended, and emptied events, plus
   suspend and stop; tests cover the transitions. Playback still runs on
   the emulator. The 15-minute no-screen-saver check needs a real TV
+- 2026-11-30 · C · TZ-305 · Tizen `coldLaunchParams()` and
+  `onRelaunch()` turn `getRequestedAppControl().appControl.data` into
+  `{ reminderChannelKey }`; relaunch arrives on the `appcontrol` event
+  or a new value when the app comes to the front, and one value is
+  delivered once. Unit tests use a fake app control; the real event is
+  still **(verify)** for TZ-008
 
 
 ## Revision log
