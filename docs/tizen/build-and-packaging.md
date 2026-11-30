@@ -129,6 +129,9 @@ mean `tz pack`/`install`/`run`.
   `Invalid certificate chain`. The TV image wants a **Samsung**
   certificate, which only the extension's Certificate Manager can create
   (Samsung account sign-in). The emulator needs no real DUID **(verify)**.
+- With a Samsung certificate profile active (made in the extension's
+  Certificate Manager), the emulator accepts the `.wgt`. `tz run -p`
+  takes the package ID.
 - `tz security-profiles remove <name>` takes the name as an argument.
 - The Java `package-manager-cli.bin` does not work with this SDK layout
   (no `.info/repository.info`), so install packages from the extension's
@@ -177,3 +180,5 @@ to the AGENTS.md command list when it lands.
   project workaround, `tizen/hello/` spike app
 - 2026-11-30 · C · SDK CLI: emulator launch on Fedora, and why the test
   certificate fails (expired distributor, Samsung certificate needed)
+- 2026-11-30 · C · a Samsung certificate profile installs on the emulator;
+  `tz run` takes the package ID

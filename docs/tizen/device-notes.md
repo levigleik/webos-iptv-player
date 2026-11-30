@@ -39,7 +39,30 @@ Measured on the SDK's TV emulator, so it never replaces a TV result.
   Install of a test-signed `.wgt` fails with `Invalid certificate chain`;
   see [build-and-packaging.md](build-and-packaging.md#sdk-cli).
 
+### TZ-002 · Sideload · 2026-11-30 · C (emulator)
+
+Working commands on the TV emulator with a Samsung certificate profile
+(`tz` is `~/.tizen-extension-platform/server/sdktools/data/tools/tizen-core/tz`):
+
+```bash
+tz emul launch -n T-samsung-10.0-x86_64    # then wait for `sdb devices`
+cd dist-tizen && tz pack                   # signs with the active profile
+tz install -p Debug/dist-tizen.wgt
+tz run -p LennyIptv1                       # the PACKAGE id, not the app id
+```
+
+- Result: the hello app and the real `dist-tizen` build both install and
+  launch. The IPTV app boots to Settings (no sources yet), with the LAN
+  setup block hidden.
+- `tz run -p` takes the package ID. `<package>.<name>` fails.
+- `tz run -d` and `sdb shell 0 debug <app id>` returned no inspector port
+  on the emulator (the latter hangs), so TZ-007 is still open.
+- A screenshot of the emulator window works with `spectacle -b -n -f -o`
+  on KDE Wayland.
+- Still to confirm on a real TV: install with the TV's DUID certificate.
+
 ## Revision log
 
 - 2026-11-28 · C · created (empty)
 - 2026-11-30 · C · emulator section
+- 2026-11-30 · C · TZ-002 emulator commands

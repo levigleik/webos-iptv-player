@@ -25,7 +25,7 @@ MVP.
 | ID | Task | Status | Deps | TV |
 |---|---|---|---|---|
 | TZ-001 | Record the test TV's facts | todo | — | ✓ |
-| TZ-002 | Sideload a hello-world `.wgt` | blocked | — | ✓ |
+| TZ-002 | Sideload a hello-world `.wgt` | done:C | — | ✓ |
 | TZ-003 | CORS behavior of a packaged app | todo | TZ-002 | ✓ |
 | TZ-004 | Remote key names and codes | todo | TZ-002 | ✓ |
 | TZ-005 | MSE capability and engine playback | todo | TZ-002 | ✓ |
@@ -493,6 +493,10 @@ One line per finished or blocked task, newest last:
   over the user agent, because the desktop preview and E2E run the
   webOS build in a browser; a test shows `nativeStreaming=false` takes
   the MSE branch. Player, Luna, and DRM E2E pass (158)
+- 2026-11-30 · C · TZ-002 · done on the TV emulator with the user's
+  Samsung certificate profile: hello and the real `dist-tizen` install
+  and run; the exact commands are in device-notes.md. The real-TV
+  install (DUID certificate) is still to be checked
 
 
 ## Revision log
