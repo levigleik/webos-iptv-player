@@ -61,6 +61,12 @@ Add one section per spike, headed with its task ID:
   **The user reported the audio stops at 2x**; `webkitAudioDecodedByteCount`
   stays 0 on this TV, so the audio check needs a listener (open question,
   which rates lose audio).
+- Series: the detail page lists seasons and episodes, an episode plays at
+  1920x1080, resume continues from the saved position, and a seek near the
+  end moves on to the next episode by itself (the duration changed from
+  2,611 s to 2,574 s). Menu search for a title returned ranked movies.
+- Pressing OK on the player menu's "Settings" row opens the app Settings
+  view and stops playback.
 - The log line for direct playback still says "desktop direct VOD" on
   Tizen.
 
