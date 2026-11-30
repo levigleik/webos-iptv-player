@@ -169,6 +169,10 @@ These need no change, and the docs point to them so no one rewrites them:
 
 ## Revision log
 
+- 2026-11-30 · C · TZ-107: webOS capabilities are lazy getters over
+  `isWebOS()` (the preview runs the webOS build in a desktop browser);
+  the stall watchdog follows `nativeStreaming` until TZ-409 makes it
+  per engine
 - 2026-11-28 · C · TZ-102: `Platform` starts with `id`, `capabilities`, and
   `keys`; each later phase-1 task adds its facet instead of stubbing it
 - 2026-11-28 · C · created

@@ -18,7 +18,7 @@ describe('PlaybackRateController', () => {
 
   it('uses HTMLMediaElement playbackRate outside webOS', async () => {
     const el = video();
-    const controller = new PlaybackRateController(() => el, { isWebOS: false });
+    const controller = new PlaybackRateController(() => el, { nativeMediaService: false });
 
     await expect(controller.setRate(1.5)).resolves.toBe('applied');
 
@@ -37,7 +37,7 @@ describe('PlaybackRateController', () => {
     });
     const controller = new PlaybackRateController(
       () => el,
-      { isWebOS: true, requestLuna },
+      { nativeMediaService: true, requestLuna },
     );
 
     const result = controller.setRate(2);
@@ -71,7 +71,7 @@ describe('PlaybackRateController', () => {
     };
     const controller = new PlaybackRateController(
       () => el,
-      { isWebOS: true, requestLuna },
+      { nativeMediaService: true, requestLuna },
     );
 
     await expect(controller.setRate(1.25)).resolves.toBe('failed');
@@ -92,7 +92,7 @@ describe('PlaybackRateController', () => {
     };
     const controller = new PlaybackRateController(
       () => el,
-      { isWebOS: true, requestLuna },
+      { nativeMediaService: true, requestLuna },
     );
     const initial = controller.setRate(1.5);
     await vi.advanceTimersByTimeAsync(500);
@@ -139,7 +139,7 @@ describe('PlaybackRateController', () => {
       const onFallback = vi.fn();
       const controller = new PlaybackRateController(
         () => el,
-        { isWebOS: true, requestLuna: succeed, onFallback },
+        { nativeMediaService: true, requestLuna: succeed, onFallback },
       );
       const result = controller.setRate(rate);
       await vi.advanceTimersByTimeAsync(500);
@@ -172,7 +172,7 @@ describe('PlaybackRateController', () => {
       const onVerified = vi.fn();
       const controller = new PlaybackRateController(
         () => el,
-        { isWebOS: true, requestLuna: succeed, onVerified },
+        { nativeMediaService: true, requestLuna: succeed, onVerified },
       );
       void controller.setRate(2);
       await vi.advanceTimersByTimeAsync(3500);
@@ -276,7 +276,7 @@ describe('PlaybackRateController', () => {
       const requests: LunaRequestOptions[] = [];
       const controller = new PlaybackRateController(
         () => el,
-        { isWebOS: true, requestLuna: recordingLuna(requests) },
+        { nativeMediaService: true, requestLuna: recordingLuna(requests) },
       );
       const applied = controller.setRate(2);
       await vi.advanceTimersByTimeAsync(500);
@@ -294,7 +294,7 @@ describe('PlaybackRateController', () => {
       const requests: LunaRequestOptions[] = [];
       const controller = new PlaybackRateController(
         () => el,
-        { isWebOS: true, requestLuna: recordingLuna(requests) },
+        { nativeMediaService: true, requestLuna: recordingLuna(requests) },
       );
 
       controller.reset();
@@ -307,7 +307,7 @@ describe('PlaybackRateController', () => {
       const requests: LunaRequestOptions[] = [];
       const controller = new PlaybackRateController(
         () => el,
-        { isWebOS: true, requestLuna: recordingLuna(requests) },
+        { nativeMediaService: true, requestLuna: recordingLuna(requests) },
       );
       const first = controller.setRate(1.5);
       await vi.advanceTimersByTimeAsync(500);
@@ -327,7 +327,7 @@ describe('PlaybackRateController', () => {
       const el = video() as HTMLVideoElement & { mediaId?: string };
       const controller = new PlaybackRateController(
         () => el,
-        { isWebOS: true, requestLuna: recordingLuna([]) },
+        { nativeMediaService: true, requestLuna: recordingLuna([]) },
       );
 
       const first = controller.setRate(1.5);
@@ -345,7 +345,7 @@ describe('PlaybackRateController', () => {
       let pending: LunaRequestOptions | undefined;
       let calls = 0;
       const controller = new PlaybackRateController(() => el, {
-        isWebOS: true,
+        nativeMediaService: true,
         requestLuna: (_uri, options = {}) => {
           if (options.parameters?.playRate === 1.5 && calls++ === attempt) pending = options;
           else options.onSuccess?.({ returnValue: true });
@@ -372,7 +372,7 @@ describe('PlaybackRateController', () => {
       const onFallback = vi.fn();
       const controller = new PlaybackRateController(
         () => el,
-        { isWebOS: true, requestLuna: recordingLuna([], () => ok), onFallback },
+        { nativeMediaService: true, requestLuna: recordingLuna([], () => ok), onFallback },
       );
       const result = controller.setRate(1.5);
       await vi.advanceTimersByTimeAsync(500);
@@ -392,7 +392,7 @@ describe('PlaybackRateController', () => {
     it('records the Luna error of a rejected request', async () => {
       const el = Object.assign(video(), { mediaId: 'media1' });
       const controller = new PlaybackRateController(() => el, {
-        isWebOS: true,
+        nativeMediaService: true,
         requestLuna: (_uri, options = {}) => {
           options.onFailure?.({ returnValue: false, errorCode: -7, errorText: 'e1' });
           return { cancel: vi.fn() };
@@ -409,7 +409,7 @@ describe('PlaybackRateController', () => {
       const el = Object.assign(video(), { mediaId: 'media1' });
       let calls = 0;
       const controller = new PlaybackRateController(() => el, {
-        isWebOS: true,
+        nativeMediaService: true,
         requestLuna: (_uri, options = {}) => {
           if (++calls === 3) options.onFailure?.({ returnValue: false });
           else options.onSuccess?.({ returnValue: true });
@@ -427,7 +427,7 @@ describe('PlaybackRateController', () => {
     it('records a Luna request that never answers', async () => {
       const el = Object.assign(video(), { mediaId: 'media1' });
       const controller = new PlaybackRateController(() => el, {
-        isWebOS: true,
+        nativeMediaService: true,
         requestLuna: () => ({ cancel: vi.fn() }),
       });
 
@@ -443,7 +443,7 @@ describe('PlaybackRateController', () => {
       const requestLuna = vi.fn();
       const controller = new PlaybackRateController(
         () => el,
-        { isWebOS: true, requestLuna },
+        { nativeMediaService: true, requestLuna },
       );
 
       const result = controller.setRate(2);
@@ -458,7 +458,7 @@ describe('PlaybackRateController', () => {
       const el = { get playbackRate() { return 1; }, set playbackRate(_: number) {} };
       const controller = new PlaybackRateController(
         () => el as HTMLVideoElement,
-        { isWebOS: false },
+        { nativeMediaService: false },
       );
 
       await expect(controller.setRate(2)).resolves.toBe('failed');
@@ -471,7 +471,7 @@ describe('PlaybackRateController', () => {
       const el = { get playbackRate() { return 1; }, set playbackRate(_: number) {} };
       const controller = new PlaybackRateController(
         () => el as HTMLVideoElement,
-        { isWebOS: false },
+        { nativeMediaService: false },
       );
       await controller.setRate(2);
 
@@ -498,7 +498,7 @@ describe('PlaybackRateController', () => {
       const requests: LunaRequestOptions[] = [];
       const controller = new PlaybackRateController(
         () => el,
-        { isWebOS: true, requestLuna: luna(requests, n => n === 2) },
+        { nativeMediaService: true, requestLuna: luna(requests, n => n === 2) },
       );
 
       const result = controller.setRate(2);
@@ -513,7 +513,7 @@ describe('PlaybackRateController', () => {
       const requests: LunaRequestOptions[] = [];
       const controller = new PlaybackRateController(
         () => el,
-        { isWebOS: true, requestLuna: luna(requests, n => n === 4) },
+        { nativeMediaService: true, requestLuna: luna(requests, n => n === 4) },
       );
       const result = controller.setRate(2);
       await vi.advanceTimersByTimeAsync(500);
@@ -539,7 +539,7 @@ describe('PlaybackRateController', () => {
       const onFallback = vi.fn();
       const controller = new PlaybackRateController(
         () => el as unknown as HTMLVideoElement,
-        { isWebOS: true, requestLuna: luna([], () => false), onFallback },
+        { nativeMediaService: true, requestLuna: luna([], () => false), onFallback },
       );
       const result = controller.setRate(2);
       await vi.advanceTimersByTimeAsync(500);
@@ -566,7 +566,7 @@ describe('PlaybackRateController', () => {
       options.onSuccess?.({ returnValue: true });
       return { cancel: vi.fn() };
     };
-    const controller = new PlaybackRateController(() => el, { isWebOS: true, requestLuna });
+    const controller = new PlaybackRateController(() => el, { nativeMediaService: true, requestLuna });
 
     const result = controller.setRate(2);
     await vi.advanceTimersByTimeAsync(2500);

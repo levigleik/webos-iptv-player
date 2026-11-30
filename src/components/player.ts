@@ -48,7 +48,7 @@ import { StallWatchdog, type StallProbe, type StallRecovery } from '../utils/sta
 import { StartupWatchdog, type StartupFailure, type StartupProbe } from '../utils/startup-watchdog';
 import { resolutionBadge, hdrLabel, frameRateLabel, pickVariant, codecName, audioSummary, subtitleSummary, type StreamVariant, type MediaInfo } from '../utils/stream-info';
 import { extFromUrl, diagnosticStreamUrl, streamUrlMime } from '../utils/url';
-import { isWebOS } from '../utils/platform';
+import { platform } from '../platform';
 import { InputMode } from '../navigation/input-mode';
 import { KeyHandler } from '../navigation/key-handler';
 import { probeMedia } from '../services/media-probe';
@@ -190,7 +190,7 @@ export class Player {
   private previewMuteOverride: boolean | null = null;
   private aspectRatio: AspectRatio = 'auto';
   // The TV ignores CSS on its video plane; it scales the picture itself.
-  private tvAspect = isWebOS() ? new TvAspectRatio(undefined, {
+  private tvAspect = platform.capabilities.systemAspectRatio ? new TvAspectRatio(undefined, {
     get: () => StorageService.getAspectDirty(),
     set: dirty => StorageService.setAspectDirty(dirty),
   }) : null;
@@ -463,7 +463,7 @@ export class Player {
       const recovered = this.errorRetryPending;
       if (recovered) {
         this.cancelErrorAdvance();
-        if (isWebOS()) this.stallWatchdog.resume();
+        if (platform.capabilities.nativeStreaming) this.stallWatchdog.resume();
       }
       update('playing');
       if (recovered) this.osd.render();
@@ -496,7 +496,7 @@ export class Player {
         const recovered = this.stallWatchdog.observeProgress(el.currentTime);
         if (recovered && this.errorRetryPending) {
           this.cancelErrorAdvance();
-          if (isWebOS()) this.stallWatchdog.resume();
+          if (platform.capabilities.nativeStreaming) this.stallWatchdog.resume();
           update('playing');
           this.osd.render();
         }
@@ -1007,7 +1007,7 @@ export class Player {
     this.loadStream(url, channel.extras, { headers: channelHttpHeaders(channel) });
     this.showOSD();
     if (!this.livePreviewMode) show(this.container);
-    this.stallWatchdog.start(isWebOS(), StorageService.getLiveReconnectAttempts());
+    this.stallWatchdog.start(platform.capabilities.nativeStreaming, StorageService.getLiveReconnectAttempts());
   }
 
   isVod(): boolean { return this.vod !== null; }
@@ -1603,7 +1603,7 @@ export class Player {
   private escalateStartup(): boolean {
     if (!this.startupPending || !this.pipeline.escalate()) return false;
     this.startupWatchdog.start();
-    if (this.liveSessionActive && !this.catchupInfo && isWebOS()) this.stallWatchdog.resume();
+    if (this.liveSessionActive && !this.catchupInfo && platform.capabilities.nativeStreaming) this.stallWatchdog.resume();
     return true;
   }
 
@@ -1707,7 +1707,7 @@ export class Player {
       this.errorAdvanceTimer = setTimeout(() => {
         this.errorAdvanceTimer = null;
         this.errorRetryPending = false;
-        if (this.stallWatchdog.recoverFromError() && isWebOS()) {
+        if (this.stallWatchdog.recoverFromError() && platform.capabilities.nativeStreaming) {
           this.stallWatchdog.resume();
         }
       }, 2000);

@@ -5,7 +5,7 @@ import {
   type LunaRequestOptions,
   type LunaResponse,
 } from './luna';
-import { isWebOS } from '../utils/platform';
+import { platform } from '../platform';
 
 export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 export type PlaybackRate = typeof PLAYBACK_RATES[number];
@@ -36,7 +36,7 @@ export interface PlaybackRateFailure {
 }
 
 interface PlaybackRateControllerOptions {
-  isWebOS?: boolean;
+  nativeMediaService?: boolean;
   requestLuna?: RequestLuna;
   // An applied rate was lost later (reapply failed or playback ignored it).
   onFallback?: (rate: PlaybackRate) => void;
@@ -57,7 +57,7 @@ export class PlaybackRateController {
   private stopVerify: (() => void) | null = null;
   private failure: PlaybackRateFailure | null = null;
   private observed: number | null = null;
-  private readonly isWebOS: boolean;
+  private readonly nativeMediaService: boolean;
   private readonly requestLuna: RequestLuna;
   private readonly onFallback: (rate: PlaybackRate) => void;
   private readonly onVerified: (rate: PlaybackRate, observed: number) => void;
@@ -66,14 +66,14 @@ export class PlaybackRateController {
     private getVideoElement: () => HTMLVideoElement | null,
     options: PlaybackRateControllerOptions = {},
   ) {
-    this.isWebOS = options.isWebOS ?? isWebOS();
+    this.nativeMediaService = options.nativeMediaService ?? platform.capabilities.nativeMediaService;
     this.requestLuna = options.requestLuna ?? lunaRequest;
     this.onFallback = options.onFallback ?? (() => {});
     this.onVerified = options.onVerified ?? (() => {});
   }
 
   usesNativeRate(): boolean {
-    return this.isWebOS;
+    return this.nativeMediaService;
   }
 
   lastFailure(): PlaybackRateFailure | null {
@@ -110,7 +110,7 @@ export class PlaybackRateController {
   }
 
   async setRate(rate: PlaybackRate): Promise<PlaybackRateResult> {
-    if (!this.isWebOS && this.rate === rate) return 'applied';
+    if (!this.nativeMediaService && this.rate === rate) return 'applied';
     const token = ++this.requestToken;
     this.stopVerify?.();
     this.failure = null;
@@ -122,13 +122,13 @@ export class PlaybackRateController {
     }
     this.target = rate;
 
-    const applied = this.isWebOS
+    const applied = this.nativeMediaService
       ? await this.applyNative(video, rate, token, true)
       : this.applyHtml(video, rate);
     if (token !== this.requestToken) return 'superseded';
     if (applied) {
       this.rate = rate;
-      if (this.isWebOS && rate !== 1) this.verifyNative(video, rate);
+      if (this.nativeMediaService && rate !== 1) this.verifyNative(video, rate);
       return 'applied';
     }
 
@@ -146,7 +146,7 @@ export class PlaybackRateController {
     const rate = this.target;
     if (!video || rate === 1) return;
     this.observed = null;
-    if (!this.isWebOS) {
+    if (!this.nativeMediaService) {
       this.applyHtml(video, rate);
       return;
     }
@@ -176,7 +176,7 @@ export class PlaybackRateController {
   // failure, so tell the pipeline 1x rather than assume it.
   private resetNative(video: HTMLVideoElement): void {
     const mediaId = (video as VideoWithMediaId).mediaId;
-    if (this.isWebOS && mediaId) void this.requestNativeRate(mediaId, 1);
+    if (this.nativeMediaService && mediaId) void this.requestNativeRate(mediaId, 1);
   }
 
   // Some native pipelines (HLS, DASH, older TVs) acknowledge setPlayRate but

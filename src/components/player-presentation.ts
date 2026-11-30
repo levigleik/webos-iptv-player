@@ -1,6 +1,6 @@
 import type { AspectRatio } from '../services/aspect-ratio';
 import { createLogger } from '../utils/logger';
-import { isWebOS } from '../utils/platform';
+import { platform } from '../platform';
 
 const log = createLogger('PlayerPresentation');
 const geometryProperties = ['left', 'top', 'width', 'height'] as const;
@@ -56,7 +56,7 @@ export class PlayerPresentation {
     private readonly onLayout: (rect: Rectangle | null) => void = () => {},
     private readonly getAspect: () => AspectRatio = () => 'auto',
     // The TV scales its video plane itself and ignores CSS there.
-    private readonly emulateAspect = !isWebOS(),
+    private readonly emulateAspect = !platform.capabilities.systemAspectRatio,
   ) {}
 
   showPreview(): void {

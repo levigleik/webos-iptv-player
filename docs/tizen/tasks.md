@@ -95,7 +95,7 @@ existing webOS tests are the proof. No TV is needed. Design:
 | TZ-104 | `isBackKey()` and cursor keys through `platform.keys` | done:C | TZ-102 | |
 | TZ-105 | Reminders behind `platform.reminders` | done:C | TZ-102 | |
 | TZ-106 | Gate the Settings service blocks by capability | done:C | TZ-102 | |
-| TZ-107 | Player paths by capability instead of `isWebOS()` | todo | TZ-102 | |
+| TZ-107 | Player paths by capability instead of `isWebOS()` | done:C | TZ-102 | |
 | TZ-108 | `logEnvironment()` through `platform.system.describe()` | todo | TZ-102 | |
 
 **TZ-101 · Define and alias.** Add `--platform` to `esbuild.config.mjs`,
@@ -488,6 +488,11 @@ One line per finished or blocked task, newest last:
 - 2026-11-30 · C · TZ-106 · Settings hides the LAN setup, uploads, and
   HTTP header blocks by capability; `settings.spec.ts` has the same 10
   failures before and after (pre-existing)
+- 2026-11-30 · C · TZ-107 · player, tracks, presentation, and playback
+  rate read `platform.capabilities`. The webOS capabilities are getters
+  over the user agent, because the desktop preview and E2E run the
+  webOS build in a browser; a test shows `nativeStreaming=false` takes
+  the MSE branch. Player, Luna, and DRM E2E pass (158)
 
 
 ## Revision log

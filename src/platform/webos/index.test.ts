@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { platform as viaAlias } from '../index';
 import { platform } from './index';
+
+afterEach(() => vi.restoreAllMocks());
 
 const key = (keyCode: number) => ({ keyCode }) as KeyboardEvent;
 
@@ -10,14 +13,24 @@ describe('webOS platform', () => {
     expect(platform.id).toBe('webos');
   });
 
-  it('declares the webOS capabilities', () => {
-    expect(platform.capabilities).toEqual({
+  it('declares the webOS capabilities on a TV', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 Web0S; webOS.TV-2021');
+    expect({ ...platform.capabilities }).toEqual({
       nativeMediaService: true,
       bundledService: true,
       nativeStreaming: true,
       avplay: false,
       systemAspectRatio: true,
       pointerRemote: true,
+    });
+  });
+
+  it('drops the TV-only capabilities in a desktop browser', () => {
+    expect({ ...platform.capabilities }).toMatchObject({
+      nativeMediaService: false,
+      nativeStreaming: false,
+      systemAspectRatio: false,
+      bundledService: true,
     });
   });
 

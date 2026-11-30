@@ -25,7 +25,7 @@ import { parseAudioRenditions } from '../utils/audio-tracks';
 import { FetchTextError, fetchFailureReason, fetchLimitedText } from '../utils/fetch-helper';
 import { getLenientLoaders } from '../utils/hls-stable-loader';
 import { createLogger } from '../utils/logger';
-import { isWebOS } from '../utils/platform';
+import { platform } from '../platform';
 import {
   hasLunaHeaders,
   hasOnlyUserAgent,
@@ -495,7 +495,7 @@ export class PlayerPipeline {
     // webOS: the TV's hardware HLS/TS decoders beat MSE libraries, so play
     // natively. Explicit extensions and previously verified routes avoid a
     // probe; only a cold ambiguous route pays the bounded classification cost.
-    if (isWebOS()) {
+    if (platform.capabilities.nativeStreaming) {
       if (opts?.direct) {
         const mime = containerMime(url);
         log.info('Selected webOS native playback', 'event=playback.path.native',
@@ -760,7 +760,7 @@ export class PlayerPipeline {
       && this.callbacks.headerPlayback() === 'proxy';
     const steps: ChainStep[] = [];
     // Luna mode logs its own skips when the step runs.
-    if (proxy && (needsHeaders || userAgentOnly) && isWebOS() && this.lunaWindowUnsupported()) {
+    if (proxy && (needsHeaders || userAgentOnly) && platform.capabilities.nativeMediaService && this.lunaWindowUnsupported()) {
       this.noteLunaSkip(token, headers, 'no_window_latched', userAgentOnly);
     }
     if (!needsHeaders && !(credentials && proxy)) steps.push('video');
@@ -786,7 +786,7 @@ export class PlayerPipeline {
 
   // Luna steps known to fail before they start; lunaHeaders logs the reason.
   private lunaPossible(url: string, extras: Record<string, string> | null): boolean {
-    if (!isWebOS() || this.lunaOff || this.lunaWindowUnsupported() || this.lunaFailed.has(url)
+    if (!platform.capabilities.nativeMediaService || this.lunaOff || this.lunaWindowUnsupported() || this.lunaFailed.has(url)
         || this.lunaFellBack.has(url)) return false;
     const mime = streamUrlMime(url);
     if (mime === 'video/mp2t' || mime === 'video/x-flv') return false;
@@ -1214,7 +1214,7 @@ export class PlayerPipeline {
     userAgentOnly = false,
     format: 'hls' | 'dash' = 'hls',
   ): Record<string, string> | null {
-    if (!isWebOS() || !(userAgentOnly ? hasOnlyUserAgent(headers) : hasLunaHeaders(headers))) return null;
+    if (!platform.capabilities.nativeMediaService || !(userAgentOnly ? hasOnlyUserAgent(headers) : hasLunaHeaders(headers))) return null;
     const chain = this.chainFor(token);
     const otherSkip = this.lunaWindowUnsupported() ? 'no_window_latched'
       : this.lunaOff ? 'latched_off'
@@ -1247,7 +1247,7 @@ export class PlayerPipeline {
 
   // Why a channel whose headers need Luna still plays without them.
   private noteLunaSkip(token: number, headers: Record<string, string>, reason: string, userAgentOnly = false): void {
-    if (token === this.lunaSkipToken || !isWebOS()
+    if (token === this.lunaSkipToken || !platform.capabilities.nativeMediaService
         || !(userAgentOnly ? hasOnlyUserAgent(headers) : hasLunaHeaders(headers))) return;
     this.lunaSkipToken = token;
     log.info('Luna header playback skipped', 'event=playback.luna.skipped',

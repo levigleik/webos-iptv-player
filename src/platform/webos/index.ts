@@ -1,17 +1,20 @@
 import { CONFIG } from '../../config';
 import type { Platform } from '../types';
+import { isWebOS } from '../../utils/platform';
 import { lifecycle } from './lifecycle';
 import { reminders } from './reminders';
 import { service } from './service';
 
 export const platform: Platform = {
   id: 'webos',
+  // The desktop preview and E2E run this build in a browser, so what the
+  // TV provides is read from the user agent when asked, not once at load.
   capabilities: {
-    nativeMediaService: true,
+    get nativeMediaService() { return isWebOS(); },
     bundledService: true,
-    nativeStreaming: true,
+    get nativeStreaming() { return isWebOS(); },
     avplay: false,
-    systemAspectRatio: true,
+    get systemAspectRatio() { return isWebOS(); },
     pointerRemote: true,
   },
   keys: {
