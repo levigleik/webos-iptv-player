@@ -77,9 +77,25 @@ tz run -p LennyIptv1                       # the PACKAGE id, not the app id
   differ, so TZ-003 still needs one run there (docs updated:
   features-and-services.md).
 
+### Real provider, VOD, speed, and aspect · 2026-11-30 · C (emulator)
+
+- A real Xtream account (seeded through the environment, see
+  build-and-packaging.md) loads its Movies catalog with posters, and a
+  movie detail page opens.
+- A movie (H.264, AAC, 720p, 24 fps) plays from the provider on the
+  emulator, seeks with Left/Right, and shows the OSD with codec pills.
+- Playback speed: the player menu offers 0.5x to 2x for this VOD. At 2x
+  the position advanced 48 s in 25 s of wall time (about 1.9x), so
+  `playbackRate` works under MSE on the emulator (TZ-406).
+- Aspect: the menu offers Auto, 16:9, 4:3, and Zoom. The picture change
+  was not confirmed (the keyboard driving lost focus), so TZ-405 is open.
+- Driving the emulator by key worked only while its window had focus;
+  see the `tizen-device` skill for why that is risky.
+
 ## Revision log
 
 - 2026-11-28 · C · created (empty)
 - 2026-11-30 · C · emulator section
 - 2026-11-30 · C · TZ-002 emulator commands
 - 2026-11-30 · C · CORS and MSE playback on the emulator
+- 2026-11-30 · C · real provider, VOD, speed, and aspect on the emulator

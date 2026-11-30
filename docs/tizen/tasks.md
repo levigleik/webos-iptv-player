@@ -560,6 +560,10 @@ One line per finished or blocked task, newest last:
   only `e2e/tizen/`: key registration, branding, hidden Settings blocks,
   and Back (10009) leading to `exit()`. The ring audit stays on. MSE
   playback is not covered there yet
+- 2026-11-30 · C · TZ-406, TZ-405 · emulator: speed 2x measured at about
+  1.9x on a real VOD, so TZ-406 holds under MSE. The aspect menu shows
+  Auto, 16:9, 4:3, and Zoom, but its visual effect is not confirmed, so
+  TZ-405 stays `todo`. A real Xtream account loads Movies and plays VOD
 
 
 ## Revision log

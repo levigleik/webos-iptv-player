@@ -45,6 +45,12 @@ and look at screenshots:
 - `ydotoold --socket-path=<sock> --socket-own=<uid>:<gid>` (root), then
   `YDOTOOL_SOCKET=<sock> ydotool key <code>:1 <code>:0`. Codes: Down 108,
   Enter 28, Esc 1 (Back); Alt+Tab `56:1 15:1 15:0 56:0` raises the window.
+- **Raising the window.** A KWin script can activate the emulator by
+  caption or class (`org.kde.kwin.Scripting.loadScript` then `run` over
+  `gdbus`). It can silently fail, and then the keys land in the user's
+  browser or editor. That happened once (keys reached a Chrome window with
+  a private mailbox open), so don't automate while the user is at the PC,
+  keep bursts short, and stop `ydotoold` when done.
 - **Keys go to whatever has focus.** `ydotool` types into the user's
   editor or chat if the emulator window is not in front. Screenshot first,
   send keys only when the emulator is visibly focused, and stop when the
