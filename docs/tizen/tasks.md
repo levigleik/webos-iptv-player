@@ -243,7 +243,7 @@ is resolved.
 | TZ-403 | Audio tracks under MSE (and TS limits) | todo | TZ-402 | ✓ |
 | TZ-404 | Subtitles and CEA-608 under MSE | todo | TZ-402 | ✓ |
 | TZ-405 | CSS aspect emulation on Tizen | todo | TZ-107 | ✓ |
-| TZ-406 | Playback speed for VOD and catch-up | todo | TZ-402 | ✓ |
+| TZ-406 | Playback speed for VOD and catch-up | done:C | TZ-402 | ✓ |
 | TZ-407 | DRM through Shaka EME, PlayReady check | todo | TZ-402 | ✓ |
 | TZ-408 | Header channels under MSE | todo | TZ-402, TZ-003 | ✓ |
 | TZ-409 | Stall watchdog per engine | todo | TZ-402 | ✓ |
@@ -526,6 +526,10 @@ One line per finished or blocked task, newest last:
 - 2026-11-30 · C · — · Tizen drops the webOS branding: `CONFIG.APP_NAME`
   and the page title read `__PLATFORM__` (found on the emulator); TZ-302
   also checked there: Back twice leaves to the Smart Hub
+- 2026-11-30 · C · TZ-406 · playback speed is offered for HLS and DASH
+  VOD whenever an MSE engine plays them (`!nativeStreaming`), with a
+  state-matrix test for both pipelines. Catch-up speed stays out, and the
+  1.5x check on a device is still to do
 
 
 ## Revision log

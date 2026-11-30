@@ -2489,10 +2489,11 @@ export class Player {
 
   getPlaybackRateState(): PlaybackRateState {
     return {
-      // webOS's native HLS/DASH pipeline accepts setPlayRate but keeps 1x.
+      // webOS's native HLS/DASH pipeline accepts setPlayRate but keeps 1x;
+      // an MSE engine honors the element's playbackRate.
       // The Up Next countdown sets the queued vod before its media loads.
       available: this.playbackActive && this.vod !== null &&
-        !STREAMING_MIMES.has(streamUrlMime(this.vod.url)) &&
+        (!platform.capabilities.nativeStreaming || !STREAMING_MIMES.has(streamUrlMime(this.vod.url))) &&
         // The rate would reach the placeholder clip, not the Luna stream.
         !this.pipeline.isLunaActive() &&
         !this.playbackRate.isRejected(),

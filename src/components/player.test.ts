@@ -69,6 +69,7 @@ import { t } from '../i18n';
 import { showToast } from './toast';
 import { probeMedia } from '../services/media-probe';
 import { CONFIG } from '../config';
+import { platform } from '../platform';
 import { KeyHandler } from '../navigation/key-handler';
 import { channelKey } from '../utils/channel';
 import { ParentalControlService } from '../services/parental-control';
@@ -2571,7 +2572,8 @@ describe('Player VOD mode', () => {
     warn.mockRestore();
   });
 
-  it('does not offer playback speed for HLS or DASH VOD', () => {
+  it('does not offer playback speed for HLS or DASH VOD on the native pipeline', () => {
+    vi.spyOn(platform.capabilities, 'nativeStreaming', 'get').mockReturnValue(true);
     player.init(fakeVideo(3600));
     player.playVod(req({ url: 'http://host:8080/movie/u/p/10.m3u8' }));
     expect(player.getPlaybackRateState().available).toBe(false);
@@ -2584,6 +2586,16 @@ describe('Player VOD mode', () => {
 
     player.playVod(req({ url: 'http://host:8080/movie/u/p/10?output_format=mpd' }));
     expect(player.getPlaybackRateState().available).toBe(false);
+  });
+
+  it('offers playback speed for HLS and DASH VOD when an MSE engine plays them', () => {
+    vi.spyOn(platform.capabilities, 'nativeStreaming', 'get').mockReturnValue(false);
+    player.init(fakeVideo(3600));
+    player.playVod(req({ url: 'http://host:8080/movie/u/p/10.m3u8' }));
+    expect(player.getPlaybackRateState().available).toBe(true);
+
+    player.playVod(req({ url: 'http://host:8080/movie/u/p/10.mpd?t=1' }));
+    expect(player.getPlaybackRateState().available).toBe(true);
   });
 
   it('resets playback speed when starting another VOD item', async () => {
