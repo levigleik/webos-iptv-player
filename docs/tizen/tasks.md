@@ -96,7 +96,7 @@ existing webOS tests are the proof. No TV is needed. Design:
 | TZ-105 | Reminders behind `platform.reminders` | done:C | TZ-102 | |
 | TZ-106 | Gate the Settings service blocks by capability | done:C | TZ-102 | |
 | TZ-107 | Player paths by capability instead of `isWebOS()` | done:C | TZ-102 | |
-| TZ-108 | `logEnvironment()` through `platform.system.describe()` | todo | TZ-102 | |
+| TZ-108 | `logEnvironment()` through `platform.system.describe()` | done:C | TZ-102 | |
 
 **TZ-101 · Define and alias.** Add `--platform` to `esbuild.config.mjs`,
 `__PLATFORM__` to the defines in `esbuild.config.mjs`, `vitest.config.ts`,
@@ -497,6 +497,10 @@ One line per finished or blocked task, newest last:
   Samsung certificate profile: hello and the real `dist-tizen` install
   and run; the exact commands are in device-notes.md. The real-TV
   install (DUID certificate) is still to be checked
+- 2026-11-30 · C · TZ-108 · `platform.system.describe()` feeds the
+  startup log (OS name and version only); `logEnvironment` takes it as
+  an argument, which avoids a logger/platform import cycle. Phase 1 is
+  complete
 
 
 ## Revision log

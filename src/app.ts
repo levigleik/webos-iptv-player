@@ -2138,7 +2138,7 @@ class App {
 
 document.addEventListener('DOMContentLoaded', () => {
   installGlobalErrorHandlers();
-  logEnvironment(CONFIG.VERSION);
+  logEnvironment(CONFIG.VERSION, platform.system.describe());
   const app = new App();
   app.init().catch(err => log.error('App init failed:', err));
 });

@@ -4,6 +4,7 @@ import { isWebOS } from '../../utils/platform';
 import { lifecycle } from './lifecycle';
 import { reminders } from './reminders';
 import { service } from './service';
+import { system } from './system';
 
 export const platform: Platform = {
   id: 'webos',
@@ -26,4 +27,5 @@ export const platform: Platform = {
   lifecycle,
   service,
   reminders,
+  system,
 };

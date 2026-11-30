@@ -63,7 +63,17 @@ export interface PlatformReminders {
   cancel(name: string): void;
 }
 
-// Each Phase 1 task adds its facet here (system).
+export interface PlatformEnvironment {
+  os: string;
+  osVersion: string;
+}
+
+export interface PlatformSystem {
+  /** For the startup log. Never a DUID, serial number, or account. */
+  describe(): PlatformEnvironment;
+}
+
+
 export interface Platform {
   id: 'webos' | 'tizen';
   capabilities: PlatformCapabilities;
@@ -71,4 +81,5 @@ export interface Platform {
   lifecycle: PlatformLifecycle;
   service: PlatformService;
   reminders: PlatformReminders;
+  system: PlatformSystem;
 }
