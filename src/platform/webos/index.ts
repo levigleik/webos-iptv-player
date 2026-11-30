@@ -1,6 +1,7 @@
 import { CONFIG } from '../../config';
 import type { Platform } from '../types';
 import { lifecycle } from './lifecycle';
+import { reminders } from './reminders';
 import { service } from './service';
 
 export const platform: Platform = {
@@ -21,4 +22,5 @@ export const platform: Platform = {
   },
   lifecycle,
   service,
+  reminders,
 };

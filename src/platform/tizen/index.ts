@@ -1,5 +1,6 @@
 import type { Platform } from '../types';
 import { lifecycle } from './lifecycle';
+import { reminders } from './reminders';
 import { service } from './service';
 
 // Back is 10009 on Samsung remotes. TZ-301 adds key registration and the
@@ -22,4 +23,5 @@ export const platform: Platform = {
   },
   lifecycle,
   service,
+  reminders,
 };

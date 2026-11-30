@@ -93,7 +93,7 @@ existing webOS tests are the proof. No TV is needed. Design:
 | TZ-102 | `src/platform/types.ts` and the webOS implementation skeleton | done:C | TZ-101 | |
 | TZ-103 | Move app lifecycle and the bundled-service calls behind the platform | done:C | TZ-102 | |
 | TZ-104 | `isBackKey()` and cursor keys through `platform.keys` | done:C | TZ-102 | |
-| TZ-105 | Reminders behind `platform.reminders` | todo | TZ-102 | |
+| TZ-105 | Reminders behind `platform.reminders` | done:C | TZ-102 | |
 | TZ-106 | Gate the Settings service blocks by capability | todo | TZ-102 | |
 | TZ-107 | Player paths by capability instead of `isWebOS()` | todo | TZ-102 | |
 | TZ-108 | `logEnvironment()` through `platform.system.describe()` | todo | TZ-102 | |
@@ -482,6 +482,9 @@ One line per finished or blocked task, newest last:
   Tizen is inert); startup and relaunch E2E pass. The parental-controls
   "reminder launch for a hidden locked channel" E2E already fails on the
   pre-port commit, so it is not from this change
+- 2026-11-30 · C · TZ-105 · `platform.reminders`: the Activity Manager
+  calls moved to `src/platform/webos/reminders.ts`; Tizen schedules
+  nothing and the in-app scan stays shared
 
 
 ## Revision log

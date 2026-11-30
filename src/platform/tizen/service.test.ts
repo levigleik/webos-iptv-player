@@ -5,6 +5,7 @@ const lunaRequest = vi.hoisted(() => vi.fn());
 vi.mock('../../services/luna', () => ({ lunaRequest, isLunaAvailable: () => true }));
 
 import { lifecycle } from './lifecycle';
+import { reminders } from './reminders';
 import { service } from './service';
 
 describe('Tizen platform', () => {
@@ -14,6 +15,15 @@ describe('Tizen platform', () => {
     service.subscribeEvents(vi.fn());
     service.stop();
     expect(service.starting).toBe(false);
+    expect(lunaRequest).not.toHaveBeenCalled();
+  });
+
+  it('schedules no system reminders', () => {
+    reminders.schedule({
+      name: 'r1', startMs: 1, channelKey: 'ch1', concealed: false, devMode: false,
+      title: 'Show', channelName: 'Alpha',
+    });
+    reminders.cancel('r1');
     expect(lunaRequest).not.toHaveBeenCalled();
   });
 

@@ -43,11 +43,32 @@ export interface PlatformService {
   readonly starting: boolean;
 }
 
-// Each Phase 1 task adds its facet here (reminders, system).
+export interface ReminderSchedule {
+  /** Stable per reminder; the same name cancels or replaces it. */
+  name: string;
+  startMs: number;
+  channelKey: string;
+  /** Parental lock hides the real title and channel. */
+  concealed: boolean;
+  /** Developer Mode: an interactive alert instead of a passive toast. */
+  devMode: boolean;
+  /** Already truncated, and empty when concealed. */
+  title: string;
+  channelName: string;
+}
+
+/** System-level reminder delivery. The in-app scan always runs on top. */
+export interface PlatformReminders {
+  schedule(entry: ReminderSchedule): void;
+  cancel(name: string): void;
+}
+
+// Each Phase 1 task adds its facet here (system).
 export interface Platform {
   id: 'webos' | 'tizen';
   capabilities: PlatformCapabilities;
   keys: PlatformKeys;
   lifecycle: PlatformLifecycle;
   service: PlatformService;
+  reminders: PlatformReminders;
 }

@@ -4,10 +4,9 @@ import { StorageService } from './storage-service';
 import { PlaylistService } from './playlist-service';
 import { channelKey, legacyChannelKey } from '../utils/channel';
 import { truncate } from '../utils/text';
-import { t } from '../i18n';
 import { createLogger } from '../utils/logger';
 import { isSourceEnabled } from '../utils/playlist';
-import { isLunaAvailable, lunaRequest } from './luna';
+import { platform } from '../platform';
 import { ParentalControlService, liveParentalRequest } from './parental-control';
 
 const log = createLogger('Reminder');
@@ -305,110 +304,24 @@ class ReminderServiceImpl {
     }
   }
 
-  private localTimeString(ms: number): string {
-    const d = new Date(ms);
-    const p = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} `
-      + `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-  }
-
   private schedule(reminder: Reminder): void {
-    if (!isLunaAvailable()) {
-      log.debug('Luna unavailable — reminder is in-app only');
-      return;
-    }
     const name = activityName(reminder.channelKey, reminder.startMs);
     const concealed = this.concealedByParental(reminder.channelKey);
     this.scheduledConcealed.set(name, concealed);
     // Cap title/channel so a long name can't overflow the toast/alert.
-    const title = concealed ? '' : truncate(reminder.title, CONFIG.REMINDER.TITLE_MAX);
-    const channel = concealed ? '' : truncate(reminder.channelName, CONFIG.REMINDER.CHANNEL_MAX);
-    // Dev mode: fire an interactive system alert (app open or closed) via the
-    // bundled service. Retail: a passive toast (the actionable prompt is in-app).
-    const callback = this._devMode
-      ? {
-          method: `luna://${CONFIG.SERVICE_ID}/fireReminderAlert`,
-          params: {
-            copyVersion: 1,
-            title,
-            channelName: channel,
-            channelKey: reminder.channelKey,
-            appId: CONFIG.APP_ID,
-            alertTitle: t('reminder.title'),
-            alertMessage: concealed
-              ? t('reminder.lockedMessage')
-              : t('reminder.message', { channel, title }),
-            watchLabel: t('reminder.watchNow'),
-            cancelLabel: t('common.cancel'),
-          },
-        }
-      : {
-          method: 'luna://com.webos.notification/createToast',
-          params: {
-            sourceId: CONFIG.APP_ID,
-            message: concealed
-              ? t('reminder.lockedToast')
-              : t('reminder.toast', { channel, title }),
-          },
-        };
-    try {
-      lunaRequest('luna://com.webos.service.activitymanager', {
-        method: 'create',
-        parameters: {
-          activity: {
-            name,
-            description: t('reminder.title'),
-            type: { foreground: true, persist: true },
-            schedule: { start: this.localTimeString(reminder.startMs), local: true },
-            callback,
-          },
-          start: true,
-          replace: true,
-        },
-        onSuccess: () => log.info(
-          'Reminder activity scheduled',
-          'event=reminder.schedule.completed',
-        ),
-        onFailure: () => log.warn(
-          'Reminder activity schedule failed',
-          'event=reminder.schedule.failed',
-          'reason=request_failed',
-        ),
-      });
-    } catch (e) {
-      log.warn(
-        'Reminder activity schedule threw',
-        'event=reminder.schedule.failed',
-        'reason=exception',
-        e,
-      );
-    }
+    platform.reminders.schedule({
+      name,
+      startMs: reminder.startMs,
+      channelKey: reminder.channelKey,
+      concealed,
+      devMode: this._devMode,
+      title: concealed ? '' : truncate(reminder.title, CONFIG.REMINDER.TITLE_MAX),
+      channelName: concealed ? '' : truncate(reminder.channelName, CONFIG.REMINDER.CHANNEL_MAX),
+    });
   }
 
   private cancelSchedule(chKey: string, startMs: number): void {
-    if (!isLunaAvailable()) return;
-    try {
-      lunaRequest('luna://com.webos.service.activitymanager', {
-        method: 'cancel',
-        parameters: { activityName: activityName(chKey, startMs) },
-        onSuccess: () => log.debug(
-          'Reminder activity cancelled',
-          'event=reminder.cancel.completed',
-        ),
-        onFailure: () => log.debug(
-          'Reminder activity cancel failed',
-          'event=reminder.cancel.failed',
-          'reason=request_failed',
-        ),
-      });
-    } catch (e) {
-      log.warn(
-        'Reminder activity cancel threw',
-        'event=reminder.cancel.failed',
-        'reason=exception',
-        e,
-      );
-    }
+    platform.reminders.cancel(activityName(chKey, startMs));
   }
 }
 
