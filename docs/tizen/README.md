@@ -4,9 +4,13 @@ This folder plans the port of the IPTV player to Samsung TVs running
 Tizen. It is written for any AI agent or human who picks up a task: read
 this page, then [tasks.md](tasks.md), then the doc the task links to.
 
-Nothing here is implemented yet. The webOS app stays the primary target,
-and every change the port makes must keep the webOS build, lint gate,
-and tests green.
+**Status (2026-11-30):** phases 1 and 2 are done, and most of phase 3 and
+the build side of phase 4 are in place. The app builds as a `.wgt`, installs
+and runs on the SDK's TV emulator, and plays HLS, TS, and DASH there through
+the MSE engines. Nothing has run on a real TV yet, so every device result in
+[device-notes.md](device-notes.md) that says "emulator" still needs one run
+on a TV. The webOS app stays the primary target, and every change the port
+makes must keep the webOS build, lint gate, and tests green.
 
 ## Goal
 
@@ -106,3 +110,4 @@ A human contributor signs with their initials.
 ## Revision log
 
 - 2026-11-28 · C · created
+- 2026-11-30 · C · status paragraph: what is done and what still needs a real TV
