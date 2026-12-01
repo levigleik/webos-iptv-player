@@ -1,16 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import type { SubtitleOption, ManifestSubtitle } from '../types';
+import type { SubtitleOption } from '../types';
 import {
   subtitleLabel,
   languageName,
   languageKey,
   hlsSubtitleOptions,
-  manifestSubtitleOptions,
   chooseSubtitleIndex,
   isSubtitlePrefMatch,
-  parseSubtitleRenditions,
-  parseClosedCaptions,
-  closedCaptionLabel,
   nativeSubtitleOptions,
 } from './subtitle-tracks';
 
@@ -88,24 +84,6 @@ describe('hlsSubtitleOptions', () => {
   });
 });
 
-describe('manifestSubtitleOptions', () => {
-  const manifest: ManifestSubtitle[] = [
-    { name: 'Track 1', lang: 'l1', isDefault: true, isForced: false },
-    { name: 'Track 2', lang: 'l2', isDefault: false, isForced: true },
-  ];
-
-  it('maps manifest renditions to options, marking the active index', () => {
-    expect(manifestSubtitleOptions(manifest, 1)).toEqual([
-      { index: 0, name: 'Track 1', lang: 'l1', isDefault: true, isForced: false, active: false },
-      { index: 1, name: 'Track 2', lang: 'l2', isDefault: false, isForced: true, active: true },
-    ]);
-  });
-
-  it('marks none active when the index is -1 (off)', () => {
-    expect(manifestSubtitleOptions(manifest, -1).some(o => o.active)).toBe(false);
-  });
-});
-
 describe('chooseSubtitleIndex', () => {
   const opts = [
     opt({ index: 0, name: 'Track 1', lang: 'l1' }),
@@ -165,105 +143,6 @@ describe('isSubtitlePrefMatch', () => {
 
   it('does not count two empty fields as a match', () => {
     expect(isSubtitlePrefMatch(opt({ name: '', lang: '' }), { off: false, name: '', lang: '' })).toBe(false);
-  });
-});
-
-describe('parseSubtitleRenditions', () => {
-  it('parses TYPE=SUBTITLES renditions in order with name/lang/default/forced', () => {
-    const m = [
-      '#EXTM3U',
-      '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Track 1",LANGUAGE="l1",DEFAULT=YES,FORCED=NO,URI="s1.m3u8"',
-      '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Track 2",LANGUAGE="l2",DEFAULT=NO,FORCED=YES,URI="s2.m3u8"',
-      '#EXT-X-STREAM-INF:BANDWIDTH=1,SUBTITLES="s"',
-      'v1.m3u8',
-    ].join('\n');
-    expect(parseSubtitleRenditions(m)).toEqual([
-      { name: 'Track 1', lang: 'l1', isDefault: true, isForced: false },
-      { name: 'Track 2', lang: 'l2', isDefault: false, isForced: true },
-    ]);
-  });
-
-  it('ignores non-subtitle media and dedupes renditions repeated per quality tier', () => {
-    const m = [
-      '#EXT-X-MEDIA:TYPE=AUDIO,NAME="Track 9",LANGUAGE="l9"',
-      '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="lo",NAME="Track 1",LANGUAGE="l1"',
-      '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="hi",NAME="Track 1",LANGUAGE="l1"',
-    ].join('\n');
-    expect(parseSubtitleRenditions(m).map(r => r.name)).toEqual(['Track 1']);
-  });
-
-  it('anchors attributes so LANGUAGE does not match ASSOC-LANGUAGE', () => {
-    const m = '#EXT-X-MEDIA:TYPE=SUBTITLES,NAME="Track 1",ASSOC-LANGUAGE="zz",LANGUAGE="l1"';
-    expect(parseSubtitleRenditions(m)[0].lang).toBe('l1');
-  });
-
-  it('returns [] when there are no subtitle renditions', () => {
-    expect(parseSubtitleRenditions('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8')).toEqual([]);
-  });
-
-  it('tolerates whitespace after attribute commas (does not drop the value)', () => {
-    const m = '#EXT-X-MEDIA:TYPE=SUBTITLES, GROUP-ID="s", NAME="Track 1", LANGUAGE="l1"';
-    expect(parseSubtitleRenditions(m)[0]).toMatchObject({ name: 'Track 1', lang: 'l1' });
-  });
-});
-
-describe('parseClosedCaptions', () => {
-  it('parses TYPE=CLOSED-CAPTIONS with name/lang/instream-id/default, in order', () => {
-    const m = [
-      '#EXTM3U',
-      '#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="Track 1",LANGUAGE="l1",INSTREAM-ID="CC1",DEFAULT=YES',
-      '#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="Track 2",LANGUAGE="l2",INSTREAM-ID="SERVICE1"',
-      '#EXT-X-STREAM-INF:BANDWIDTH=1,CLOSED-CAPTIONS="cc"',
-      'v1.m3u8',
-    ].join('\n');
-    expect(parseClosedCaptions(m)).toEqual([
-      { name: 'Track 1', lang: 'l1', instreamId: 'CC1', isDefault: true },
-      { name: 'Track 2', lang: 'l2', instreamId: 'SERVICE1', isDefault: false },
-    ]);
-  });
-
-  it('ignores other media types and dedupes a declaration repeated per quality tier', () => {
-    const m = [
-      '#EXT-X-MEDIA:TYPE=SUBTITLES,NAME="Track 9",LANGUAGE="l9"',
-      '#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="lo",INSTREAM-ID="CC1"',
-      '#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="hi",INSTREAM-ID="CC1"',
-    ].join('\n');
-    expect(parseClosedCaptions(m).map(c => c.instreamId)).toEqual(['CC1']);
-  });
-
-  it('keeps distinct INSTREAM-IDs that share an empty name/lang', () => {
-    const m = [
-      '#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,INSTREAM-ID="CC1"',
-      '#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,INSTREAM-ID="CC3"',
-    ].join('\n');
-    expect(parseClosedCaptions(m).map(c => c.instreamId)).toEqual(['CC1', 'CC3']);
-  });
-
-  it('returns [] when no closed captions are declared (and not for CLOSED-CAPTIONS=NONE)', () => {
-    const m = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CLOSED-CAPTIONS=NONE\nv.m3u8';
-    expect(parseClosedCaptions(m)).toEqual([]);
-  });
-});
-
-describe('closedCaptionLabel', () => {
-  it('tags the single declaration name so it stays distinct from a subtitle rendition', () => {
-    expect(closedCaptionLabel([{ name: 'Track 1', lang: 'l1', instreamId: 'CC1', isDefault: true }]))
-      .toBe('Track 1 [CC]');
-  });
-
-  it('stays distinguishable from a TYPE=SUBTITLES rendition sharing the same NAME', () => {
-    const shared = 'Track 1';
-    expect(closedCaptionLabel([{ name: shared, lang: 'l1', instreamId: 'CC1', isDefault: false }]))
-      .not.toBe(subtitleLabel(opt({ index: 0, name: shared, lang: 'l1' })));
-  });
-
-  it('falls back to a generic label when unnamed or when several are declared', () => {
-    expect(closedCaptionLabel([{ name: '', lang: '', instreamId: 'CC1', isDefault: false }]))
-      .toBe('Closed Captions');
-    expect(closedCaptionLabel([
-      { name: 'Track 1', lang: 'l1', instreamId: 'CC1', isDefault: true },
-      { name: 'Track 2', lang: 'l2', instreamId: 'CC3', isDefault: false },
-    ])).toBe('Closed Captions');
   });
 });
 

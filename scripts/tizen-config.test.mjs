@@ -27,7 +27,7 @@ describe('syncConfigVersion', () => {
 
 describe('tizenIndexHtml', () => {
   const html = readFileSync('index.html', 'utf8');
-  const marker = '<!-- preview-libs -->';
+  const marker = '<!-- libs -->';
 
   it('loads the WebAPIs and MSE engines in place of the marker', () => {
     const out = tizenIndexHtml(html, marker);
@@ -36,8 +36,10 @@ describe('tizenIndexHtml', () => {
     expect(out.indexOf('js/mse-libs.js')).toBeLessThan(out.indexOf('js/app.js'));
   });
 
-  it('drops the webOS branding from the title', () => {
-    expect(tizenIndexHtml(html, marker)).toContain('<title>IPTV Player</title>');
+  it('leaves out the WebAPIs script in a desktop preview', () => {
+    const out = tizenIndexHtml(html, marker, { preview: true });
+    expect(out).not.toContain('webapis.js');
+    expect(out).toContain('js/mse-libs.js');
   });
 
   it('fails when the marker is missing', () => {
@@ -48,18 +50,18 @@ describe('tizenIndexHtml', () => {
 describe('readApplicationIds', () => {
   it('reads the ids of the shipped template', () => {
     expect(readApplicationIds(template)).toEqual({
-      appId: 'LennyIptv1.Iptv',
-      packageId: 'LennyIptv1',
+      appId: 'TizenIptv1.Iptv',
+      packageId: 'TizenIptv1',
     });
   });
 
   it('rejects a package ID that is not 10 alphanumeric characters', () => {
-    const bad = template.replace(/LennyIptv1/g, 'Lenny-Iptv');
+    const bad = template.replace(/TizenIptv1/g, 'Tizen-Iptv');
     expect(() => readApplicationIds(bad)).toThrow(/10 alphanumeric/);
   });
 
   it('rejects an application ID outside its package', () => {
-    const bad = template.replace('id="LennyIptv1.Iptv"', 'id="Other00001.Iptv"');
+    const bad = template.replace('id="TizenIptv1.Iptv"', 'id="Other00001.Iptv"');
     expect(() => readApplicationIds(bad)).toThrow(/must start with/);
   });
 });

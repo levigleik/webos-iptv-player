@@ -13,7 +13,7 @@ let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
 function appWorkerClient(): WorkerRpcClient<AppWorkerTasks> {
   if (!client) {
-    // Legacy webOS has no module workers; esbuild emits this classic IIFE at a stable path.
+    // Classic workers load everywhere; esbuild emits this classic IIFE at a stable path.
     const url = new URL('js/app-worker.js', document.baseURI).href;
     const generation = nextGeneration++;
     const nextClient = new WorkerRpcClient<AppWorkerTasks>(new Worker(url), {

@@ -1,15 +1,14 @@
 node_modules/
 dist/
-dist-tizen/
-*.ipk
+dist-preview/
 *.wgt
-*.manifest.json
 .DS_Store
 
 # Test artifacts
 test-output/
+.vitest/
 
-# Built JS service for the IPK
+# Packaging scratch
 build/
 
 # Local environment notes

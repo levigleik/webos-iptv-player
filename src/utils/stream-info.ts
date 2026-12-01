@@ -1,10 +1,6 @@
 import type { AudioTrackOption, SubtitleTrackOption } from '../types';
 import { t } from '../i18n';
 
-export type StreamVariant = {
-  width: number; height: number; videoCodec: string; audioCodec: string;
-  atmos: boolean; videoRange: string; frameRate: number;
-};
 export type ResolutionBadge = { label: string; tier: 'uhd' | 'fhd' | 'hd' | 'sd' };
 
 // Container-header readout for VOD, produced by the media-probe parsers. Fields
@@ -75,62 +71,6 @@ const CODECS: Record<string, { kind: 'video' | 'audio'; name: string }> = {
 };
 
 const fourcc = (token: string): string => token.trim().toLowerCase().split('.')[0];
-
-function classify(token: string): 'video' | 'audio' | null {
-  return CODECS[fourcc(token)]?.kind ?? null;
-}
-
-// Parse master EXT-X-STREAM-INF lines into one variant each: RESOLUTION=WxH
-// (0/0 when absent), the first video + first audio CODECS token (raw), VIDEO-RANGE,
-// FRAME-RATE, and the Dolby Atmos flag. Atmos (Joint Object Coding) is signalled by
-// CHANNELS="…/JOC" — almost always on the demuxed EXT-X-MEDIA audio rendition, which
-// the variant only points at via AUDIO="group"; we also honour an inline CHANNELS.
-export function parseVariants(manifest: string): StreamVariant[] {
-  const lines = manifest.split(/\r?\n/);
-  const atmosGroups = new Set<string>();
-  for (const line of lines) {
-    if (!line.startsWith('#EXT-X-MEDIA:') || !/TYPE=AUDIO/i.test(line)) continue;
-    const grp = line.match(/GROUP-ID="([^"]*)"/i);
-    const chan = line.match(/CHANNELS="([^"]*)"/i);
-    if (grp && chan && /\bJOC\b/i.test(chan[1])) atmosGroups.add(grp[1]);
-  }
-
-  const variants: StreamVariant[] = [];
-  for (const line of lines) {
-    if (!line.startsWith('#EXT-X-STREAM-INF:')) continue;
-    const res = line.match(/RESOLUTION=(\d+)x(\d+)/i);
-    const cod = line.match(/CODECS="([^"]*)"/i);
-    const chan = line.match(/CHANNELS="([^"]*)"/i);
-    const aud = line.match(/AUDIO="([^"]*)"/i);
-    const fps = line.match(/FRAME-RATE=([\d.]+)/i);
-    const range = line.match(/VIDEO-RANGE=([A-Za-z]+)/i);
-    let videoCodec = '';
-    let audioCodec = '';
-    if (cod) {
-      for (const tok of cod[1].split(',')) {
-        const kind = classify(tok);
-        if (kind === 'video' && !videoCodec) videoCodec = tok.trim();
-        else if (kind === 'audio' && !audioCodec) audioCodec = tok.trim();
-      }
-    }
-    variants.push({
-      width: res ? parseInt(res[1], 10) : 0,
-      height: res ? parseInt(res[2], 10) : 0,
-      videoCodec,
-      audioCodec,
-      atmos: (chan ? /\bJOC\b/i.test(chan[1]) : false) || (aud ? atmosGroups.has(aud[1]) : false),
-      videoRange: range ? range[1] : '',
-      frameRate: fps ? parseFloat(fps[1]) : 0,
-    });
-  }
-  return variants;
-}
-
-// Exact resolution match against the real videoWidth/Height. Unknown size → null.
-export function pickVariant(variants: StreamVariant[], width: number, height: number): StreamVariant | null {
-  if (!width || !height) return null;
-  return variants.find(v => v.width === width && v.height === height) || null;
-}
 
 // Friendly name from a CODECS token; '' for empty/unknown (caller omits it).
 export function codecName(codec: string): string {

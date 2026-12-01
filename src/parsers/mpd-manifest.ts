@@ -1,56 +1,10 @@
-import type { DashSubtitleSegment,
-DashSubtitleSource,
-ManifestAudio, ManifestClosedCaption, ManifestSubtitle } from '../types';
-import { hdrFromTransfer, type StreamVariant } from '../utils/stream-info';
+import type { DashSubtitleSegment } from '../types';
 
-export interface MpdManifest {
-  audio: ManifestAudio[];
-  subtitles: ManifestSubtitle[];
-  closedCaptions: ManifestClosedCaption[];
-  variants: StreamVariant[];
-  isLive: boolean;
-  hasContentProtection: boolean;
-  drm: MpdDrmInfo | null;
-}
-
-export interface MpdDrmInfo {
-  type: 'playready' | 'widevine' | 'clearkey' | 'unsupported';
-  scheme: string;
-}
-
-const ROLE_SCHEME = 'urn:mpeg:dash:role:2011';
-const CICP_TRANSFER = 'urn:mpeg:mpegb:cicp:transfercharacteristics';
-const CEA608_SCHEME = 'urn:scte:dash:cc:cea-608:2015';
-const CEA708_SCHEME = 'urn:scte:dash:cc:cea-708:2015';
-const WEBVTT_MIMES = ['text/vtt', 'application/x-subtitle-vtt'];
-const SUBTITLE_MIMES = WEBVTT_MIMES.concat(['application/ttml+xml']);
-const MP4_PROTECTION_SCHEME = 'urn:mpeg:dash:mp4protection:2011';
 export const PLAYREADY_SCHEME = 'urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95';
+
 export const WIDEVINE_SCHEME = 'urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed';
+
 export const CLEARKEY_SCHEME = 'urn:uuid:e2719d58-a985-b3c9-781a-b030af78d30e';
-const DV_CODECS = ['dvh1', 'dvhe', 'dvav', 'dva1', 'dav1', 'dvc1'];
-
-const EMPTY: MpdManifest = {
-  audio: [], subtitles: [], closedCaptions: [], variants: [],
-  isLive: false, hasContentProtection: false, drm: null,
-};
-
-function drmProtection(root: Element): MpdDrmInfo | null {
-  const schemes = descendants(root, 'ContentProtection').map(element =>
-    (element.getAttribute('schemeIdUri') || '').toLowerCase()).filter(scheme =>
-    scheme && scheme !== MP4_PROTECTION_SCHEME);
-  if (schemes.indexOf(PLAYREADY_SCHEME) >= 0) {
-    return { type: 'playready', scheme: PLAYREADY_SCHEME };
-  }
-  if (schemes.indexOf(WIDEVINE_SCHEME) >= 0) {
-    return { type: 'widevine', scheme: WIDEVINE_SCHEME };
-  }
-  if (schemes.indexOf(CLEARKEY_SCHEME) >= 0) {
-    return { type: 'clearkey', scheme: CLEARKEY_SCHEME };
-  }
-  const scheme = schemes[0];
-  return scheme ? { type: 'unsupported', scheme } : null;
-}
 
 // localName lookup — an MPD may be served with a default namespace or a prefix,
 // and getElementsByTagName() matches the qualified name.
@@ -82,17 +36,6 @@ function descriptorValue(set: Element, names: readonly string[], scheme: string)
     }
   }
   return '';
-}
-
-function hasRole(set: Element, value: string): boolean {
-  return children(set, 'Role').some(r =>
-    (r.getAttribute('schemeIdUri') || ROLE_SCHEME) === ROLE_SCHEME &&
-    r.getAttribute('value') === value);
-}
-
-function label(set: Element): string {
-  const el = children(set, 'Label')[0];
-  return (el?.textContent || '').trim() || set.getAttribute('label') || '';
 }
 
 function firstBaseUrl(el: Element): string {
@@ -373,29 +316,6 @@ function segmentListSegments(
   }).filter(segment => !!segment.url);
 }
 
-function dashSubtitleSource(
-  root: Element,
-  period: Element,
-  set: Element,
-  rep: Element | null,
-  manifestUrl: string,
-  presentationTime: number | undefined,
-): DashSubtitleSource {
-  const mime = attr(set, rep, 'mimeType').toLowerCase();
-  const kind = WEBVTT_MIMES.indexOf(mime) >= 0 ? 'webvtt' : 'native';
-  if (kind === 'native') return { kind };
-  const addressed = addressedSegments(root, period, set, rep, manifestUrl, presentationTime);
-  if (addressed) {
-    return {
-      kind,
-      segments: addressed.segments,
-      ...(addressed.refresh ? { needsManifestRefresh: true } : {}),
-    };
-  }
-  const base = resolvedBaseUrl(manifestUrl, root, period, set, rep);
-  return { kind, url: base.explicit ? base.url : undefined };
-}
-
 // The segments a SegmentList or SegmentTemplate addresses (from about
 // `presentationTime` on, when given), or null when the set has neither.
 function addressedSegments(
@@ -481,195 +401,11 @@ function addressedSegments(
   return null;
 }
 
-// "30000/1001" → 29.97; "25" → 25; absent/zero denominator → 0.
-function frameRate(raw: string): number {
-  if (!raw) return 0;
-  const [num, den] = raw.split('/');
-  const n = parseFloat(num);
-  if (!isFinite(n)) return 0;
-  if (den === undefined) return n;
-  const d = parseFloat(den);
-  return d > 0 ? n / d : 0;
-}
-
-function kindOf(set: Element, rep: Element | null): 'video' | 'audio' | 'text' | '' {
-  const contentType = set.getAttribute('contentType');
-  if (contentType === 'video' || contentType === 'audio' || contentType === 'text') {
-    return contentType;
-  }
-  const mime = attr(set, rep, 'mimeType').toLowerCase();
-  if (SUBTITLE_MIMES.indexOf(mime) >= 0) return 'text';
-  if (mime === 'application/mp4'
-      && /^(?:stpp|wvtt)(?:\.|$)/i.test(attr(set, rep, 'codecs'))) return 'text';
-  if (mime.indexOf('video/') === 0) return 'video';
-  if (mime.indexOf('audio/') === 0) return 'audio';
-  return '';
-}
-
-// CEA-608 values look like "CC1=l1;CC3=l2"; CEA-708 like "1=lang:l3" (service
-// numbers, so the instream id gains its SERVICE prefix).
-function parseCcValue(value: string, cea708: boolean): ManifestClosedCaption[] {
-  const out: ManifestClosedCaption[] = [];
-  for (const part of value.split(';')) {
-    const entry = part.trim();
-    if (!entry) continue;
-    const eq = entry.indexOf('=');
-    const id = (eq < 0 ? entry : entry.slice(0, eq)).trim();
-    const rest = eq < 0 ? '' : entry.slice(eq + 1).trim();
-    const lang = rest.replace(/^lang:/i, '').split(',')[0].trim();
-    if (!id) continue;
-    out.push({
-      name: '',
-      lang,
-      instreamId: cea708 && /^\d+$/.test(id) ? `SERVICE${id}` : id,
-      isDefault: false,
-    });
-  }
-  return out;
-}
-
-export function parseMpd(
-  xml: string,
-  manifestUrl = '',
-  presentationTime?: number,
-): MpdManifest {
-  if (!xml) return EMPTY;
-  let doc: Document;
-  try {
-    doc = new DOMParser().parseFromString(xml, 'application/xml');
-  } catch {
-    return EMPTY;
-  }
-  if (descendants(doc, 'parsererror').length || doc.getElementsByTagName('parsererror').length) {
-    return EMPTY;
-  }
-  const root = doc.documentElement;
-  if (!root || root.localName !== 'MPD') return EMPTY;
-
-  const period = descendants(root, 'Period')[0];
-  if (!period) {
-    const drm = drmProtection(root);
-    return { ...EMPTY, isLive: root.getAttribute('type') === 'dynamic',
-      hasContentProtection: !!drm, drm };
-  }
-
-  const audio: ManifestAudio[] = [];
-  const subtitles: ManifestSubtitle[] = [];
-  const closedCaptions: ManifestClosedCaption[] = [];
-  const videoSets: { set: Element; reps: Element[] }[] = [];
-  const priorities: number[] = [];
-  let audioCodec = '';
-  let atmos = false;
-
-  for (const set of children(period, 'AdaptationSet')) {
-    const reps = children(set, 'Representation');
-    const rep = reps[0] ?? null;
-    const kind = kindOf(set, rep);
-    if (kind === 'video') {
-      videoSets.push({ set, reps });
-      for (const el of children(set, 'Accessibility')) {
-        const scheme = (el.getAttribute('schemeIdUri') || '').toLowerCase();
-        if (scheme === CEA608_SCHEME || scheme === CEA708_SCHEME) {
-          closedCaptions.push(
-            ...parseCcValue(el.getAttribute('value') || '', scheme === CEA708_SCHEME));
-        }
-      }
-    } else if (kind === 'audio') {
-      audio.push({ name: label(set), lang: set.getAttribute('lang') || '', isDefault: false });
-      priorities.push(parseInt(set.getAttribute('selectionPriority') || '0', 10) || 0);
-      if (!audioCodec) audioCodec = attr(set, rep, 'codecs');
-      if (!atmos) atmos = isAtmos(set, rep);
-    } else if (kind === 'text') {
-      subtitles.push({
-        name: label(set),
-        lang: set.getAttribute('lang') || '',
-        isDefault: hasRole(set, 'main'),
-        isForced: hasRole(set, 'forced-subtitle'),
-        dash: dashSubtitleSource(
-          root,
-          period,
-          set,
-          rep,
-          manifestUrl,
-          presentationTime,
-        ),
-      });
-    }
-  }
-
-  // Role=main wins; otherwise the highest selectionPriority, but only when one
-  // set actually declares a higher priority than the rest.
-  const mains = children(period, 'AdaptationSet')
-    .filter(set => kindOf(set, children(set, 'Representation')[0] ?? null) === 'audio')
-    .map(set => hasRole(set, 'main'));
-  if (mains.some(Boolean)) {
-    mains.forEach((isMain, i) => { audio[i].isDefault = isMain; });
-  } else {
-    const top = Math.max(0, ...priorities);
-    if (top > 0 && priorities.filter(p => p === top).length === 1) {
-      audio[priorities.indexOf(top)].isDefault = true;
-    }
-  }
-
-  const variants: StreamVariant[] = [];
-  for (const { set, reps } of videoSets) {
-    const range = videoRange(set, reps[0] ?? null);
-    for (const rep of reps.length ? reps : [null]) {
-      const codecs = attr(set, rep, 'codecs');
-      variants.push({
-        width: parseInt(attr(set, rep, 'width') || '0', 10) || 0,
-        height: parseInt(attr(set, rep, 'height') || '0', 10) || 0,
-        videoCodec: codecs,
-        audioCodec,
-        atmos,
-        videoRange: range || dvRange(codecs),
-        frameRate: frameRate(attr(set, rep, 'frameRate')),
-      });
-    }
-  }
-
-  const drm = drmProtection(root);
-  return {
-    audio,
-    subtitles,
-    closedCaptions,
-    variants,
-    isLive: root.getAttribute('type') === 'dynamic',
-    hasContentProtection: !!drm,
-    drm,
-  };
-}
-
-function videoRange(set: Element, rep: Element | null): string {
-  const names = ['EssentialProperty', 'SupplementalProperty'] as const;
-  const value = descriptorValue(set, names, CICP_TRANSFER) ||
-    (rep ? descriptorValue(rep, names, CICP_TRANSFER) : '');
-  return value ? hdrFromTransfer(parseInt(value, 10)) : '';
-}
-
-function dvRange(codecs: string): string {
-  return DV_CODECS.indexOf(codecs.split('.')[0].toLowerCase()) >= 0 ? 'PQ' : '';
-}
-
-// A Dolby JOC descriptor identifies Atmos carried by E-AC-3 or AC-4.
-function isAtmos(set: Element, rep: Element | null): boolean {
-  const scopes = rep ? [set, rep] : [set];
-  for (const scope of scopes) {
-    for (const name of ['SupplementalProperty', 'EssentialProperty', 'AudioChannelConfiguration']) {
-      for (const el of children(scope, name)) {
-        const scheme = (el.getAttribute('schemeIdUri') || '').toLowerCase();
-        const value = el.getAttribute('value') || '';
-        if (scheme.indexOf('dolby') >= 0 && /\bJOC\b/i.test(value)) return true;
-      }
-    }
-  }
-  return false;
-}
-
 const THUMBNAIL_TILE_SCHEMES = [
   'http://dashif.org/guidelines/thumbnail_tile',
   'http://dashif.org/thumbnail_tile', // the short form some packagers emit
 ];
+
 const thumbnailTile = (el: Element): string => {
   for (const scheme of THUMBNAIL_TILE_SCHEMES) {
     const value = descriptorValue(el, ['EssentialProperty', 'SupplementalProperty'], scheme);

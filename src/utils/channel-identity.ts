@@ -98,8 +98,8 @@ export function channelKey(ch: Channel): string {
   return memo.key;
 }
 
-/** Every HTTP header the channel declares; parsed headers win over the
- *  EXTVLCOPT extras that older playlist caches carry on their own. */
+// Channels that declare HTTP headers keep their own identity, so saved
+// favorites and positions stay attached to them.
 export function channelHttpHeaders(ch: Channel): Record<string, string> {
   const headers: Record<string, string> = {};
   const referer = ch.extras?.['http-referrer'];

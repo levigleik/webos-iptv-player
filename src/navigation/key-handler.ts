@@ -2,7 +2,7 @@ import { CONFIG } from '../config';
 import { StorageService } from '../services/storage-service';
 import { createLogger } from '../utils/logger';
 import { Focus, type FocusScope } from './focus-scope';
-import { InputMode, notifyPointerGone, setCursorHidden, setInputMode } from './input-mode';
+import { InputMode, notifyPointerGone, setInputMode } from './input-mode';
 import { edgeScrollTrackAt, installEdgeScroll } from './edge-scroll';
 import { platform } from '../platform';
 import type { Action, NumberEvent } from '../types';
@@ -271,18 +271,7 @@ export const KeyHandler = {
     const movedFrom = (e: MouseEvent): boolean => pointerX !== null
       && (e.screenX !== pointerX || e.screenY !== pointerY);
 
-    document.addEventListener('keydown', (e: KeyboardEvent) => {
-      // webOS reports its cursor appearing or hiding as a key press; neither
-      // is the D-pad taking over.
-      if (platform.keys.isCursorHide(e)) {
-        settleEdgeFocus();
-        Focus.pointerGone();
-        notifyPointerGone();
-      }
-      if (platform.keys.isCursorShow(e) || platform.keys.isCursorHide(e)) {
-        setCursorHidden(platform.keys.isCursorHide(e));
-        return;
-      }
+    document.addEventListener('keydown', () => {
       settleEdgeFocus();
       setInputMode('keys');
       hoverStale = true;
@@ -309,8 +298,6 @@ export const KeyHandler = {
         if (InputMode.current !== 'keys') dispatchPointerMove(e);
         return;
       }
-      // Firmware may re-show its cursor on a move without reporting it.
-      setCursorHidden(false);
       // Pointing off a stopped scroll's track: the keys follow the pointer again.
       if (edgeScrollTrack && !edgeScrollActive) {
         const root = edgeScrollOwner?.root();
@@ -339,7 +326,7 @@ export const KeyHandler = {
         resumePointer(e, 'wheel');
       }
     }, true);
-    // webOS fires no mouseover as scrolled content slides under a resting
+    // The TV fires no mouseover as scrolled content slides under a resting
     // cursor, so hover what lands under it once the scroll (and any virtual
     // list re-render) settles.
     let hoverSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -435,17 +422,8 @@ export const KeyHandler = {
       notifyPointerGone();
       setHoverTarget(null);
     });
-    document.addEventListener('cursorStateChange', (e: Event) => {
-      const detail = (e as CustomEvent<{ visibility?: boolean } | null>).detail;
-      if (detail && typeof detail.visibility === 'boolean') setCursorHidden(detail.visibility === false);
-      if (detail && detail.visibility === false) {
-        settleEdgeFocus();
-        Focus.pointerGone();
-        notifyPointerGone();
-      }
-    });
 
-    // Magic Remote scroll wheel / desktop mouse wheel
+    // Remote scroll wheel / desktop mouse wheel
     // Let any scrollable ancestor scroll natively — otherwise mouseover-driven
     // focus would snap back to the cursor as content scrolls underneath it.
     // First scroll after pointer was hidden just reactivates the cursor.

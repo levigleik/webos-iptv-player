@@ -1,6 +1,5 @@
 import { appendFileSync } from 'node:fs';
 import { test as base, expect, type Page } from '@playwright/test';
-import { postTargetApis, removeApis } from '../scripts/chromium-53-simulation.mjs';
 
 export { expect, type Page };
 
@@ -31,18 +30,6 @@ export const SEARCH_M3U = [
 // channel and the OSD keeps showing channel info.
 export const LIVE_MANIFEST =
   '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n';
-
-/**
- * The app connects to the bundled webOS LAN service at 127.0.0.1:8890 (see
- * UploadClient.reconcile). It is not running in the preview/e2e environment, so
- * chromium would spend hundreds of ms per probe waiting for the connection to be
- * refused — enough to push toast/view assertions past their 5s timeout on slower
- * runs. Aborting these requests immediately keeps every test snappy; it runs
- * automatically via the extended `test` below.
- */
-export async function stubUploadService(page: Page): Promise<void> {
-  await page.route('http://127.0.0.1:8890/**', (route) => route.abort());
-}
 
 /** Serve an M3U body for the configured playlist URL (glob-matched by filename). */
 export async function routePlaylist(page: Page, body = SAMPLE_M3U): Promise<void> {
@@ -255,19 +242,10 @@ export async function measureRowTextFit(
   );
 }
 
-// Computed once per worker: walking the compat data per test is wasteful.
-const POST_TARGET_APIS = postTargetApis();
-
 // Every spec imports `test` from here; it auto-stubs the service probe
 // before each test so no file has to repeat it.
 export const test = base.extend({
   page: async ({ page }, use, testInfo) => {
-    // The simulation project strips every API Chromium 53 lacks before the app
-    // loads, so unguarded use fails here instead of on a TV.
-    if (testInfo.project.name === 'chromium-53-simulation') {
-      await page.addInitScript(removeApis, POST_TARGET_APIS);
-    }
-    await stubUploadService(page);
     // The menu hides the Guide by default, so Red would ask first; specs that
     // open the Guide expect it to show at once, and the hidden case sets this.
     await page.addInitScript(() => {
@@ -391,12 +369,6 @@ function installRingAudit(recordNone: boolean): void {
     subtree: true, childList: true, attributes: true, attributeFilter: ['class'],
   });
 }
-
-// The simulation project runs with Chromium 53's API surface. Assertions that
-// merely *introspect* through a newer API (rather than exercise app behavior)
-// cannot run there; the behavior they observe is covered by the `chromium`
-// project.
-export const isChromium53 = (): boolean => test.info().project.name === 'chromium-53-simulation';
 
 // Live shows at once; its playlist has loaded when the progress bar ends.
 // An Xtream account starts on Home: Back opens the menu, Down walks it to

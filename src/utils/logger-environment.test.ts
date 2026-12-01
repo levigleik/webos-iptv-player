@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { platform as tizen } from '../platform/tizen';
-import { platform as webos } from '../platform/webos';
 import { logEnvironment } from './logger';
 
 function logged(env: Parameters<typeof logEnvironment>[1]): string {
@@ -15,13 +14,6 @@ function logged(env: Parameters<typeof logEnvironment>[1]): string {
 afterEach(() => vi.restoreAllMocks());
 
 describe('logEnvironment', () => {
-  it('names webOS and its version', () => {
-    vi.spyOn(navigator, 'userAgent', 'get')
-      .mockReturnValue('Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/94.0 Safari/537.36 WebAppManager');
-    expect(webos.system.describe()).toEqual({ os: 'webOS', osVersion: 'detected' });
-    expect(logged(webos.system.describe())).toContain('| webOS detected |');
-  });
-
   it('names Tizen and its version', () => {
     vi.spyOn(navigator, 'userAgent', 'get')
       .mockReturnValue('Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) Chrome/94.0 TV Safari/537.36');
@@ -30,7 +22,6 @@ describe('logEnvironment', () => {
   });
 
   it('reports no platform in a plain browser', () => {
-    expect(webos.system.describe().osVersion).toBe('no');
     expect(tizen.system.describe().osVersion).toBe('no');
   });
 });

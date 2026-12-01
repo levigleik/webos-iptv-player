@@ -16,15 +16,6 @@ export class FetchTextError extends Error {
   }
 }
 
-/** Diagnostic reason for a failed fetch; never carries the URL. */
-export function fetchFailureReason(error: unknown): string {
-  if (error instanceof FetchTextError) {
-    if (error.code === 'http') return `http_${String(error.status)}`;
-    return error.code === 'invalid_content' ? 'parse' : error.code;
-  }
-  return 'network';
-}
-
 export type FetchPrefixVerdict = 'match' | 'mismatch' | 'undecided';
 export type FetchPrefixValidator = (
   bytes: Uint8Array,

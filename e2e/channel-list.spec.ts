@@ -175,9 +175,9 @@ test('the list follows the playing channel however it was tuned', async ({ page 
   await expect(sidebarFocused).toHaveClass(/playing/);
 
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await liveLoaded(page);
 
   // And so does the list — not the row it was parked on before.
@@ -309,7 +309,7 @@ test('direct channel entry scrolls the list to the tuned channel and keeps it on
 
   // Back to the list: the tuned row is focused, marked playing, and on screen.
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await liveLoaded(page);
 
   const focused = page.locator('.channel-main .channel-item.focused');
@@ -342,7 +342,7 @@ test('returning to a far playing channel keeps it focused under full animation',
   await expect(page.locator('.osd-channel-number')).toHaveText('215');
 
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await liveLoaded(page);
 
   // A smooth far jump would pass through windows that drop the focused row.
@@ -1226,7 +1226,7 @@ test('the Live tab clicked from another section shows the far channel that is pl
   await page.keyboard.press('0');
   await expect(page.locator('.osd-channel-number')).toHaveText('150');
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await liveLoaded(page);
 
   await enterTab(page, 'settings');
@@ -1268,7 +1268,7 @@ test('Back from the Guide resumes the row you left, brought into view', async ({
     document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 403, bubbles: true })));
   await expect(page.locator('#view-epg')).toBeVisible();
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await liveLoaded(page);
 
   const focused = main.locator('.focused');
@@ -1306,7 +1306,7 @@ test('Back from the Guide resumes a group scrolled out of view, brought into vie
     document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 403, bubbles: true })));
   await expect(page.locator('#view-epg')).toBeVisible();
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await liveLoaded(page);
 
   const focused = page.locator('#view-channels .focused');
@@ -1379,7 +1379,7 @@ test('Back from the Guide lands on a channel tuned elsewhere, not the row you le
   await page.keyboard.press('Enter');
   await expect(page.locator('#view-epg')).toBeVisible();
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await liveLoaded(page);
 
   const focused = main.locator('.focused');

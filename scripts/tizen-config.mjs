@@ -15,13 +15,12 @@ export function syncConfigVersion(xml, version) {
   return xml.replace(WIDGET_VERSION, `$1${version}$2`);
 }
 
-// Tizen shows no webOS branding, and loads the Samsung WebAPIs and the MSE
-// engines where the preview libraries go on the desktop.
-export function tizenIndexHtml(html, marker) {
-  if (!html.includes(marker)) throw new Error('index.html has no preview-libs marker.');
-  return html
-    .replace(marker, '<script src="$WEBAPIS/webapis/webapis.js"></script>\n<script src="js/mse-libs.js"></script>')
-    .replace('<title>webOS IPTV Player</title>', '<title>IPTV Player</title>');
+// Loads the Samsung WebAPIs (absent in a desktop preview) and the MSE engines
+// where the marker sits in index.html.
+export function tizenIndexHtml(html, marker, { preview = false } = {}) {
+  if (!html.includes(marker)) throw new Error('index.html has no libs marker.');
+  const webapis = preview ? '' : '<script src="$WEBAPIS/webapis/webapis.js"></script>\n';
+  return html.replace(marker, `${webapis}<script src="js/mse-libs.js"></script>`);
 }
 
 export function readApplicationIds(xml) {

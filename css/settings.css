@@ -661,6 +661,11 @@ html[data-text-size="150"] .settings-nav-help {
   color: var(--text-muted);
 }
 
+.settings-about-credit {
+  margin-top: 6px;
+  font-size: 16px;
+}
+
 .empty-hint {
   font-size: 20px;
   color: var(--text-muted);

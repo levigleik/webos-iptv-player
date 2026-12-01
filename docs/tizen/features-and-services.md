@@ -1,9 +1,9 @@
 # Feature parity on Tizen
-
-What every webOS-specific feature becomes on Tizen: in the MVP, and later.
-Platform-neutral features (UI, playlists, Xtream, EPG, search, parental
-controls, Continue Watching, i18n, themes) are not listed. They carry over
-unchanged.
+> **Port notes.** Written while the repository still had an LG webOS target.
+> "webOS" here means the original project this app was ported from; that
+> target and its code are gone. Commands and paths in [README.md](../../README.md)
+> and [AGENTS.md](../../AGENTS.md) are current; this page may describe the plan
+> as it was.
 
 ## Parity table
 

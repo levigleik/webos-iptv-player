@@ -1,8 +1,9 @@
 # Tizen tooling and testing
-
-How to debug the Tizen app on a TV, and how tests and CI cover the Tizen
-build without one. Phase 5 in [tasks.md](tasks.md#phase-5--tooling-and-tests)
-implements it.
+> **Port notes.** Written while the repository still had an LG webOS target.
+> "webOS" here means the original project this app was ported from; that
+> target and its code are gone. Commands and paths in [README.md](../../README.md)
+> and [AGENTS.md](../../AGENTS.md) are current; this page may describe the plan
+> as it was.
 
 ## Device scripts: `scripts/tizen.sh`
 

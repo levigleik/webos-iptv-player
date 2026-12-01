@@ -21,7 +21,7 @@ describe('openPersistenceDb reconnection', () => {
     expect(first).not.toBeNull();
     await probe(first!);
 
-    // Simulate webOS/the browser closing the connection out from under the
+    // Simulate the TV/the browser closing the connection out from under the
     // app (not something this code requested) — the exact failure mode that
     // left every read/write hitting "The database connection is closing"
     // until the app was relaunched.

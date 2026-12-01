@@ -9,7 +9,6 @@ const PACKAGES = [
   ['fflate', 'MIT', 'LICENSE'],
   ['iso-639-1', 'MIT', 'LICENSE'],
   ['iso-639-2', 'MIT', 'license'],
-  ['qrcode-generator', 'MIT', null],
   ['shaka-player', 'Apache-2.0', 'LICENSE'],
   ['esbuild', 'MIT', 'LICENSE.md'],
   ['typescript', 'Apache-2.0', 'LICENSE.txt'],
@@ -18,7 +17,6 @@ const PACKAGES = [
 const VENDORED_FILES = [
   ['licenses/SOURCES.txt', 'licenses/SOURCES.txt'],
   ['licenses/ass-compiler.txt', 'licenses/ass-compiler.txt'],
-  ['licenses/qrcode-generator.txt', 'licenses/qrcode-generator.txt'],
   ['licenses/twemoji.txt', 'licenses/twemoji.txt'],
   ['licenses/shaka-cml-cmcd.txt', 'node_modules/shaka-player/third_party/cml-cmcd/LICENSE'],
   ['licenses/shaka-cml-cmcd-NOTICE.txt', 'node_modules/shaka-player/third_party/cml-cmcd/NOTICE'],
@@ -61,6 +59,7 @@ export function writeThirdPartyNotices({
 
   const files = new Map([
     ['LICENSE', readRequired(rootDir, 'LICENSE')],
+    ['NOTICE', readRequired(rootDir, 'NOTICE')],
   ]);
   const versions = [];
   for (const [name, license, licenseFile] of PACKAGES) {
@@ -72,7 +71,6 @@ export function writeThirdPartyNotices({
     // These upstream bundles embed code whose notices are maintained here.
     const reviewedVersion = {
       assjs: '0.1.10',
-      'qrcode-generator': '2.0.4',
     }[name];
     if (reviewedVersion && installed.version !== reviewedVersion) {
       throw new Error(`Review embedded third-party notices for ${name} ${installed.version}`);

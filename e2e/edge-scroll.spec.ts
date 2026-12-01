@@ -11,6 +11,7 @@ import {
 } from './helpers';
 import type { Locator } from '@playwright/test';
 import type { ResumeEntry, WatchlistEntry } from '../src/types';
+import { installFakeTizen, relaunchTizen } from './tizen/fake-tizen';
 
 // Pointer edge-hover scrolling: a horizontal track marked data-edge-scroll
 // scrolls itself while the pointer rests near one of its ends, after a dwell,
@@ -477,7 +478,7 @@ test('after a long edge scroll, the remote continues from the pointed result of 
   await expect(page.locator('#view-movies .detail-plot')).toHaveCount(0);
 });
 
-test('Search: a virtual results rail scrolls far and keeps a usable ring; a hidden cursor or document stops a rail', async ({ page }, testInfo) => {
+test('Search: a virtual results rail scrolls far and keeps a usable ring; a pointer that leaves or a hidden document stops a rail', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await seedCatalog(page, { categories: 2, perCategory: 150, channels: 60 });
   await page.goto('/');
@@ -532,11 +533,10 @@ test('Search: a virtual results rail scrolls far and keeps a usable ring; a hidd
   expect(await left(movies), 'the ring stayed in the scrolled window').toBeGreaterThan(far - 1000);
   await page.screenshot({ path: testInfo.outputPath('search-virtual-edge-scroll.png') });
 
-  // A cursor the TV hides stops a rail (webOS cursorStateChange).
+  // A pointer that leaves the window stops a rail.
   await pointAt(page, series, 'center');
   await expectScrolling(series, 'right', (await enterEdgeAndDwell(page, series, 'right')).from);
-  await page.evaluate(() => document.dispatchEvent(
-    new CustomEvent('cursorStateChange', { bubbles: true, detail: { visibility: false } })));
+  await page.evaluate(() => document.documentElement.dispatchEvent(new MouseEvent('mouseleave')));
   expect(await expectStopped(page, series)).toBeLessThan(await maxLeft(series));
 
   // So does a hidden document.
@@ -689,6 +689,7 @@ function channelKey(url: string): string {
 }
 
 test('a prompt that takes the keys stops the scroll, and the pointer cannot scroll the surface under it', async ({ page }) => {
+  await installFakeTizen(page);
   test.setTimeout(90_000);
   await neuterVideo(page);
   await routeLiveManifest(page);
@@ -716,9 +717,7 @@ test('a prompt that takes the keys stops the scroll, and the pointer cannot scro
   await pointAt(page, tabs, 'center');
   const { at, from } = await enterEdgeAndDwell(page, tabs, 'right');
   await expectScrolling(tabs, 'right', from);
-  await page.evaluate((reminderChannelKey) => document.dispatchEvent(
-    new CustomEvent('webOSRelaunch', { detail: { reminderChannelKey } })),
-  channelKey('http://streams.example.com/0-1.m3u8'));
+  await relaunchTizen(page, { reminderChannelKey: channelKey('http://streams.example.com/0-1.m3u8') });
   await expect(prompt).toBeVisible();
   await expect.poll(() => ownerScope(page)).toBe('prompt.parental_pin');
   const stopped = await expectStopped(page, tabs);

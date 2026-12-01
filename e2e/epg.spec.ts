@@ -3,7 +3,6 @@ import {
   test,
   expect,
   enterTab,
-  isChromium53,
   type Page,
   routeLiveManifest,
   routePlaylist,
@@ -260,17 +259,13 @@ test.describe('EPG live badge', () => {
     // keyframes) can't tell "looping" from "frozen". The test's fixed clock freezes
     // the timeline so we can't sample motion, but the Web Animations API proves it
     // is RUNNING and its keyframes genuinely VARY the opacity — i.e. it really pulses.
-    // (getAnimations() landed in Chrome 84, so this check is modern-engine only —
-    // the CSS assertions above still run on the legacy engine.)
-    if (!isChromium53()) {
-      const anim = await dot.evaluate((el) => {
-        const a = el.getAnimations()[0];
-        const opacities = (a.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity);
-        return { playState: a.playState, distinctOpacities: new Set(opacities).size };
-      });
-      expect(anim.playState).toBe('running');     // active, not paused/idle/finished
-      expect(anim.distinctOpacities).toBeGreaterThan(1); // opacity changes across the cycle → it pulses
-    }
+    const anim = await dot.evaluate((el) => {
+      const a = el.getAnimations()[0];
+      const opacities = (a.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity);
+      return { playState: a.playState, distinctOpacities: new Set(opacities).size };
+    });
+    expect(anim.playState).toBe('running');     // active, not paused/idle/finished
+    expect(anim.distinctOpacities).toBeGreaterThan(1); // opacity changes across the cycle → it pulses
 
     // Only the airing row gets a badge; the ended row is "past" and unbadged.
     await expect(page.locator('#epg-programmes .live-badge')).toHaveCount(1);
@@ -394,7 +389,7 @@ test.describe('EPG time zone', () => {
     await expect(selectedDay(page)).toHaveText(/Sat\s+03\/09/); // device-local today
 
     // Back to channels, open settings, switch to Feed, save.
-    await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+    await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
     await liveLoaded(page);
     await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 406, bubbles: true })));
     await expect(page.locator('#view-settings')).toBeVisible();
@@ -609,7 +604,7 @@ test.describe('Guide pointer and keys', () => {
     ['Down', (page: Page) => page.keyboard.press('ArrowDown')],
     ['OK', (page: Page) => page.keyboard.press('Enter')],
     ['Back', (page: Page) => page.evaluate(() =>
-      document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })))],
+      document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })))],
   ] as const) {
     test(`${name} from the tab bar resumes a clipped programme, brought into view`, async ({ page }) => {
       await openGuide(page);

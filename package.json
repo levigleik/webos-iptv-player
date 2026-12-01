@@ -1,31 +1,32 @@
 {
-  "name": "webos-iptv-player",
+  "name": "tizen-open-iptv",
   "version": "1.18.0",
+  "description": "IPTV player for Samsung Tizen TVs. A port, with improvements, of lennylxx/webos-iptv-player.",
   "private": true,
   "license": "Apache-2.0",
-  "comment:browserslist": "The gate's target = the FLOOR of the supported fleet: webOS 4 = Chromium 53. Drives stylelint/doiuse (CSS) and eslint-plugin-compat (JS APIs); esbuild uses its own 'chrome53' syntax target. A static gate can only check the floor (eslint-plugin-compat flags not-yet-added APIs, NOT ones removed by newer engines), so forward-compat on newer TVs is left to the Playwright e2e, which runs on a current Chromium.",
-  "comment:@mdn/browser-compat-data": "Pinned exact, and declared even though eslint-plugin-compat also pulls it in: scripts/chromium-53-simulation.mjs derives the chromium-53-simulation removal set from this direct version, so a floating range would change what the e2e suite deletes on any lockfile refresh, with no code change to review. Multiple versions exist in the tree for other tooling; the direct dependency makes the simulation's version explicit rather than a hoisting accident.",
+  "author": "lennylxx (original webOS IPTV Player); Tizen port by Levi Gleik",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/levigleik/webos-iptv-player.git"
+  },
+  "upstream": {
+    "name": "webOS IPTV Player",
+    "url": "https://github.com/lennylxx/webos-iptv-player",
+    "author": "lennylxx",
+    "license": "Apache-2.0"
+  },
+  "comment:browserslist": "The gate's target = the FLOOR of the supported fleet: Tizen 7.0 = Chromium 94. Drives stylelint/doiuse (CSS) and eslint-plugin-compat (JS APIs); esbuild uses its own 'chrome94' syntax target.",
   "browserslist": [
-    "chrome 53"
+    "chrome 94"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
-    "typecheck:all": "npm run typecheck && npm run typecheck:tests && npm run service:typecheck && npm run benchmark:typecheck",
+    "typecheck:all": "npm run typecheck && npm run typecheck:tests && npm run benchmark:typecheck",
     "build": "npm run typecheck && node esbuild.config.mjs",
-    "build:tizen": "npm run typecheck && node esbuild.config.mjs --platform=tizen",
-    "package:tizen": "./build-tizen.sh",
-    "service:typecheck": "tsc -p bundled-service/tsconfig.json --noEmit",
-    "service:build": "rm -rf build/bundled-service && tsc -p bundled-service/tsconfig.json && node scripts/service-compat-gate.mjs build/bundled-service && cp bundled-service/package.json bundled-service/src/services.json build/bundled-service/ && cp bundled-service/src/setup/setup-page.html build/bundled-service/setup/",
-    "service:standalone": "npm run service:build && node build/bundled-service/index.js",
-    "service:smoke": "npm run service:build && node scripts/run-service-smoke.mjs",
-    "service:smoke:matrix": "npm run service:build && node scripts/run-service-smoke.mjs --matrix",
-    "manifest": "node scripts/generate-homebrew-manifest.mjs",
-    "package": "bash build.sh",
-    "clean": "rm -rf dist build test-output *.ipk *.manifest.json",
-    "preview": "npm run typecheck && node esbuild.config.mjs --preview && node scripts/serve.mjs",
+    "package": "./build-tizen.sh",
+    "preview": "npm run typecheck && node esbuild.config.mjs --preview && PREVIEW_DIR=dist-preview node scripts/serve.mjs",
     "dev": "node scripts/dev.mjs",
-    "screenshots": "node scripts/generate-screenshots.mjs",
     "lint": "npm run lint:css && npm run lint:js",
     "lint:css": "stylelint \"css/**/*.css\"",
     "lint:js": "eslint src",
@@ -33,24 +34,18 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:all": "npm run typecheck:all && npm run lint && npm test && npm run test:e2e",
-    "version": "node scripts/sync-version.mjs && git add appinfo.json",
+    "clean": "rm -rf dist dist-preview test-output *.wgt",
     "benchmark:typecheck": "tsc -p benchmarks/tsconfig.json",
     "benchmark:parser-build": "node benchmarks/build-parser-bundle.mjs",
     "benchmark": "npm run benchmark:typecheck && npm run benchmark:parser-build && playwright test --config benchmarks/playwright.config.ts",
     "benchmark:check": "npm run benchmark && node benchmarks/compare.mjs",
-    "benchmark:update": "npm run benchmark && node benchmarks/compare.mjs --update",
-    "benchmark:tv": "npm run benchmark:parser-build && node benchmarks/tv-runner.mjs",
-    "benchmark:tv:check": "npm run benchmark:tv && node benchmarks/compare.mjs --tv",
-    "benchmark:tv:update": "npm run benchmark:tv && node benchmarks/compare.mjs --tv --update",
-    "benchmark:tv:cleanup": "node benchmarks/tv-runner.mjs --cleanup"
+    "benchmark:update": "npm run benchmark && node benchmarks/compare.mjs --update"
   },
   "devDependencies": {
-    "@mdn/browser-compat-data": "8.1.7",
     "@playwright/test": "^1.64.1",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.6",
     "@typescript-eslint/parser": "^8.72.1",
-    "acorn": "8.19.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.13.0",
     "eslint-plugin-compat": "^7.0.2",
@@ -69,7 +64,6 @@
     "assjs": "^0.1.10",
     "fflate": "^0.8.3",
     "iso-639-1": "^3.1.6",
-    "iso-639-2": "^3.0.2",
-    "qrcode-generator": "^2.0.4"
+    "iso-639-2": "^3.0.2"
   }
 }

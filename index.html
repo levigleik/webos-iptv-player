@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0">
-  <title>webOS IPTV Player</title>
+  <title>Tizen Open IPTV</title>
   <script>
     // Anti-FOUC (Flash of Unstyled Content): apply the saved theme before first paint.
     // StorageService JSON-encodes values, so the stored id is a quoted string.
@@ -11,7 +11,6 @@
     try { var s = JSON.parse(localStorage.getItem('iptv_text_size')); if (s) document.documentElement.dataset.textSize = s; } catch (e) {}
     try { var a = JSON.parse(localStorage.getItem('iptv_animation_mode')); if (a) document.documentElement.dataset.animation = a; } catch (e) {}
   </script>
-  <link rel="stylesheet" href="css/legacy-webos-base.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/themes.css">
   <link rel="stylesheet" href="css/navigation.css">
@@ -27,7 +26,6 @@
   <link rel="stylesheet" href="css/account-switcher.css">
   <link rel="stylesheet" href="css/parental-controls.css">
   <link rel="stylesheet" href="css/live-category-picker.css">
-  <link rel="stylesheet" href="css/legacy-webos-overrides.css">
 </head>
 <body>
   <video id="video-player" autoplay></video>
@@ -60,7 +58,7 @@
     <div class="section-loading-label"></div>
   </div>
 
-  <!-- preview-libs -->
+  <!-- libs -->
   <script src="js/app.js"></script>
 </body>
 </html>

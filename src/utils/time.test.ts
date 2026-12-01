@@ -99,7 +99,7 @@ describe('formatTime', () => {
     expect(formatTime(new Date(2024, 0, 1, 23, 59))).toBe('23:59');
   });
 
-  // Regression for the webOS "24:30" bug: midnight must render as 00:xx, never 24:xx.
+  // Regression for the "24:30" bug: midnight must render as 00:xx, never 24:xx.
   // (toLocaleTimeString with the h24 hour cycle used to emit "24:00" at midnight.)
   it('renders midnight as 00:xx, never 24:xx', () => {
     expect(formatTime(new Date(2024, 0, 2, 0, 0))).toBe('00:00');

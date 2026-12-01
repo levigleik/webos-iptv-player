@@ -55,11 +55,11 @@ const log = createLogger('CacheStorage');
 const CACHE_CATEGORIES = ['playlist', 'epg', 'catalog', 'subtitle', 'health', 'search'] as const;
 const MAX_BUDGET_BYTES = 1024 * 1024 * 1024;
 // Record sizes are measured as JSON, about a third more than the engine
-// stores, so the whole quota still leaves the engine room. A 48 MB webOS 5
+// stores, so the whole quota still leaves the engine room. A 48 MB TV
 // quota at half could not hold a large channel list and both search catalogs.
 const STANDARD_QUOTA_SHARE = 1;
 // The prefixed API reports no usage, so nothing checks the origin before a
-// write. On the webOS 4 emulator writes failed at about 60% of its quota, and
+// write. On an older TV writes failed at about 60% of its quota, and
 // personal records need the rest.
 const PREFIXED_QUOTA_SHARE = 0.25;
 const PREFIXED_QUOTA_TIMEOUT_MS = 1000;
@@ -833,9 +833,6 @@ function prefixedEstimate(storage: WebkitTemporaryStorage): Promise<QuotaEstimat
 
 async function storageEstimate(): Promise<QuotaEstimate> {
   if (typeof navigator === 'undefined') return UNKNOWN_QUOTA;
-  // estimate() arrived in Chromium 61; older engines, webOS 4's Chromium 53
-  // included, have only the prefixed API.
-  // eslint-disable-next-line compat/compat
   const standard = navigator.storage as StorageManager | undefined;
   if (standard && typeof standard.estimate === 'function') return standardEstimate(standard);
   const prefixed = (navigator as Navigator & { webkitTemporaryStorage?: WebkitTemporaryStorage })

@@ -132,10 +132,7 @@ describe('ParentalControlService', () => {
     expect(ParentalControlService.sourceApproved('series', 'a3')).toBe(true);
   });
 
-  it('locks a source again when its address, account, or uploaded file changes', () => {
-    const upload = { id: 'u1', name: 'U1', url: 'http://host/uploads/u1.m3u', source: 'upload' as const, revision: 1 };
-    storage.playlists = [...sources, upload];
-    ParentalControlService.adoptSource('live', 'u1', []);
+  it('locks a source again when its address or account changes', () => {
     const before = storage.playlists;
     const edit = (id: string, change: Partial<PlaylistEntry>) =>
       before.map(entry => entry.id === id ? { ...entry, ...change } : entry);
@@ -149,8 +146,6 @@ describe('ParentalControlService', () => {
     ParentalControlService.reviewChangedSources(before, edit('a2', { url: 'http://host/y' }));
     expect(ParentalControlService.sourceApproved('vod', 'a2')).toBe(false);
     expect(ParentalControlService.sourceApproved('series', 'a2')).toBe(false);
-    ParentalControlService.reviewChangedSources(before, edit('u1', { revision: 2, url: 'http://host:9/uploads/u1.m3u' }));
-    expect(ParentalControlService.sourceApproved('live', 'u1')).toBe(false);
     expect(ParentalControlService.decision(request([
       { kind: 'live-group', playlistId: 'p1', groupKey: 'Kids' },
     ])).allowed).toBe(false);

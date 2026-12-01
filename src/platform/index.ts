@@ -1,2 +1,2 @@
-export { platform } from '@platform/impl';
-export type { Platform, PlatformCapabilities, PlatformKeys } from './types';
+export { platform } from './tizen';
+export type { Platform, PlatformKeys } from './types';

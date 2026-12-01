@@ -49,31 +49,15 @@ afterEach(() => {
 });
 
 describe('PlayerPresentation', () => {
-  it('reports where the picture goes for an out-of-page pipeline', () => {
-    const onLayout = vi.fn();
-    const tracked = new PlayerPresentation(() => video, () => slot, onLayout);
-
-    tracked.showPreview();
-    expect(onLayout).toHaveBeenLastCalledWith(preview);
-    slotRectangle = { ...preview, top: 200 };
-    tracked.refresh();
-    expect(onLayout).toHaveBeenLastCalledWith({ ...preview, top: 200 });
-    tracked.showFullscreen();
-    expect(onLayout).toHaveBeenLastCalledWith(null);
-  });
-
   it('keeps the picture at the last preview while the slot has no geometry', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const onLayout = vi.fn();
-    const tracked = new PlayerPresentation(() => video, () => slot, onLayout);
-    tracked.showPreview();
-    tracked.showFullscreen();
+    presentation.showPreview();
+    presentation.showFullscreen();
     slotRectangle = { ...preview, width: 0 };
 
-    tracked.showPreview();
+    presentation.showPreview();
 
     expect(warn).toHaveBeenCalled();
-    expect(onLayout).toHaveBeenLastCalledWith(preview);
     expectGeometry(preview);
     expect(video?.style.borderRadius).toBe('8px');
   });
@@ -192,7 +176,7 @@ describe('PlayerPresentation aspect ratio emulation', () => {
 
   beforeEach(() => {
     mode = 'auto';
-    presentation = new PlayerPresentation(() => video, () => slot, () => {}, () => mode, true);
+    presentation = new PlayerPresentation(() => video, () => slot, () => mode);
   });
 
   it('stretches into a centered 4:3 or 16:9 box full screen', () => {
@@ -218,13 +202,10 @@ describe('PlayerPresentation aspect ratio emulation', () => {
     expectBaseline();
   });
 
-  it('boxes inside the preview slot but reports the slot to the pipeline', () => {
-    const onLayout = vi.fn();
-    presentation = new PlayerPresentation(() => video, () => slot, onLayout, () => mode, true);
+  it('boxes inside the preview slot', () => {
     mode = '4x3';
     presentation.showPreview();
     expectGeometry(box(880 + 120, 160, 720, 540));
-    expect(onLayout).toHaveBeenLastCalledWith(preview);
   });
 
   it('clears the emulated fit from a replaced video node', () => {
@@ -235,13 +216,5 @@ describe('PlayerPresentation aspect ratio emulation', () => {
     presentation.refresh();
     expect(original.style.objectFit).toBe('');
     expect(video.style.objectFit).toBe('cover');
-  });
-
-  it('leaves the video alone where the TV scales the picture', () => {
-    presentation = new PlayerPresentation(() => video, () => slot, () => {}, () => mode, false);
-    mode = '4x3';
-    presentation.showFullscreen();
-    expect(video?.style.objectFit).toBe('');
-    expectBaseline();
   });
 });

@@ -22,11 +22,6 @@ describe('Tizen keys', () => {
     expect(keys.actionFor(key(415))).toBeUndefined();
   });
 
-  it('has no pointer keys', () => {
-    expect(keys.isCursorShow(key(1536))).toBe(false);
-    expect(keys.isCursorHide(key(1537))).toBe(false);
-  });
-
   it('registers every key in one batch', () => {
     fake = installFakeTizen();
     keys.register();

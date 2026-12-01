@@ -1234,7 +1234,7 @@ export class Sidebar {
       else this.paint(InputMode.current === 'keys' ? 'key' : 'pointer');
     });
 
-    // webOS: authoritative keyboard signal (independent of the lingering caret).
+    // TV: authoritative keyboard signal (independent of the lingering caret).
     document.addEventListener('keyboardStateChange', (e: Event) => {
       const visible = (e as CustomEvent<{ visibility?: boolean }>).detail?.visibility;
       if (typeof visible !== 'boolean') return;

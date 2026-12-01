@@ -208,7 +208,7 @@ async function startFakeCatchup(page: Page): Promise<void> {
   });
 }
 
-const [ENTER, RIGHT, BACK, YELLOW] = [13, 39, 461, 405];
+const [ENTER, RIGHT, BACK, YELLOW] = [13, 39, 10009, 405];
 
 test('catch-up Back leaves playback even with the OSD up', async ({ page }) => {
   await startFakeCatchup(page);

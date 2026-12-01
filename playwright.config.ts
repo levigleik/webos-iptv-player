@@ -1,13 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
-import { LEGACY_HEADER } from './scripts/chromium-53-simulation.mjs';
 
 // The preview server (scripts/serve.mjs) listens on port 3000 unless PREVIEW_PORT is set.
 const baseURL = `http://localhost:${process.env.PREVIEW_PORT || 3000}`;
-const tizenURL = 'http://localhost:3001';
 
-// End-to-end tests drive the real app in headless Chromium (close to the
-// legacy webOS Chromium engine). The preview harness builds the app and serves
-// dist/ on baseURL.
+// End-to-end tests drive the real app in headless Chromium, which is close to
+// the Tizen 7 engine (Chromium 94). The preview harness builds the app and
+// serves dist-preview/ on baseURL; specs under e2e/tizen/ add fake `tizen` and
+// `webapis` globals.
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -23,47 +22,16 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: /tizen\//,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1920, height: 1080 },
-      },
-    },
-    // The same suite against a simulated webOS 4 engine, degraded on two axes, both from scripts/chromium-53-simulation.mjs:
-    // - CSS: the preview server rewrites each stylesheet through simulateLegacyEngine() — legacy fallbacks on, post-53 syntax dropped.
-    // - JS: removeApis() deletes every API newer than Chromium 53 before the app loads.
-    {
-      name: 'chromium-53-simulation',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1920, height: 1080 },
-        extraHTTPHeaders: { [LEGACY_HEADER]: '1' },
-      },
-      testIgnore: /tizen\//,
-    },
-    // The Tizen build (dist-tizen/) with fake `tizen`/`webapis` globals; only the specs under e2e/tizen/.
-    {
-      name: 'tizen-sim',
-      testMatch: /tizen\/.*\.spec\.ts/,
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1920, height: 1080 },
-        baseURL: tizenURL,
       },
     },
   ],
-  webServer: [
-    {
-      command: 'node esbuild.config.mjs --preview && node scripts/serve.mjs',
-      url: baseURL,
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
-    },
-    {
-      command: 'node esbuild.config.mjs --platform=tizen && PREVIEW_DIR=dist-tizen PREVIEW_PORT=3001 node scripts/serve.mjs',
-      url: tizenURL,
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
-    },
-  ],
+  webServer: {
+    command: 'node esbuild.config.mjs --preview && PREVIEW_DIR=dist-preview node scripts/serve.mjs',
+    url: baseURL,
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+  },
 });

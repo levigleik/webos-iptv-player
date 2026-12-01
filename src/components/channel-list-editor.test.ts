@@ -944,7 +944,7 @@ describe('ChannelList edit mode', () => {
     expect(container.querySelector('.epg-mapping-picker')).toBeNull();
   });
 
-  it('compacts the EPG picker while the webOS keyboard is visible', async () => {
+  it('compacts the EPG picker while the TV keyboard is visible', async () => {
     enterEdit();
     hover(channelItems()[0]);
     list.handleAction('select');

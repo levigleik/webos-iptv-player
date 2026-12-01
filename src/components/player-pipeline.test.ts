@@ -194,12 +194,9 @@ function callbacks(overrides: Partial<PlayerPipelineOptions> = {}): PlayerPipeli
     playbackLabel: token => `load=${String(token)}`,
     mediaState: () => '',
     isCatchup: () => false,
-    headerPlayback: () => 'luna',
     onError: vi.fn(),
     onAudioTracksUpdated: vi.fn(),
     onSubtitleTracksUpdated: vi.fn(),
-    onPlaybackPathChange: vi.fn(),
-    onManifest: vi.fn(),
     ...overrides,
   };
 }
@@ -334,174 +331,6 @@ describe('PlayerPipeline desktop routing', () => {
   });
 });
 
-describe('PlayerPipeline desktop Local proxy', () => {
-  const TOKEN = 'a'.repeat(32);
-  const PROXIED = `http://127.0.0.1:1/p/${TOKEN}/http/host/a.m3u8`;
-  const CONTROL = `http://127.0.0.1:${String(CONFIG.PLAYER.DEV_PROXY_PORT)}`;
-
-  function logLines(): string[] {
-    const lines: string[] = [];
-    const record = (...args: unknown[]) => { lines.push(args.join(' ')); };
-    vi.spyOn(console, 'log').mockImplementation(record);
-    vi.spyOn(console, 'warn').mockImplementation(record);
-    return lines;
-  }
-
-  it('opens a session on the standalone service and plays its URL through hls.js', async () => {
-    installPreviewGlobals();
-    const lines = logLines();
-    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
-      if (url === `${CONTROL}/open`) {
-        return new Response(JSON.stringify({ returnValue: true, url: PROXIED, token: TOKEN }));
-      }
-      if (url === `${CONTROL}/close`) return new Response('{}');
-      return contentTypeResponse('application/vnd.apple.mpegurl');
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const pipeline = new PlayerPipeline(callbacks({ headerPlayback: () => 'proxy' }));
-    pipeline.setVideoElement(videoElement());
-
-    pipeline.load('http://host/a.m3u8', null, { headers: { Referer: 'http://host/' } });
-
-    await vi.waitFor(() => expect(FakeHls.instances[0]?.loadSource).toHaveBeenCalledWith(PROXIED));
-    const open = fetchMock.mock.calls.find(call => call[0] === `${CONTROL}/open`)!;
-    expect(JSON.parse(String(open[1]?.body))).toMatchObject({
-      url: 'http://host/a.m3u8',
-      headers: { Referer: 'http://host/' },
-    });
-    expect(lines.join('\n')).toMatch(/event=playback\.proxy\.opened load=1 format=hls elapsedMs=\d+/);
-    expect(lines.join('\n')).toContain('event=playback.path.hls load=1 via=proxy reason=probe');
-
-    pipeline.destroy();
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`${CONTROL}/close`, expect.objectContaining({
-      body: JSON.stringify({ token: TOKEN }),
-    })));
-  });
-
-  it('fails a Referer channel when the standalone service is unreachable, rather than play it without the header', async () => {
-    installPreviewGlobals();
-    const lines = logLines();
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.indexOf(CONTROL) === 0) throw new TypeError('Failed to fetch');
-      return contentTypeResponse('application/vnd.apple.mpegurl');
-    }));
-    const cb = callbacks({ headerPlayback: () => 'proxy' });
-    const pipeline = new PlayerPipeline(cb);
-    pipeline.setVideoElement(videoElement());
-
-    pipeline.load('http://host/a.m3u8', null, { headers: { Referer: 'http://host/' } });
-
-    await vi.waitFor(() => expect(cb.onError).toHaveBeenCalledOnce());
-    expect(FakeHls.instances).toHaveLength(0);
-    expect(lines.join('\n')).toContain('event=playback.proxy.failed load=1 reason=unavailable fallback=none');
-    expect(cb.onError).toHaveBeenCalledWith('unsupported');
-    expect(lines.join('\n')).toContain('event=playback.chain.stopped load=1 step=proxy next=none reason=unavailable');
-  });
-
-  it('does not hand a proxied stream that reached its server to the element without headers', async () => {
-    installPreviewGlobals();
-    const lines = logLines();
-    let lastStatus = 200;
-    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
-      if (url === `${CONTROL}/open`) {
-        return new Response(JSON.stringify({ returnValue: true, url: PROXIED, token: TOKEN }));
-      }
-      if (url === `${CONTROL}/touch`) {
-        return new Response(JSON.stringify({
-          returnValue: true, alive: true, lastStatus, manifestStatus: lastStatus, cookies: {},
-        }));
-      }
-      if (url === `${CONTROL}/close`) return new Response('{}');
-      return contentTypeResponse('application/vnd.apple.mpegurl');
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const cb = callbacks({ headerPlayback: () => 'proxy' });
-    const pipeline = new PlayerPipeline(cb);
-    pipeline.setVideoElement(videoElement());
-
-    // A user:password URL has no header the element lacks, so the element stays a last step.
-    pipeline.load('http://u1:p1@host/a.m3u8', null);
-    await vi.waitFor(() => expect(FakeHls.instances[0]?.loadSource).toHaveBeenCalledWith(PROXIED));
-    expect(pipeline.escalate()).toBe(true);
-
-    await vi.waitFor(() => expect(cb.onError).toHaveBeenCalledOnce());
-    expect(FakeHls.instances).toHaveLength(1);
-    expect(lines.join('\n')).toContain('event=playback.chain.stopped load=1 step=proxy next=video last=200');
-
-    // A proxy the server refused still leaves the element its turn.
-    lastStatus = 403;
-    pipeline.load('http://u1:p1@host/b.m3u8', null);
-    await vi.waitFor(() => expect(FakeHls.instances[1]?.loadSource).toHaveBeenCalledWith(PROXIED));
-    expect(pipeline.escalate()).toBe(true);
-    await vi.waitFor(() => expect(lines.join('\n')).toContain('event=playback.chain.escalated load=2 from=proxy to=video'));
-  });
-
-  it('settles a second escalation during the upstream check once', async () => {
-    installPreviewGlobals();
-    const lines = logLines();
-    const touched = deferred();
-    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
-      if (url === `${CONTROL}/open`) {
-        return new Response(JSON.stringify({ returnValue: true, url: PROXIED, token: TOKEN }));
-      }
-      if (url === `${CONTROL}/touch`) {
-        await touched.promise;
-        return new Response(JSON.stringify({
-          returnValue: true, alive: true, lastStatus: 200, manifestStatus: 200, cookies: {},
-        }));
-      }
-      if (url === `${CONTROL}/close`) return new Response('{}');
-      return contentTypeResponse('application/vnd.apple.mpegurl');
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const cb = callbacks({ headerPlayback: () => 'proxy' });
-    const pipeline = new PlayerPipeline(cb);
-    pipeline.setVideoElement(videoElement());
-
-    pipeline.load('http://u1:p1@host/a.m3u8', null);
-    await vi.waitFor(() => expect(FakeHls.instances[0]?.loadSource).toHaveBeenCalledWith(PROXIED));
-    expect(pipeline.escalate()).toBe(true);
-    expect(pipeline.escalate()).toBe(true);
-    await vi.waitFor(() => expect(lines.join('\n')).toContain('event=playback.chain.escalated load=1 from=proxy to=video'));
-
-    touched.resolve();
-    await new Promise(resolve => setTimeout(resolve, 0));
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(cb.onError).not.toHaveBeenCalled();
-    expect(lines.join('\n')).not.toContain('event=playback.chain.stopped');
-  });
-
-  it('counts an escalation to the proxy as pending while the old engine tears down', async () => {
-    installPreviewGlobals();
-    logLines();
-    const opened = deferred();
-    const fetchMock = vi.fn(async (url: string) => {
-      if (url === `${CONTROL}/open`) {
-        await opened.promise;
-        return new Response(JSON.stringify({ returnValue: true, url: PROXIED, token: TOKEN }));
-      }
-      if (url.indexOf(CONTROL) === 0) return new Response('{}');
-      return contentTypeResponse('application/dash+xml');
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const pipeline = new PlayerPipeline(callbacks({ headerPlayback: () => 'proxy' }));
-    pipeline.setVideoElement(videoElement());
-    pipeline.load('http://host/a', null, { headers: { 'User-Agent': 'ua1' } });
-    await vi.waitFor(() => expect(lastShakaPlayer()).toBeDefined());
-    const teardown = deferred();
-    lastShakaPlayer()!.destroy.mockReturnValue(teardown.promise);
-
-    expect(pipeline.escalate()).toBe(true);
-    expect(pipeline.isProxyPending()).toBe(true);
-
-    teardown.resolve();
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`${CONTROL}/open`, expect.anything()));
-    expect(pipeline.isProxyPending()).toBe(true);
-    opened.resolve();
-    await vi.waitFor(() => expect(pipeline.isProxyPending()).toBe(false));
-  });
-});
-
 describe('PlayerPipeline loader lifecycle', () => {
   it('ignores a content-type result that arrives after destroy', async () => {
     let resolveProbe: ((response: Response) => void) | undefined;
@@ -545,27 +374,6 @@ describe('PlayerPipeline loader lifecycle', () => {
     expect(hlsPipeline.isMseActive()).toBe(false);
   });
 
-  it('destroy aborts manifest work', async () => {
-    let signal: AbortSignal | undefined;
-    vi.stubGlobal('fetch', vi.fn((_url: string, opts: RequestInit) => {
-      signal = opts.signal as AbortSignal;
-      return new Promise<Response>((_resolve, reject) => {
-        signal?.addEventListener('abort', () =>
-          reject(new DOMException('Aborted', 'AbortError')));
-      });
-    }));
-    const pipeline = new PlayerPipeline(callbacks());
-    const internals = pipeline as unknown as {
-      loadManifest(url: string, seq: number, loadToken: number): Promise<void>;
-    };
-
-    const pending = internals.loadManifest('http://host/a', 0, 1);
-    await settle();
-    pipeline.destroy();
-
-    expect(signal?.aborted).toBe(true);
-    await pending;
-  });
 });
 
 describe('PlayerPipeline HLS integration', () => {
@@ -1057,75 +865,5 @@ describe('PlayerPipeline desktop DASH', () => {
     expect(oldPlayer?.destroy).toHaveBeenCalledOnce();
     expect(oldPlayer?.load).not.toHaveBeenCalled();
     expect(video.src).toBe('http://host/b');
-  });
-});
-
-describe('PlayerPipeline manifest loading', () => {
-  it('delivers parsed audio, subtitle, CC, and variant declarations', async () => {
-    const manifest = [
-      '#EXTM3U',
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Track 1",LANGUAGE="l1",DEFAULT=YES',
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Track 2",LANGUAGE="l2"',
-      '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Track 3",LANGUAGE="l3",FORCED=YES,URI="s.m3u8"',
-      '#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="c",NAME="Track 4",LANGUAGE="l4",INSTREAM-ID="CC1",DEFAULT=YES',
-      '#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720,FRAME-RATE=30,CODECS="avc1.42c00d,mp4a.40.2",AUDIO="a",SUBTITLES="s",CLOSED-CAPTIONS="c"',
-      'v.m3u8',
-    ].join('\n');
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(manifest)));
-    const onManifest = vi.fn();
-    const pipeline = new PlayerPipeline(callbacks({ onManifest }));
-    const internals = pipeline as unknown as {
-      loadManifest(url: string, seq: number, loadToken: number): Promise<void>;
-    };
-
-    await internals.loadManifest('http://host/a', 0, 1);
-
-    expect(onManifest).toHaveBeenCalledWith({
-      audio: [
-        { name: 'Track 1', lang: 'l1', isDefault: true },
-        { name: 'Track 2', lang: 'l2', isDefault: false },
-      ],
-      subtitles: [
-        { name: 'Track 3', lang: 'l3', isDefault: false, isForced: true },
-      ],
-      closedCaptions: [
-        { name: 'Track 4', lang: 'l4', instreamId: 'CC1', isDefault: true },
-      ],
-      variants: [{
-        width: 1280,
-        height: 720,
-        videoCodec: 'avc1.42c00d',
-        audioCodec: 'mp4a.40.2',
-        atmos: false,
-        videoRange: '',
-        frameRate: 30,
-      }],
-      masterUrl: 'http://host/a',
-    });
-  });
-
-  it('aborts the previous manifest probe when a new one starts', async () => {
-    const signals: AbortSignal[] = [];
-    vi.stubGlobal('fetch', vi.fn((_url: string, opts: RequestInit) => {
-      signals.push(opts.signal as AbortSignal);
-      return new Promise<Response>((_resolve, reject) => {
-        opts.signal?.addEventListener('abort', () =>
-          reject(new DOMException('Aborted', 'AbortError')));
-      });
-    }));
-    const pipeline = new PlayerPipeline(callbacks());
-    const internals = pipeline as unknown as {
-      loadManifest(url: string, seq: number, loadToken: number): Promise<void>;
-    };
-
-    const first = internals.loadManifest('http://host/a', 0, 1);
-    await settle();
-    const second = internals.loadManifest('http://host/b', 0, 2);
-    await settle();
-
-    expect(signals[0].aborted).toBe(true);
-    expect(signals[1].aborted).toBe(false);
-    pipeline.destroy();
-    await Promise.all([first, second]);
   });
 });

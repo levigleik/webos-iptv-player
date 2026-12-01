@@ -1,6 +1,5 @@
 import type { AspectRatio } from '../services/aspect-ratio';
 import { createLogger } from '../utils/logger';
-import { platform } from '../platform';
 
 const log = createLogger('PlayerPresentation');
 const geometryProperties = ['left', 'top', 'width', 'height'] as const;
@@ -52,11 +51,7 @@ export class PlayerPresentation {
   constructor(
     private readonly getVideo: () => HTMLVideoElement | null,
     private readonly getSlot: () => HTMLElement | null,
-    // A pipeline outside the page (Luna) has to be told where the picture goes.
-    private readonly onLayout: (rect: Rectangle | null) => void = () => {},
     private readonly getAspect: () => AspectRatio = () => 'auto',
-    // The TV scales its video plane itself and ignores CSS there.
-    private readonly emulateAspect = !platform.capabilities.systemAspectRatio,
   ) {}
 
   showPreview(): void {
@@ -91,7 +86,6 @@ export class PlayerPresentation {
     if (!this.previewMode) {
       clearStyles(video);
       this.emulate(video, FULL_SCREEN);
-      this.onLayout(null);
       return;
     }
     const slot = this.getSlot();
@@ -100,7 +94,6 @@ export class PlayerPresentation {
       log.warn('Cannot present live preview: slot is missing or has invalid geometry', rect);
       video.style.transition = 'none';
       video.style.zIndex = '';
-      // A Luna picture would otherwise stay full screen behind the list.
       if (this.lastPreview) this.place(video, this.lastPreview.rect, this.lastPreview.radius);
       else this.emulate(video, null);
       return;
@@ -117,13 +110,11 @@ export class PlayerPresentation {
     writeRectangle(video, rect);
     video.style.borderRadius = radius;
     this.emulate(video, rect);
-    this.onLayout(rect);
   }
 
   // Auto keeps the stylesheet's contain; 16:9 and 4:3 stretch the picture
   // into a centered box of that shape; Zoom fills and crops.
   private emulate(video: HTMLVideoElement, rect: Rectangle | null): void {
-    if (!this.emulateAspect) return;
     const mode = this.getAspect();
     if (mode === 'auto') {
       if (this.fitStyled) video.style.objectFit = '';

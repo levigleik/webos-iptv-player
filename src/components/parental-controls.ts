@@ -143,7 +143,7 @@ export class ParentalControls {
   private switcher: AccountSwitcher | null = null;
   // Which column the color keys act on; it survives the pointer moving onto the legend.
   private focusArea: 'group' | 'item' = 'group';
-  // The current group survives focus leaving the column (Magic Remote pointer
+  // The current group survives focus leaving the column (remote pointer
   // on the legend), so the blue key and the item column always have a target.
   private groupIndex = -1;
   private groupsLoading = false;

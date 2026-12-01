@@ -21,7 +21,7 @@ const BLUE = 406;
 const ENTER = 13;
 const UP = 38;
 const DOWN = 40;
-const BACK = 461;
+const BACK = 10009;
 
 function key(page: Page, keyCode: number): Promise<void> {
   return page.evaluate(

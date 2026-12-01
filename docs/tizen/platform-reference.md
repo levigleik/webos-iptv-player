@@ -1,10 +1,9 @@
 # Tizen platform reference
-
-Facts about Samsung Tizen TVs that the port relies on. Items marked
-**(verify)** are from Samsung documentation or general knowledge and have
-not been confirmed on a TV. When a phase-0 spike confirms or corrects one,
-update it here, record the measurement in
-[device-notes.md](device-notes.md), and sign the revision log.
+> **Port notes.** Written while the repository still had an LG webOS target.
+> "webOS" here means the original project this app was ported from; that
+> target and its code are gone. Commands and paths in [README.md](../../README.md)
+> and [AGENTS.md](../../AGENTS.md) are current; this page may describe the plan
+> as it was.
 
 Primary sources: the Samsung Smart TV developer site
 (<https://developer.samsung.com/smarttv/develop>) and its API references

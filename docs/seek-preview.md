@@ -23,7 +23,7 @@ was hidden does not show it again.
 
 ## Preview sources
 
-webOS plays through the native video plane, so the app cannot capture frames
+A TV may play through a hardware video plane, so the app cannot capture frames
 itself. Previews come from images the server already publishes. The player
 tries these sources in order and keeps the first one that serves an image
 (`src/services/seek-preview.ts`):

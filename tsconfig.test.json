@@ -12,7 +12,6 @@
     "src/globals.d.ts",
     "src/platform/tizen/tizen.d.ts",
     "e2e/**/*.ts",
-    "bundled-service/src/**/*.test.ts",
     "vitest.config.ts",
     "playwright.config.ts"
   ],

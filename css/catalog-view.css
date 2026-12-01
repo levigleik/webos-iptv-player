@@ -369,15 +369,6 @@ html[data-animation="full"] .catalog-hero-prev--fade {
   border-radius: var(--radius);
   background: var(--catalog-surface);
 }
-/* A copy the TV plays with stuttering video. The mark takes the text color:
-   --warning measures under 3:1 on the light themes. */
-.detail-version-warning { display: inline-block; width: 24px; height: 24px; margin-left: 10px; vertical-align: -3px; }
-.detail-version-warning svg { display: block; width: 100%; height: 100%; }
-.detail-versions-note {
-  display: flex; align-items: center; margin: 12px 0 0;
-  font-size: 22px; color: var(--text-secondary);
-}
-.detail-versions-note .detail-version-warning { flex: 0 0 auto; margin: 0 10px 0 0; vertical-align: 0; }
 
 .series-episodes { position: relative; overflow-anchor: none; }
 /* Episodes have no card of their own, so the artwork fades out behind them. */

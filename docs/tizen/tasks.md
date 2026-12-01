@@ -1,7 +1,9 @@
 # Tizen port task board
-
-Every task in the port. Read the [agent protocol](README.md#agent-protocol)
-before claiming one.
+> **Port notes.** Written while the repository still had an LG webOS target.
+> "webOS" here means the original project this app was ported from; that
+> target and its code are gone. Commands and paths in [README.md](../../README.md)
+> and [AGENTS.md](../../AGENTS.md) are current; this page may describe the plan
+> as it was.
 
 - **Status:** `todo`, `wip:X YYYY-MM-DD`, `done:X`, or `blocked`, where
   `X` is C (Claude), G (Gemini), O (OpenAI), D (DeepSeek), or a human's

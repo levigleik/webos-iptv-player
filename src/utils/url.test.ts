@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  containerMime,
   diagnosticStreamUrl,
-  mpdOpeningVerdict,
   sniffStreamContentType,
-  streamMime,
   streamUrlMime,
 } from './url';
 
@@ -57,20 +54,6 @@ describe('streamUrlMime', () => {
   });
 });
 
-describe('streamMime', () => {
-  it('classifies the DASH content types', () => {
-    expect(streamMime('application/dash+xml')).toBe(DASH);
-    expect(streamMime('Application/DASH+XML; charset=utf-8')).toBe(DASH);
-    expect(streamMime('application/vnd.mpeg.dash.mpd')).toBe(DASH);
-  });
-
-  it('keeps the existing classifications', () => {
-    expect(streamMime('video/mp2t')).toBe('video/mp2t');
-    expect(streamMime('application/vnd.apple.mpegurl')).toBe('application/vnd.apple.mpegurl');
-    expect(streamMime('text/html')).toBe('');
-  });
-});
-
 describe('sniffStreamContentType', () => {
   it('sniffs an MPD served as octet-stream', () => {
     expect(sniffStreamContentType('application/octet-stream',
@@ -85,21 +68,6 @@ describe('sniffStreamContentType', () => {
     expect(sniffStreamContentType('application/xml', bytes('<MPD/>'))).toBe(DASH);
     expect(sniffStreamContentType('text/xml', bytes('<?xml version="1.0"?><MPD/>')))
       .toBe(DASH);
-  });
-
-  describe('mpdOpeningVerdict', () => {
-    it('accepts legal MPD preambles split across chunks', () => {
-      expect(mpdOpeningVerdict(bytes(' \n<!-- lead'), false)).toBe('undecided');
-      expect(mpdOpeningVerdict(
-        bytes(' \n<!-- lead -->\n<?xml version="1.0"?>\n<dash:MPD>'),
-        false,
-      )).toBe('match');
-    });
-
-    it('rejects a completed non-MPD root', () => {
-      expect(mpdOpeningVerdict(bytes('<html><body>error</body>'), false))
-        .toBe('mismatch');
-    });
   });
 
   it('leaves other XML alone', () => {
@@ -121,20 +89,6 @@ describe('sniffStreamContentType', () => {
     expect(sniffStreamContentType('application/dash+xml', bytes('<MPD>'))).toBe(DASH);
     expect(sniffStreamContentType('application/octet-stream', bytes('#EXTM3U\n')))
       .toBe('application/vnd.apple.mpegurl');
-  });
-});
-
-describe('containerMime', () => {
-  it('never treats an MPD as a progressive container', () => {
-    expect(containerMime('http://host/a.mpd')).toBe('');
-    expect(containerMime('http://host/a.mp4')).toBe('video/mp4');
-  });
-
-  it('lets webOS sniff containers without reliable MIME recognition', () => {
-    expect(containerMime('http://host/a.mkv')).toBe('');
-    expect(containerMime('http://host/a.avi')).toBe('');
-    expect(containerMime('http://host/a.mov')).toBe('');
-    expect(containerMime('http://host/a.webm')).toBe('');
   });
 });
 

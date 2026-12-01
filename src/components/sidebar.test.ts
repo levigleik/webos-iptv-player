@@ -1060,7 +1060,7 @@ describe('Sidebar', () => {
     }
 
     it.each([
-      ['Back', { keyCode: CONFIG.KEYS.BACK }],
+      ['Back', { keyCode: 10009 }],
       ['Escape', { key: 'Escape' }],
       ['Enter', { key: 'Enter' }],
       ['ArrowDown', { key: 'ArrowDown' }],
@@ -1607,17 +1607,17 @@ describe('Sidebar', () => {
       highlightSearch();
       sidebar.handleAction('select');
       el.querySelector<HTMLInputElement>('.sidebar-search-input')!
-        .dispatchEvent(new KeyboardEvent('keydown', { keyCode: CONFIG.KEYS.BACK, bubbles: true }));
+        .dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true }));
       expect(sidebar.visible).toBe(false);
     });
 
-    // The real webOS fix: keyboard dismissed while the input keeps the caret.
+    // The real TV fix: keyboard dismissed while the input keeps the caret.
     it('hides on keyboardStateChange:false even if the box keeps focus', () => {
       sidebar.show();
       highlightSearch();
       sidebar.handleAction('select'); // focus → keyboard on
       expect(sidebar.keyboardOn).toBe(true);
-      // webOS dismiss: keyboard off, but the input is NOT blurred (caret stays).
+      // TV dismiss: keyboard off, but the input is NOT blurred (caret stays).
       document.dispatchEvent(new CustomEvent('keyboardStateChange', { detail: { visibility: false } }));
       expect(sidebar.keyboardOn).toBe(false);
       expect(sidebar.visible).toBe(false);

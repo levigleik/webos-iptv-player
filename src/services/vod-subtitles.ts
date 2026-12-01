@@ -11,7 +11,7 @@ const log = createLogger('VodSubs');
 /**
  * Loads Xtream sidecar subtitle files (SRT / WebVTT) into one reusable
  * application-created TextTrack. Empty `<track>` elements accept cues but do not
- * paint them on some older webOS releases, while `addTextTrack()` does.
+ * paint them on some older TV releases, while `addTextTrack()` does.
  */
 export class VodSubtitles {
   private entries: Array<{

@@ -11,7 +11,7 @@ the day-to-day loop on top of them.
 ## Build, sign, install
 
 ```bash
-npm run build:tizen                  # typecheck + dist-tizen/ (chrome94)
+npm run build                        # typecheck + dist/ (chrome94)
 ./build-tizen.sh                     # lint, build, sign with the active profile, make iptv-tizen-<version>.wgt
 ./build-tizen.sh --install [target]  # also close, install, and launch it
 ./build-tizen.sh --install --seed-playlist <m3u url>   # pre-fill one playlist (emulator aid)
@@ -22,7 +22,7 @@ npm run build:tizen                  # typecheck + dist-tizen/ (chrome94)
 - Signing needs a **Samsung** certificate profile made in the VS Code
   extension's Certificate Manager. The SDK's test certificate is rejected,
   even by the emulator. Never commit certificates, passwords, or a DUID.
-- `tz run -p` takes the **package ID** (`LennyIptv1`), not the app ID.
+- `tz run -p` takes the **package ID** (`TizenIptv1`), not the app ID.
 - `tz install` derives an app ID from the `.wgt` file name and uninstalls
   it first, which fails when the name changed. The script keeps one name
   (`iptv-tizen.wgt`) and falls back to `tz uninstall` (app data is lost).
@@ -67,7 +67,7 @@ and look at screenshots:
   and label emulator results as such. Never record a DUID, serial, IP,
   account, or certificate detail.
 - Tests and docs use synthetic identifiers only.
-- Shared code keeps its Chromium 53 gates; only `src/platform/tizen/**`
+- All code is linted at Chromium 94; `src/platform/tizen/**`
   and `src/components/avplay/**` may use Chromium 94 APIs.
 - After a change to the Tizen build, reinstall it and look at the emulator
   instead of relying on desktop tests alone.

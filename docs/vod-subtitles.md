@@ -48,7 +48,7 @@ splits them by extension (`isAssSidecar`): SRT/WebVTT go to `VodSubtitles`, ASS/
 
 `VodSubtitles.attach` records the SRT/WebVTT sidecars as synthetic picker entries. The first
 selection fetches and parses the file, then feeds its cues to one track created with
-`video.addTextTrack()`. This matters on older webOS releases: they accept programmatic cues on an
+`video.addTextTrack()`. This matters on older TV releases: they accept programmatic cues on an
 empty DOM `<track>` element but may not paint them, while an application-created track does.
 
 The renderer track is reused because `addTextTrack()` tracks cannot be removed from a persistent
@@ -167,7 +167,7 @@ OpenSubtitles password lives only in the TV's `localStorage`.
 
 ### Caveats
 
-- **On-device only.** Provider API calls are cross-origin; only the webOS WebView (which ignores
+- **On-device only.** Provider API calls are cross-origin; only the TV web engine (which ignores
   the CORS rules browsers enforce) can make them — `npm run preview` can't.
 - **OpenSubtitles `User-Agent`.** Its API wants a `User-Agent` header that scripts can't set in a
   WebView, so verify OpenSubtitles downloads on a real TV; SubDL/Assrt are lower-risk.

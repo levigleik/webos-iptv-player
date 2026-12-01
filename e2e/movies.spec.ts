@@ -75,18 +75,10 @@ async function seedMovies(
   });
 }
 
-// Chromium before 91 drops a flex scroller's end padding from its scroll
-// width. No engine Playwright drives has that quirk, so claim it the way
-// src/engine-quirks.ts would on such an engine.
-async function claimScrollEndQuirk(page: Page): Promise<void> {
-  await page.evaluate(() => document.documentElement.classList.add('q-scroll-end-padding'));
-}
-
 test('keeps the focus ring clear of the rail edge at See all', async ({ page }) => {
   await seedMovies(page, { streams: 30 });
   await page.goto('/');
   await liveLoaded(page);
-  await claimScrollEndQuirk(page);
   await enterTab(page, 'movies');
   await page.locator('.catalog-tile[data-item-id="100"]')
     .evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
@@ -99,15 +91,6 @@ test('keeps the focus ring clear of the rail edge at See all', async ({ page }) 
     const track = el.parentElement!.getBoundingClientRect();
     return Math.round(track.right - el.getBoundingClientRect().right);
   })).toBeGreaterThanOrEqual(11);
-  // On such an engine the room past the last tile must come from content.
-  // Drop the padding here to measure what it would scroll to.
-  expect(await seeAll.evaluate((el: HTMLElement) => {
-    const track = el.parentElement!;
-    track.style.paddingRight = '0';
-    const room = track.scrollWidth - (el.offsetLeft + el.offsetWidth - track.offsetLeft);
-    track.style.paddingRight = '';
-    return room;
-  })).toBeGreaterThanOrEqual(12);
   await page.keyboard.press('Enter');
   await expect(page.locator('#view-movies .catalog-grid-title')).toHaveText('Cat A');
 });
@@ -280,7 +263,7 @@ test('Back holds the rails still when a rail above failed while a detail was ope
   const failed = page.waitForResponse((r) => r.url().includes('category_id=3'));
   failRail();
   await failed;
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await expect(movies.locator('[data-rail-key="cat:3"]')).toHaveCount(0);
   await expect(fifth).toHaveClass(/focused/);
   expect(await topOf()).toBe(before);
@@ -311,7 +294,7 @@ test('Back holds the rails still when the detail added the Watchlist rail above'
   await watchlist.evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
   await page.keyboard.press('Enter');
   await expect(watchlist).not.toHaveText(label ?? '');
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await expect(movies.locator('[data-rail-key="watchlist"]')).toHaveCount(1);
   await expect(fourth).toHaveClass(/focused/);
   expect(await topOf()).toBe(before);
@@ -377,28 +360,6 @@ test('Left and Right stop at the ends of All categories', async ({ page }) => {
   await expect.poll(focusedKey).toBe('c:8');
 });
 
-test('gives a scroll-end spacer only to flex containers', async ({ page }) => {
-  await seedXtream(page, { catalog: 'large' });
-  await page.goto('/');
-  await liveLoaded(page);
-  await claimScrollEndQuirk(page);
-  // Outside a flex container the spacer is an inline box with margins, which
-  // Chromium 53 lays out as an extra line that overflows a fixed-height rail.
-  const misplaced = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('*')]
-    .filter((el) => {
-      const after = getComputedStyle(el, '::after');
-      return after.content !== 'none' && after.content !== 'normal' && after.flexBasis === '1px'
-        && !/flex/.test(getComputedStyle(el).display);
-    })
-    .map((el) => el.className));
-  await enterTab(page, 'movies');
-  await expect(page.locator('#view-movies .catalog-category-rail')).toBeVisible();
-  expect(await misplaced()).toEqual([]);
-  await enterTab(page, 'epg');
-  await expect(page.locator('#view-epg .epg-date-list')).toBeVisible();
-  expect(await misplaced()).toEqual([]);
-});
-
 test('browse Movies, open a detail, and start playback', async ({ page }) => {
   await seedMovies(page);
   await routeLiveManifest(page);
@@ -427,9 +388,9 @@ test('browse Movies, open a detail, and start playback', async ({ page }) => {
     .evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
   await page.keyboard.press('Enter');
   await expect(page.locator('#view-player')).toBeVisible();
-  // Back key (CONFIG.KEYS.BACK = 461). press('Escape') is swallowed by Chromium
+  // Back key (Tizen Back = 10009). press('Escape') is swallowed by Chromium
   // in this combo, so dispatch a raw keydown like the other specs do.
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await expect(page.locator('#view-movies')).toBeVisible();
   // The detail screen survives the player round-trip (Movies isn't re-rendered on return).
   await expect(page.locator('#view-movies .detail-plot')).toContainText('A plot.');
@@ -521,13 +482,13 @@ test('Back walks Movies detail -> browse -> Live instead of ejecting', async ({ 
   await expect(page.locator('#view-movies .detail-plot')).toContainText('A plot.');
 
   // First Back steps detail -> browse: still inside Movies, not ejected to Live.
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await expect(page.locator('#view-movies')).toBeVisible();
   await expect(page.locator('#view-movies .catalog-browse')).toBeVisible();
   await expect(page.locator('#view-channels')).toBeHidden();
 
   // Second Back from the browse top level returns to Live.
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await liveLoaded(page);
 });
 
@@ -557,7 +518,7 @@ test('Back from a detail finds browse scrolled and focused as it was left', asyn
   // Read in the same task as Back: a rebuilt browse would sit at offset 0
   // and only glide back to the tile afterward.
   const back = await page.evaluate(() => {
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true }));
     const el = document.querySelector<HTMLElement>('#view-movies .catalog-tile[data-item-id="115"]')!;
     return {
       focused: el.classList.contains('focused'),
@@ -703,7 +664,7 @@ test('the pointer at the right edge opens the VOD player menu', async ({ page })
   await expect(page.locator('#player-menu')).toHaveClass(/visible/);
 });
 
-const [ENTER, RIGHT, BACK, YELLOW] = [13, 39, 461, 405];
+const [ENTER, RIGHT, BACK, YELLOW] = [13, 39, 10009, 405];
 
 test('VOD Back leaves playback even with the OSD up', async ({ page }) => {
   await startFakeVod(page);

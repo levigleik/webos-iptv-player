@@ -6,9 +6,6 @@ import {
   nativeAudioOptions,
   chooseAudioIndex,
   isPrefMatch,
-  parseAudioRenditions,
-  mergeManifestNames,
-  mapLunaAudio,
 } from './audio-tracks';
 
 const opt = (over: Partial<AudioOption>): AudioOption => ({
@@ -145,105 +142,5 @@ describe('isPrefMatch', () => {
 
   it('does not count two empty fields as a match', () => {
     expect(isPrefMatch(opt({ index: 0, name: '', lang: '' }), { name: '', lang: '' })).toBe(false);
-  });
-});
-
-describe('parseAudioRenditions', () => {
-  it('parses TYPE=AUDIO renditions in order with name/lang/default', () => {
-    const m = [
-      '#EXTM3U',
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Track 1",LANGUAGE="l1",DEFAULT=YES,AUTOSELECT=YES',
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Track 2",LANGUAGE="l2",DEFAULT=NO',
-      '#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"',
-      'v1.m3u8',
-    ].join('\n');
-    expect(parseAudioRenditions(m)).toEqual([
-      { name: 'Track 1', lang: 'l1', isDefault: true },
-      { name: 'Track 2', lang: 'l2', isDefault: false },
-    ]);
-  });
-
-  it('ignores non-audio media and dedupes renditions repeated per quality tier', () => {
-    const m = [
-      '#EXT-X-MEDIA:TYPE=SUBTITLES,NAME="Track 9",LANGUAGE="l9"',
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="lo",NAME="Track 1",LANGUAGE="l1"',
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="lo",NAME="Track 2",LANGUAGE="l2"',
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="hi",NAME="Track 1",LANGUAGE="l1"',
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="hi",NAME="Track 2",LANGUAGE="l2"',
-    ].join('\n');
-    expect(parseAudioRenditions(m).map(r => r.name)).toEqual(['Track 1', 'Track 2']);
-  });
-
-  it('anchors attributes so LANGUAGE does not match ASSOC-LANGUAGE', () => {
-    const m = '#EXT-X-MEDIA:TYPE=AUDIO,NAME="Track 1",ASSOC-LANGUAGE="zz",LANGUAGE="l1"';
-    expect(parseAudioRenditions(m)[0].lang).toBe('l1');
-  });
-
-  it('returns [] when there are no audio renditions', () => {
-    expect(parseAudioRenditions('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8')).toEqual([]);
-  });
-});
-
-describe('mergeManifestNames', () => {
-  const opts = [
-    opt({ index: 0, name: '', lang: 'l1', isDefault: true, active: true }),
-    opt({ index: 1, name: '', lang: '' }),
-  ];
-
-  it('overlays names/langs by index when counts match', () => {
-    const merged = mergeManifestNames(opts, [
-      { name: 'Track 1', lang: 'l1', isDefault: true },
-      { name: 'Track 2', lang: 'l2', isDefault: false },
-    ]);
-    expect(merged.map(o => o.name)).toEqual(['Track 1', 'Track 2']);
-    expect(merged[1].lang).toBe('l2');
-    expect(merged[0].active).toBe(true); // native live state preserved
-  });
-
-  it('leaves options untouched when counts differ (collapsed native list)', () => {
-    expect(mergeManifestNames(opts, [{ name: 'Track 1', lang: 'l1', isDefault: true }])).toBe(opts);
-  });
-
-  it('keeps the native value when a manifest field is empty', () => {
-    const merged = mergeManifestNames(opts, [
-      { name: '', lang: '', isDefault: false },
-      { name: 'Track 2', lang: '', isDefault: false },
-    ]);
-    expect(merged[0].lang).toBe('l1'); // native lang kept
-  });
-});
-
-describe('mapLunaAudio', () => {
-  const rendition = (name: string, lang: string) => ({ name, lang, isDefault: false });
-
-  it('pairs by language, in order among same-language renditions', () => {
-    const manifest = [rendition('Track 1', 'l1'), rendition('Track 2', 'l2'), rendition('Track 3', 'l1')];
-    expect(mapLunaAudio([{ language: 'l2' }, { language: 'l1' }, { language: 'l1' }], manifest)).toEqual({
-      renditions: [manifest[1], manifest[0], manifest[2]],
-      naming: 'manifest',
-    });
-  });
-
-  it('folds a 3-letter UMS code onto the manifest\'s 2-letter one', () => {
-    const manifest = [rendition('Track 1', 'de'), rendition('Track 2', '')];
-    expect(mapLunaAudio([{ language: 'ger' }, { language: 'und' }], manifest).naming).toBe('manifest');
-  });
-
-  it('pairs by position when UMS lists no languages', () => {
-    const manifest = [rendition('Track 1', 'l1'), rendition('Track 2', 'l2')];
-    expect(mapLunaAudio([{ language: '' }, { language: '' }], manifest)).toEqual({
-      renditions: manifest,
-      naming: 'order',
-    });
-    expect(mapLunaAudio([{ language: '' }], manifest).naming).toBe('count_mismatch');
-    expect(mapLunaAudio([{ language: 'l2' }, { language: '' }], manifest).naming).toBe('lang_mismatch');
-  });
-
-  it('gives up when the lists cannot pair one-to-one', () => {
-    expect(mapLunaAudio([{ language: 'l1' }], []).naming).toBe('no_manifest');
-    expect(mapLunaAudio([{ language: 'l1' }], [rendition('Track 1', 'l1'), rendition('Track 2', 'l2')]))
-      .toEqual({ renditions: null, naming: 'count_mismatch' });
-    expect(mapLunaAudio([{ language: 'l1' }, { language: 'l1' }],
-      [rendition('Track 1', 'l1'), rendition('Track 2', 'l2')]).naming).toBe('lang_mismatch');
   });
 });

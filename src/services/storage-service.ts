@@ -1,6 +1,6 @@
 import { CONFIG } from '../config';
 import { DEFAULT_THEME, DEFAULT_OVERLAY, DEFAULT_TEXT_SIZE, isValidTextSize, type OverlayStyle, type TextSize } from '../config/themes';
-import type { AudioPref, CatalogMark, CatalogMarkKind, CatchupProgressEntry, Channel, ChannelCustomization, ChannelCycleMode, HeaderPlayback, LastChannel, ManualEpgSource, ParentalControlConfig, ParentalPinThrottle, PlaylistEntry, RecentlyWatchedLiveEntry, Reminder, ResumeEntry, ResumeKind, SubtitlePref, TzMode, WatchlistEntry, WatchlistKind, XtreamLiveCategorySnapshot } from '../types';
+import type { AudioPref, CatalogMark, CatalogMarkKind, CatchupProgressEntry, Channel, ChannelCustomization, ChannelCycleMode, LastChannel, ManualEpgSource, ParentalControlConfig, ParentalPinThrottle, PlaylistEntry, RecentlyWatchedLiveEntry, Reminder, ResumeEntry, ResumeKind, SubtitlePref, TzMode, WatchlistEntry, WatchlistKind, XtreamLiveCategorySnapshot } from '../types';
 import type { OnlineSubtitleConfig, PickedOnlineSub } from './subtitle-search/types';
 import { channelKey, legacyChannelKey } from '../utils/channel';
 import { genPlaylistId } from '../utils/playlist';
@@ -714,11 +714,8 @@ export const StorageService = {
     await migrateLegacyStreamMimeCache();
   },
 
-  // Keeps the aspect flag: the TV keeps the ratio the app set through a reset.
   clearAll(): void {
-    const aspectDirty = this.getAspectDirty();
     localStorage.clear();
-    if (aspectDirty) this.setAspectDirty(true);
   },
 
   async clearUserData(): Promise<void> {
@@ -1160,25 +1157,6 @@ export const StorageService = {
     set('fav_stream_keyed', true);
   },
 
-  // The user agent whose Luna answered it has no window lookup.
-  getLunaWindowUnsupported(): string | null {
-    const value = get<unknown>('luna_window_unsupported', null);
-    return typeof value === 'string' ? value : null;
-  },
-  setLunaWindowUnsupported(userAgent: string): void {
-    set('luna_window_unsupported', userAgent);
-  },
-
-  getHeaderPlayback(): HeaderPlayback {
-    const mode = get<unknown>('header_playback', 'luna');
-    return mode === 'off' || mode === 'proxy' ? mode : 'luna';
-  },
-  setHeaderPlayback(mode: HeaderPlayback): void {
-    // A new setting gives Media service's window lookup another try.
-    if (mode !== this.getHeaderPlayback()) remove('luna_window_unsupported');
-    set('header_playback', mode);
-  },
-
   getAutoPlay(): boolean {
     return get<boolean>('auto_play', false);
   },
@@ -1375,15 +1353,6 @@ export const StorageService = {
     const all = get<Record<string, number>>('skip_intros', {});
     all[key] = seconds;
     set('skip_intros', all);
-  },
-
-  // The app left a non-original TV aspect ratio that it has not restored.
-  getAspectDirty(): boolean {
-    return get<boolean>('aspect_dirty', false) === true;
-  },
-  setAspectDirty(dirty: boolean): void {
-    if (dirty) set('aspect_dirty', true);
-    else remove('aspect_dirty');
   },
 
   // 'device' = the device's timezone (default), 'feed' = the EPG feed's timezone.

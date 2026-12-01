@@ -1,8 +1,9 @@
 # Tizen device notes
-
-Facts measured on a real Samsung TV. Every entry is signed and dated.
-When a note confirms or corrects a **(verify)** item elsewhere, update that
-doc too and say so here.
+> **Port notes.** Written while the repository still had an LG webOS target.
+> "webOS" here means the original project this app was ported from; that
+> target and its code are gone. Commands and paths in [README.md](../../README.md)
+> and [AGENTS.md](../../AGENTS.md) are current; this page may describe the plan
+> as it was.
 
 Use synthetic identifiers. Never record a DUID, serial number, IP address,
 account, or certificate detail. The model year and Tizen version are
@@ -88,7 +89,7 @@ Working commands on the TV emulator with a Samsung certificate profile
 tz emul launch -n T-samsung-10.0-x86_64    # then wait for `sdb devices`
 cd dist-tizen && tz pack                   # signs with the active profile
 tz install -p Debug/dist-tizen.wgt
-tz run -p LennyIptv1                       # the PACKAGE id, not the app id
+tz run -p TizenIptv1                       # the PACKAGE id, not the app id
 ```
 
 - Result: the hello app and the real `dist-tizen` build both install and

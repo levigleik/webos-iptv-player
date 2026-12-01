@@ -1,5 +1,3 @@
-import './polyfills';
-import './engine-quirks';
 import { CONFIG } from './config';
 import { KeyHandler } from './navigation/key-handler';
 import { PlaylistService } from './services/playlist-service';
@@ -13,7 +11,6 @@ import {
   dropRetiredSearchIndexes,
   flushCacheWrites,
 } from './services/idb-cache';
-import { SetupClient } from './services/setup-client';
 import { SearchIndexPrewarmer } from './services/search-index-store';
 import { CATALOG_STORE } from './services/idb-schema';
 import type { SearchPrewarmSource } from './workers/tasks';
@@ -104,9 +101,6 @@ class App {
   private movies!: Movies;
   private series!: Series;
   private lastSearchQuery = '';
-  private enterChannelsAfterUploadSync = false;
-  private remindersInitialized = false;
-  private deviceSetupSync = Promise.resolve();
   private playlistRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   private playlistRefreshIntervalMs: number | null | undefined;
   private playlistRefreshPromise: Promise<void> | null = null;
@@ -472,8 +466,7 @@ class App {
     this.initSidebarTrigger();
 
     done();
-    this.enterChannelsAfterUploadSync = StorageService.getPlaylists().length === 0;
-    this.bindBundledServiceLifecycle();
+    this.bindBackgroundFlush();
     this.bindReminderLifecycle();
     // Register a retail-safe callback immediately. If Developer Mode is
     // detected below, the same named activities are replaced with alerts.
@@ -483,43 +476,15 @@ class App {
     await this.loadData(false, !ReminderService.launchesChannel(this.coldLaunchParams()), true);
     // Cold launch from a "Watch now" alert: channels are loaded now, so tune.
     this.handleLaunchParams(this.coldLaunchParams());
-    // Spawning the service process can synchronously stall Luna on a cold TV.
-    // Keep LAN setup off the critical path so cached channels render first.
-    const bundledServiceReady = this.startBundledService();
-    void bundledServiceReady
-      .then((started) => started ? this.finishBundledServiceInit() : undefined)
-      .catch(err => log.error('Bundled service initialization failed:', err));
   }
 
-  /**
-   * Tie the bundled service's lifetime to the app's foreground state. The
-   * service holds an open LAN HTTP port and a Luna keepAlive activity, so we
-   * stop it when the app is backgrounded (visibility → hidden) so neither
-   * the port nor the service process lingers across the rest of webOS. On
-   * visibility → visible we restart it and resubscribe.
-   *
-   * visibilitychange is reliable on this firmware (verified empirically; the
-   * Player module's suspend/resume listens to the same event).
-   */
-  private bindBundledServiceLifecycle(): void {
+  // Backgrounding may be the last chance to save what the user changed.
+  private bindBackgroundFlush(): void {
     let lastVisibility = document.visibilityState;
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === lastVisibility) return;
       lastVisibility = document.visibilityState;
-      if (document.visibilityState === 'hidden') {
-        void this.flushUserData('background');
-        log.info('App backgrounded — stopping bundled service');
-        this.stopBundledService();
-      } else if (document.visibilityState === 'visible') {
-        if (platform.service.starting) {
-          log.info('App foregrounded while bundled service start is pending');
-          return;
-        }
-        log.info('App foregrounded — restarting bundled service');
-        void this.startBundledService()
-          .then((started) => started ? this.finishBundledServiceInit() : undefined)
-          .catch(err => log.error('Bundled service restart failed:', err));
-      }
+      if (document.visibilityState === 'hidden') void this.flushUserData('background');
     });
   }
 
@@ -568,81 +533,7 @@ class App {
       showToast(t('app.saveFailed'));
       return;
     }
-    this.stopBundledService();
     platform.lifecycle.exit();
-  }
-
-  private stopBundledService(): void {
-    if (platform.capabilities.bundledService) platform.service.stop();
-  }
-
-  private async startBundledService(): Promise<boolean> {
-    if (!platform.capabilities.bundledService) return false;
-    return platform.service.start(() => {
-      void this.finishBundledServiceInit()
-        .catch(err => log.error('Late bundled service initialization failed:', err));
-    });
-  }
-
-  private async finishBundledServiceInit(): Promise<void> {
-    if (document.visibilityState === 'hidden') return;
-    this.subscribeToServiceEvents();
-    if (!this.remindersInitialized) {
-      const initialized = await this.queryDevMode();
-      ReminderService.reschedulePending();
-      this.remindersInitialized = initialized;
-    }
-    await this.queueDeviceSetupSync();
-    void SetupClient.publishState();
-    await this.settings.refreshSetupInfo();
-    await this.settings.refreshUploads();
-    await this.loadChannelsAfterFirstUpload();
-  }
-
-  private queueDeviceSetupSync(): Promise<void> {
-    this.deviceSetupSync = this.deviceSetupSync
-      .then(async () => {
-        if (await SetupClient.applyPendingActions()) {
-          await this.onSettingsSaved('reload');
-        }
-      })
-      .catch(err => log.error('Device setup sync failed:', err));
-    return this.deviceSetupSync;
-  }
-
-  private async loadChannelsAfterFirstUpload(): Promise<void> {
-    if (this.enterChannelsAfterUploadSync &&
-        StorageService.getPlaylists().length > 0) {
-      this.enterChannelsAfterUploadSync = false;
-      await this.loadData();
-    }
-  }
-
-  // In dev mode reminders fire an interactive system alert instead of the
-  // passive toast + in-app prompt.
-  private async queryDevMode(): Promise<boolean> {
-    ReminderService.setDevMode(false);
-    return platform.service.queryDevMode((dev, late) => {
-      ReminderService.setDevMode(dev);
-      if (late) {
-        this.remindersInitialized = true;
-        ReminderService.reschedulePending();
-      }
-    });
-  }
-
-  // Upload changes refresh the managed upload list; phone setup changes
-  // consume the queued Playlist, Xtream, or EPG action and reload channels.
-  private subscribeToServiceEvents(): void {
-    platform.service.subscribeEvents((event) => {
-      if (event === 'setup-changed') {
-        void this.queueDeviceSetupSync();
-        return;
-      }
-      void this.settings.refreshUploads()
-        .then(() => this.loadChannelsAfterFirstUpload())
-        .catch(err => log.error('Upload event refresh failed:', err));
-    });
   }
 
   /**
@@ -1665,9 +1556,6 @@ class App {
 
   private scanReminders(): void {
     ReminderService.prune();
-    // Dev mode: the interactive system alert is the single notification path,
-    // so skip the in-app prompt (prune still runs to clean up ended reminders).
-    if (ReminderService.devMode) return;
     this.showNextReminder();
   }
 
@@ -2087,10 +1975,6 @@ class App {
       }
       this.tabBar.setGuideTab(StorageService.getShowGuideTab());
       this.tabBar.setTabOrder(StorageService.getTabOrder());
-      // Republish on 'apply' too: subtitle credentials and other display-only
-      // settings never reach the phone page otherwise. Advisory, so it never
-      // holds up closing Settings.
-      void SetupClient.publishState();
     }
     if (action === 'reload') {
       this.search.invalidateCatalog();

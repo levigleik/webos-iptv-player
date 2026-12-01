@@ -11,7 +11,6 @@
     "outDir": "dist/js",
     "rootDir": "src",
     "baseUrl": ".",
-    "paths": { "@platform/impl": ["./src/platform/webos/index.ts"] },
     "declaration": false,
     "esModuleInterop": true,
     "skipLibCheck": true,

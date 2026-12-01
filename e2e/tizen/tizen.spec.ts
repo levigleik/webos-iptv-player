@@ -18,10 +18,10 @@ test('registers the remote keys at boot', async ({ page }) => {
   ]));
 });
 
-test('names the app without webOS branding', async ({ page }) => {
+test('names the app', async ({ page }) => {
   await page.goto('/');
-  await expect(page).toHaveTitle('IPTV Player');
-  await expect(page.locator('.tab-bar-title')).toHaveText('IPTV Player');
+  await expect(page).toHaveTitle('Tizen Open IPTV');
+  await expect(page.locator('.tab-bar-title')).toHaveText('Tizen Open IPTV');
 });
 
 test('Settings hides the blocks that need the bundled service', async ({ page }) => {

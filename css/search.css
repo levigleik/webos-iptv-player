@@ -134,9 +134,7 @@
 
 /* Recent searches: a translucent panel hung from the empty search box over
    a dimmed view. The scrim stops below the box, which stays live.
-   Margins instead of flex `gap` so wrapped rows keep their spacing on
-   gap-less engines; legacy-webos-overrides.css makes the panel opaque where
-   backdrop-filter is missing. */
+   Margins instead of flex `gap` so wrapped rows keep their spacing. */
 .search-history-scrim {
   position: fixed;
   top: 96px;

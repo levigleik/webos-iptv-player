@@ -57,12 +57,7 @@ function indexOfChannelKey(channels: Channel[], chKey: string): number {
 }
 
 class ReminderServiceImpl {
-  private _devMode = false;
   private scheduledConcealed = new Map<string, boolean>();
-
-  setDevMode(v: boolean): void { this._devMode = v; }
-
-  get devMode(): boolean { return this._devMode; }
 
   list(): Reminder[] {
     return StorageService.getReminders();
@@ -249,7 +244,7 @@ class ReminderServiceImpl {
   }
 
   // Parse a reminderChannelKey out of a launch param (JSON string on cold
-  // launch, object on webOSRelaunch) and resolve it to a channel index (-1 if
+  // launch, object on a relaunch) and resolve it to a channel index (-1 if
   // absent, malformed, or the channel is gone).
   resolveLaunchChannel(rawLaunchParams: unknown): number {
     const key = parseReminderChannelKey(rawLaunchParams);
@@ -314,7 +309,6 @@ class ReminderServiceImpl {
       startMs: reminder.startMs,
       channelKey: reminder.channelKey,
       concealed,
-      devMode: this._devMode,
       title: concealed ? '' : truncate(reminder.title, CONFIG.REMINDER.TITLE_MAX),
       channelName: concealed ? '' : truncate(reminder.channelName, CONFIG.REMINDER.CHANNEL_MAX),
     });

@@ -107,10 +107,10 @@ test('a Continue Watching series opens its detail on Resume, and Back returns th
   await expect(resume).toContainText('S1 E1');
   await page.keyboard.press('Enter');
   await expect(page.locator('#view-player')).toBeVisible();
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await expect(view.locator('.series-detail')).toBeVisible();
   await expect(resume).toHaveClass(/focused/);
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await expect(tile).toHaveClass(/focused/);
 });
 
@@ -388,9 +388,9 @@ test('browse Series, open a detail, and play an episode', async ({ page }) => {
     .evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
   await page.keyboard.press('Enter');
   await expect(page.locator('#view-player')).toBeVisible();
-  // Back key (CONFIG.KEYS.BACK = 461; Backspace is unmapped); dispatch a raw
+  // Back key (Tizen Back = 10009; Backspace is unmapped); dispatch a raw
   // keydown like the other specs do.
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await expect(page.locator('#view-series')).toBeVisible();
   // The detail survives the player round-trip (Series isn't re-rendered on return).
   await expect(page.locator('#view-series .episode-row[data-episode-id="10"]')).toContainText('Episode One');
@@ -415,13 +415,13 @@ test('Back walks Series detail -> browse -> Live instead of ejecting', async ({ 
   await expect(page.locator('#view-series .series-season-btn[data-season="1"]')).toContainText('Season 1');
 
   // First Back steps detail -> browse: still inside Series, not ejected to Live.
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await expect(page.locator('#view-series')).toBeVisible();
   await expect(page.locator('#view-series .catalog-rail-title')).toContainText('Cat A');
   await expect(page.locator('#view-channels')).toBeHidden();
 
   // Second Back from the browse top level returns to Live.
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await liveLoaded(page);
 });
 

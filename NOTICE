@@ -1,0 +1,34 @@
+Tizen Open IPTV
+===============
+
+This project is a port, with improvements, of "webOS IPTV Player" by
+lennylxx. It is not a new project: the application, its architecture, and
+most of its code come from the original.
+
+Original work
+-------------
+webOS IPTV Player
+https://github.com/lennylxx/webos-iptv-player
+Copyright 2026 lennylxx
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Changes in this port
+--------------------
+This port modifies the original in the following ways. Every changed file
+is also recorded in the git history, which keeps the original's commits.
+
+- Targets Samsung Tizen TVs (Tizen 7.0 and newer) only. The LG webOS
+  target, its bundled Node.js service, and its Chromium 53 compatibility
+  layer were removed.
+- Adds the Tizen platform layer (remote keys, app lifecycle, screen saver,
+  packaging as a signed .wgt).
+- Changes how Xtream Search loads catalogs so it stays fast on TVs with
+  little memory.
+- Adds a per-account Program Guide switch and a Hide Arabic titles filter.
+
+Copyright for these changes is held by their authors, under the same
+Apache License, Version 2.0. The original copyright notices are kept.
+
+The name "webOS IPTV Player" and the original author's name are used here
+only to state where this work comes from. They do not mean that the
+original author endorses this port.

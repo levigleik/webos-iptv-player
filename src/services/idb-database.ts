@@ -110,7 +110,7 @@ export function openPersistenceDb(): Promise<IDBDatabase | null> {
         dbPromise = null;
       };
       // The browser can close a connection on its own — e.g. suspending an
-      // open connection when webOS backgrounds the app. Without this, every
+      // open connection when the TV backgrounds the app. Without this, every
       // read/write after that keeps reusing the dead connection and fails
       // with "The database connection is closing" until the app relaunches.
       // Clearing the cache here lets the next call reconnect instead.

@@ -212,9 +212,8 @@ export interface PlaylistEntry {
   /** For 'xtream' entries this is the normalized portal base (`http://host:port`);
    *  the get.php/xmltv.php URLs are derived from it + credentials at load time. */
   url: string;
-  /** 'upload' entries are auto-managed by the local bundled service; 'xtream' is an
-   *  Xtream Codes account; absent/'url' are user-entered M3U URLs. */
-  source?: 'upload' | 'url' | 'xtream';
+  /** 'xtream' is an Xtream Codes account; absent/'url' are user-entered M3U URLs. */
+  source?: 'url' | 'xtream';
   /** False temporarily removes this source from every content surface without
    *  deleting its configuration or user data. Missing/true means enabled. */
   enabled?: boolean;
@@ -225,10 +224,6 @@ export interface PlaylistEntry {
     liveOutput?: import('./utils/xtream-url').XtreamLiveOutputPreference;
     liveCategories?: XtreamLiveCategoryFilter;
   };
-  /** Channel count, populated for 'upload' entries by reconcile() from UploadMeta. */
-  count?: number;
-  /** When an 'upload' entry's file was last written; a re-upload changes it. */
-  revision?: number;
 }
 
 /** A per-channel display customization, keyed by `channelKey(ch)`. */
@@ -398,11 +393,6 @@ export interface ChannelScope {
  *  the default) or stays within the launch scope above ('active'). */
 export type ChannelCycleMode = 'global' | 'active';
 
-/** How a channel whose playlist sets HTTP headers sends them: 'luna' through
- *  the media service, 'proxy' through the bundled service's loopback proxy,
- *  and 'off' plays it on the video element without them. */
-export type HeaderPlayback = 'off' | 'luna' | 'proxy';
-
 export type NavDirection = 'up' | 'down' | 'left' | 'right';
 
 /** What Search looks through: movies and series from the menu or Home, one
@@ -429,7 +419,7 @@ export interface AudioTrackOption {
   index: number;
   label: string;
   active: boolean;
-  /** False = shown but not switchable — a same-language rendition webOS collapsed
+  /** False = shown but not switchable — a same-language rendition the TV collapsed
    *  out of the native list. Defaults to switchable when absent. */
   available?: boolean;
 }
@@ -448,13 +438,6 @@ export interface AudioOption {
 export interface AudioPref {
   name: string;
   lang: string;
-}
-
-/** An audio rendition declared in an HLS master playlist (EXT-X-MEDIA:TYPE=AUDIO). */
-export interface ManifestAudio {
-  name: string;
-  lang: string;
-  isDefault: boolean;
 }
 
 /** A selectable subtitle track for the picker. `index` -1 is the synthetic "Off"
@@ -495,34 +478,6 @@ export interface DashSubtitleSegment {
   start: number;
   duration: number;
   range?: string;
-}
-
-export interface DashSubtitleSource {
-  kind: 'webvtt' | 'native';
-  url?: string;
-  segments?: DashSubtitleSegment[];
-  // A dynamic MPD lists these segments itself, so only a re-read MPD has new ones.
-  needsManifestRefresh?: true;
-}
-
-/** A subtitle rendition declared by an HLS master or DASH MPD. */
-export interface ManifestSubtitle {
-  name: string;
-  lang: string;
-  isDefault: boolean;
-  isForced: boolean;
-  dash?: DashSubtitleSource;
-}
-
-/** An in-band closed-caption track declared in an HLS master
- *  (EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS) — CEA-608 (INSTREAM-ID CC1-4) or
- *  CEA-708 (SERVICE1-63). These ride inside the video ES; webOS draws them via
- *  the native compositor (setSubtitleEnable), never as a textTrack. */
-export interface ManifestClosedCaption {
-  name: string;
-  lang: string;
-  instreamId: string;
-  isDefault: boolean;
 }
 
 // --- Xtream Codes catalog (Movies & Series).

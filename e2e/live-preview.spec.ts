@@ -45,6 +45,8 @@ interface MediaProbe {
   loads: number;
   pauses: number;
   plays: number;
+  /** The stream the pipeline last started loading; empty once it was torn down. */
+  stream: string;
 }
 type ProbeWindow = Window & { previewProbe: MediaProbe };
 
@@ -71,8 +73,21 @@ async function setup(
       if (enabled !== undefined) localStorage.setItem('iptv_live_preview', JSON.stringify(enabled));
       sessionStorage.setItem('preview-seeded', 'true');
     }
-    const probe: MediaProbe = { video: null, loads: 0, pauses: 0, plays: 0 };
+    const probe: MediaProbe = { video: null, loads: 0, pauses: 0, plays: 0, stream: '' };
     (window as unknown as ProbeWindow).previewProbe = probe;
+    // The pipeline probes a stream's content type first, so the fetch names the
+    // stream a load started; tearing the engine down clears the element's src.
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (/\.m3u8(?:$|\?)/.test(url) && !/playlist/.test(url)) probe.stream = url;
+      return nativeFetch(input, init);
+    };
+    const nativeRemove = Element.prototype.removeAttribute;
+    Element.prototype.removeAttribute = function (name: string) {
+      if (name === 'src' && this instanceof HTMLMediaElement) probe.stream = '';
+      return nativeRemove.call(this, name);
+    };
     const proto = HTMLMediaElement.prototype;
     const nativeLoad = proto.load;
     const nativePause = proto.pause;
@@ -99,10 +114,7 @@ async function setup(
       return Promise.resolve();
     };
     if (!stub) return;
-    Object.defineProperty(navigator, 'userAgent', {
-      configurable: true, value: 'Web0S Chrome/53.0',
-    });
-    Object.defineProperty(proto, 'readyState', { configurable: true, get: () => 4 });
+        Object.defineProperty(proto, 'readyState', { configurable: true, get: () => 4 });
     Object.defineProperty(proto, 'paused', { configurable: true, get: () => paused });
     // Native Chromium cannot decode the synthetic HLS source; keep its DOM/source real.
     document.addEventListener('error', event => {
@@ -129,7 +141,7 @@ async function snapshot(page: Page) {
     return {
       sameNode: probe.video === video,
       src: video.getAttribute('src'),
-      source: video.querySelector('source')?.getAttribute('src') || '',
+      source: probe.stream,
       loads: probe.loads,
       pauses: probe.pauses,
       plays: probe.plays,
@@ -255,10 +267,7 @@ test('Back from full screen focuses the channel changed in the player', async ({
   ));
 
   await page.keyboard.press('ArrowUp');
-  await expect(page.locator('#video-player source')).toHaveAttribute(
-    'src',
-    'http://host/ch2.m3u8',
-  );
+  await expect.poll(() => snapshot(page).then(state => state.source)).toBe('http://host/ch2.m3u8');
   await page.keyboard.press('Escape');
 
   await expect(page.locator(PANEL)).toBeVisible();
@@ -327,7 +336,7 @@ test('late manifest results from an old selection cannot replace the active prev
 
   await expect(page.locator(`${PANEL} .live-preview-channel`)).toHaveText('ch2');
   await expect(page.locator(`${PANEL} .live-preview-title`)).toHaveText('Program B');
-  await expect(page.locator('#video-player source')).toHaveAttribute('src', 'http://host/ch2.m3u8');
+  await expect.poll(() => snapshot(page).then(state => state.source)).toBe('http://host/ch2.m3u8');
 });
 
 test('Back stops the active preview from the list and preview controls', async ({ page }) => {
@@ -378,10 +387,7 @@ test('committed numeric channel entry opens full screen directly', async ({ page
   await expect(page.locator('.number-entry')).not.toHaveClass(/visible/);
   await expect(page.locator('#view-player')).toBeVisible();
   await expect(page.locator(PANEL)).toBeHidden();
-  await expect(page.locator('#video-player source')).toHaveAttribute(
-    'src',
-    'http://host/ch2.m3u8',
-  );
+  await expect.poll(() => snapshot(page).then(state => state.source)).toBe('http://host/ch2.m3u8');
 });
 
 test('numeric channel entry during a preview opens full screen', async ({ page }) => {
@@ -390,10 +396,7 @@ test('numeric channel entry during a preview opens full screen', async ({ page }
   await page.keyboard.press('2');
   await expect(page.locator('#view-player')).toBeVisible();
   await expect(page.locator(PANEL)).toBeHidden();
-  await expect(page.locator('#video-player source')).toHaveAttribute(
-    'src',
-    'http://host/ch2.m3u8',
-  );
+  await expect.poll(() => snapshot(page).then(state => state.source)).toBe('http://host/ch2.m3u8');
 });
 
 test('D-pad enters controls and returns to the selected row without stopping', async ({ page }) => {

@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import {
   PLAYLIST_URL, test, expect, enterTab, enterLiveSearch, routeLiveManifest, routePlaylist, seedPlaylist, type Page,
 } from './helpers';
+import { installFakeTizen, launchTizenWith } from './tizen/fake-tizen';
 
 // A large playlist shows its first channels while the rest still downloads,
 // and the remote works on them from the start.
@@ -262,20 +263,16 @@ test('a list that starts over under an early auto-play marks nothing as playing'
 });
 
 test('a reminder launch tunes its channel instead of an early auto-play', async ({ page }) => {
+  await installFakeTizen(page);
   const playlist = await serveHeldPlaylist();
   try {
     await playChannelFive(page, playlist);
-    await page.addInitScript(() => {
-      const params = sessionStorage.getItem('launchParams');
-      if (params) (window as unknown as { PalmSystem: object }).PalmSystem = { launchParams: params };
-    });
     const reminderKey = await page.evaluate(() =>
       (JSON.parse(localStorage.getItem('iptv_last_channel')!) as { key: string }).key);
     await page.keyboard.press('ArrowUp');
     await expect(page.locator('.osd-channel-name')).not.toHaveText('Channel 5');
     await setPlaylists(page, [`${playlist.url}?v=2`]);
-    await page.evaluate((key) =>
-      sessionStorage.setItem('launchParams', JSON.stringify({ reminderChannelKey: key })), reminderKey);
+    await launchTizenWith(page, { reminderChannelKey: reminderKey });
     // Only what the relaunched page tunes; the old one refreshes its stream until it goes.
     const tuned: string[] = [];
     let relaunched = false;

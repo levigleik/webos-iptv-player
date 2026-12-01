@@ -49,6 +49,4 @@ export const keys: PlatformKeys = {
   register,
   isBack: (e) => e.keyCode === BACK,
   actionFor: (e) => EXTRA_ACTIONS[e.keyCode],
-  isCursorShow: () => false,
-  isCursorHide: () => false,
 };

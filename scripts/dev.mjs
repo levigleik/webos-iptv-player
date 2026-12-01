@@ -7,19 +7,17 @@ import { createServer } from 'node:http';
 import { watch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, extname } from 'node:path';
-import { LEGACY_HEADER, readLegacyAsset } from './chromium-53-simulation.mjs';
 
 const PORT = Number(process.env.PREVIEW_PORT) || 3000;
-const DIR = 'dist';
+const DIR = 'dist-preview';
 const WATCHED = [
   { path: 'src', recursive: true },
   { path: 'css', recursive: true },
-  { path: 'resources', recursive: true },
   { path: 'assets', recursive: true },
   { path: 'index.html', recursive: false },
 ];
-// The build rewrites the legacy stylesheet itself; tests never reach the bundle.
-const IGNORED = /(legacy-webos-base\.css|\.test\.ts)$/;
+// Tests never reach the bundle.
+const IGNORED = /\.test\.ts$/;
 
 const MIME = {
   '.css': 'text/css',
@@ -118,15 +116,11 @@ createServer(async (req, res) => {
   const file = join(DIR, pathname === '/' ? '/index.html' : pathname);
   try {
     const ext = extname(file);
-    // Like serve.mjs, so E2E runs that reuse this server still get the
-    // webOS 4 simulation; those pages skip the reload client.
-    const legacy = req.headers[LEGACY_HEADER] === '1';
-    let data = legacy ? await readLegacyAsset(file, pathname) : await readFile(file);
-    if (ext === '.html' && !legacy) data = data.toString('utf8').replace('</body>', `${RELOAD_CLIENT}</body>`);
+    let data = await readFile(file);
+    if (ext === '.html') data = data.toString('utf8').replace('</body>', `${RELOAD_CLIENT}</body>`);
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': 'no-store',
-      Vary: LEGACY_HEADER,
     });
     res.end(data);
   } catch {

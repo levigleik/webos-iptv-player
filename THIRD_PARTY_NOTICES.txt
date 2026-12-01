@@ -1,7 +1,9 @@
 Third-party software and artwork
 ===============================
 
-webOS IPTV Player is licensed under Apache-2.0; see LICENSE.
+Tizen Open IPTV is licensed under Apache-2.0; see LICENSE and NOTICE.
+It is a port of webOS IPTV Player by lennylxx (https://github.com/lennylxx/webos-iptv-player,
+Apache-2.0), whose copyright notice is kept in LICENSE.
 Third-party components retain their own copyrights and licenses.
 The following notices and the referenced licenses directory accompany the
 application distribution. Installed npm package versions are appended at build
@@ -52,13 +54,6 @@ iso-639-2: https://github.com/wooorm/iso-639-2
 Copyright (c) 2014 Titus Wormer; MIT.
   licenses/iso-639-2.txt
 The latter package identifies the Library of Congress as its data source.
-
-QR code generation
-------------------
-qrcode-generator: https://github.com/kazuhikoarase/qrcode-generator
-Copyright (c) 2009 Kazuhiko Arase; MIT.
-  licenses/qrcode-generator.txt
-The word "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
 
 Twemoji artwork
 ---------------

@@ -40,7 +40,7 @@ function parserFor(url: string): Parser | null {
 async function readCappedPrefix(res: Response, maxBytes: number): Promise<Uint8Array> {
   const reader = res.body?.getReader();
   if (!reader) {
-    // No streaming body available (shouldn't happen on webOS/preview) — fall
+    // No streaming body available (shouldn't happen on a TV or in the preview) — fall
     // back to buffering, still clamped to the cap.
     const buf = new Uint8Array(await res.arrayBuffer());
     return buf.length > maxBytes ? buf.subarray(0, maxBytes) : buf;

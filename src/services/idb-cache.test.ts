@@ -84,7 +84,7 @@ const channel = (id: string): Channel => ({
   catchupDays: 0,
 });
 
-// The webkitTemporaryStorage quota measured on the webOS 4 emulator.
+// The webkitTemporaryStorage quota measured on an older TV.
 const EMULATOR_QUOTA = 8_547_530;
 const STANDARD_QUOTA = 768 * 1024 * 1024;
 type QuotaQuery = (success: (usage: number, quota: number) => void, error: () => void) => void;
@@ -130,7 +130,7 @@ describe('idb-cache', () => {
     const bigChannel = (bytes: number): Channel => ({ ...channel('ch1'), name: 'x'.repeat(bytes) });
 
     it('keeps a channel list and both search catalogs in a 48 MB quota', async () => {
-      // webOS 5: the reported usage still counts records deleted before it.
+      // An older TV: the reported usage still counts records deleted before it.
       stubNavigator('storage', { estimate: async () => ({ usage: 40 * MiB, quota: 48 * MiB }) });
       await setCachedPlaylist([bigChannel(20 * MiB)]);
       await setCachedCatalog('x1|vod_all', ['x'.repeat(20 * MiB)]);

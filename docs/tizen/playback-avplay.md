@@ -1,10 +1,9 @@
 # AVPlay engine (post-MVP)
-
-After the MVP ships on MSE, Tizen gets a native playback engine built on
-Samsung's AVPlay (`webapis.avplay`). It becomes the default on Tizen, and
-MSE becomes its fallback ([D-002](decisions.md#d-002)). This page is the
-design. [avplay-api.md](avplay-api.md) is the API reference it relies on.
-Phase 7 in [tasks.md](tasks.md#phase-7--avplay-engine) implements it.
+> **Port notes.** Written while the repository still had an LG webOS target.
+> "webOS" here means the original project this app was ported from; that
+> target and its code are gone. Commands and paths in [README.md](../../README.md)
+> and [AGENTS.md](../../AGENTS.md) are current; this page may describe the plan
+> as it was.
 
 ## Why AVPlay
 

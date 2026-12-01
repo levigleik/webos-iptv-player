@@ -55,7 +55,7 @@ const isOpen = () => !!document.querySelector('.tab-bar.tab-bar--open');
 describe('TabBar', () => {
   it('renders the app title and the full section set for an Xtream account', () => {
     expect(bar.shown).toBe(true);
-    expect(document.querySelector('.tab-bar-title')?.textContent).toBe('webOS IPTV Player');
+    expect(document.querySelector('.tab-bar-title')?.textContent).toBe('Tizen Open IPTV');
     expect(items()).toEqual(['Search', 'Home', 'Movies', 'Series', 'Live', 'Guide', 'Settings']);
     expect(focusedLabel()).toBe(null); // shown but not focused → no ring
     expect(isOpen()).toBe(false);

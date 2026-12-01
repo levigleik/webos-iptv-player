@@ -8,7 +8,6 @@ const CLASS = 'keyboard-nav';
 const listeners = new Set<(mode: Mode) => void>();
 const goneListeners = new Set<() => void>();
 let keyAfterPointer = false;
-let cursorHidden = false;
 
 function read(): Mode {
   return document.documentElement.classList.contains(CLASS) ? 'keys' : 'pointer';
@@ -31,7 +30,7 @@ export const InputMode = {
     return () => { listeners.delete(fn); };
   },
 
-  /** Call `fn` when the pointer leaves the window or webOS hides its cursor. */
+  /** Call `fn` when the pointer leaves the window. */
   onPointerGone(fn: () => void): () => void {
     goneListeners.add(fn);
     return () => { goneListeners.delete(fn); };
@@ -40,19 +39,13 @@ export const InputMode = {
 
 /** KeyHandler only: switch the mode and tell subscribers when it changed. */
 export function setInputMode(mode: Mode): void {
-  keyAfterPointer = mode === 'keys' && read() === 'pointer' && !cursorHidden;
-  if (mode === 'pointer') cursorHidden = false;
+  keyAfterPointer = mode === 'keys' && read() === 'pointer';
   if (read() === mode) return;
   document.documentElement.classList.toggle(CLASS, mode === 'keys');
   for (const fn of Array.from(listeners)) fn(mode);
 }
 
-/** KeyHandler only: the pointer left the window or its cursor hid. */
+/** KeyHandler only: the pointer left the window. */
 export function notifyPointerGone(): void {
   for (const fn of Array.from(goneListeners)) fn();
-}
-
-/** KeyHandler only: webOS hid or showed its cursor; the mode stays as it is. */
-export function setCursorHidden(hidden: boolean): void {
-  cursorHidden = hidden;
 }

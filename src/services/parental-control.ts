@@ -67,15 +67,9 @@ function parentSourceKey(parent: LiveGroupTarget | CatalogCategoryTarget): strin
 }
 
 // What a source plays; a change means new content the parent hasn't reviewed.
-// An Xtream password change keeps it, and so does an upload stored before
-// revisions were recorded.
+// An Xtream password change keeps it.
 function sourceContentChange(previous: PlaylistEntry, next: PlaylistEntry): string | null {
   if ((previous.source ?? 'url') !== (next.source ?? 'url')) return 'type';
-  if (next.source === 'upload') {
-    return previous.revision !== undefined && previous.revision !== next.revision
-      ? 'revision'
-      : null;
-  }
   if (previous.url !== next.url) return 'url';
   return previous.xtream?.username !== next.xtream?.username ? 'account' : null;
 }

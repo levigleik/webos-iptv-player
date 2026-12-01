@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://example.invalid/iptv" version="0.0.0" viewmodes="maximized">
-	<tizen:application id="LennyIptv1.Iptv" package="LennyIptv1" required_version="7.0"/>
+	<tizen:application id="TizenIptv1.Iptv" package="TizenIptv1" required_version="7.0"/>
 	<tizen:profile name="tv-samsung"/>
 	<content src="index.html"/>
 	<icon src="icon.png"/>
-	<name>IPTV</name>
+	<name>Tizen Open IPTV</name>
 	<access origin="*" subdomains="true"/>
 	<tizen:privilege name="http://tizen.org/privilege/internet"/>
 	<tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>

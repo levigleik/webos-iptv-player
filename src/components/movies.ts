@@ -12,7 +12,6 @@ import { CONFIG } from '../config';
 import { isVodConcealed, ParentalControlService } from '../services/parental-control';
 import { hiddenAsArabic } from '../utils/arabic-script';
 import {
-  alternativeVersions,
   collapseMovieVersions,
   latestMovieVersions,
   movieVersionName,
@@ -20,15 +19,12 @@ import {
   type MovieVersion,
   type VersionLabel,
 } from '../utils/movie-versions';
-import { vodMayStutter } from '../services/mp4-check';
 import { xtreamVodUrl } from '../utils/xtream-url';
 import { CatalogView, type CollectionKind, type CollectionEntry } from './catalog-view';
-import { CHECK_ICON, HIDE_ICON, PLAY_ICON, REMOVE_ICON, SHOW_ICON, WARNING_ICON, watchlistIcon } from './icons';
+import { CHECK_ICON, HIDE_ICON, PLAY_ICON, REMOVE_ICON, SHOW_ICON, watchlistIcon } from './icons';
 import { showToast } from './toast';
 import { t, tp } from '../i18n';
-import { createLogger } from '../utils/logger';
 
-const log = createLogger('Movies');
 // Enough skeleton posters to fill the "More like this" rail while it loads.
 const RELATED_PLACEHOLDER_TILES = 8;
 const VERSION_PLACEHOLDER_WIDTHS = [116, 152, 132];
@@ -53,18 +49,10 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
   // Every listed copy of a movie, by the copy that stands for it.
   private readonly copies = new Map<string, string[]>();
   private versionsController: AbortController | null = null;
-  // Copies of the movie on screen that the TV plays with stuttering video,
-  // by stream id: null when the check could not tell, missing until it ends.
-  private stutters: Record<string, boolean | null> = {};
   // The versions row is still loading, so whether the movie has one copy is unknown.
   private versionsPending = false;
   // Marks set on the detail before its Versions row loaded, for the copies it brings.
   private pendingMarks: Partial<Record<'watched' | 'hidden', boolean>> = {};
-  private stutterToken = 0;
-  // The viewer chose a copy, or one was already chosen for them.
-  private versionSettled = false;
-  // A copy started playing: no further copy is read from the provider while it streams.
-  private copyChecksHalted = false;
   // "More like this": one list per movie, kept while its versions switch.
   private related: VodItem[] = [];
   private relatedFor: string | null = null;
@@ -287,15 +275,10 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     if (!account || !this.requestSignal) return;
     this.openedFromWatchlist = fromWatchlist;
     this.currentVod = vod;
-    this.stutters = {};
-    this.versionSettled = false;
-    this.copyChecksHalted = false;
     this.resetRelated();
     this.relatedLoading = true;
-    const token = ++this.stutterToken;
     this.enterDetail();
-    void this.checkCopy(account, vod, token);
-    void this.loadVersions(account, vod, token);
+    void this.loadVersions(account, vod);
     await this.showVersion(account, vod);
   }
 
@@ -304,40 +287,8 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     const account = this.account;
     const version = this.versions.find(v => v.item.streamId === streamId);
     if (!account || !version || version.item.streamId === this.currentVod?.streamId) return;
-    this.versionSettled = true;
     this.currentVod = version.item;
     void this.showVersion(account, version.item);
-  }
-
-  private async checkCopy(account: PlaylistEntry, vod: VodItem, token: number): Promise<void> {
-    if (vod.streamId in this.stutters) return;
-    const stutters = await vodMayStutter(account.id, vod.streamId, this.vodUrl(vod));
-    if (token !== this.stutterToken) return;
-    this.stutters[vod.streamId] = stutters;
-    if (stutters && this.mode === 'detail') this.renderDetail();
-    this.preferSmoothCopy(account);
-  }
-
-  // A copy that stutters gives way to the closest one that plays smoothly,
-  // once that one is known and no closer copy is left unchecked. A copy the
-  // viewer has started keeps its place.
-  private preferSmoothCopy(account: PlaylistEntry): void {
-    const vod = this.currentVod;
-    if (this.versionSettled || !vod || this.stutters[vod.streamId] !== true) return;
-    if (StorageService.getResume(account.id, 'vod', vod.streamId)) return;
-    const current = this.versions.find(v => v.item.streamId === vod.streamId);
-    if (!current) return;
-    for (const option of alternativeVersions(current, this.versions)) {
-      const stutters = this.stutters[option.item.streamId];
-      if (stutters === undefined) return;
-      if (stutters !== false) continue;
-      this.versionSettled = true;
-      log.info('Smooth copy preferred', 'event=vod.version.preferred', `from=${vod.streamId}`,
-        `to=${option.item.streamId}`);
-      this.currentVod = option.item;
-      void this.showVersion(account, option.item);
-      return;
-    }
   }
 
   private async showVersion(account: PlaylistEntry, vod: VodItem): Promise<void> {
@@ -462,7 +413,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     this.pendingMarks = {};
   }
 
-  private async loadVersions(account: PlaylistEntry, vod: VodItem, token: number): Promise<void> {
+  private async loadVersions(account: PlaylistEntry, vod: VodItem): Promise<void> {
     this.resetVersions();
     const controller = new AbortController();
     this.versionsController = controller;
@@ -485,13 +436,6 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
       !(hideArabic && hiddenAsArabic(item.name)) && !(concealing && isVodConcealed(item))));
     this.applyPendingMarks(account, vod);
     if (this.mode === 'detail') this.renderDetail();
-    // The closest copies first, so a stuttering one gives way without waiting on the rest.
-    const current = this.versions.find(v => v.item.streamId === vod.streamId);
-    const order = current ? alternativeVersions(current, this.versions) : this.versions;
-    for (const version of order) {
-      if (token !== this.stutterToken || this.copyChecksHalted) return;
-      await this.checkCopy(account, version.item, token);
-    }
   }
 
   private applyPendingMarks(account: PlaylistEntry, vod: VodItem): void {
@@ -513,21 +457,6 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     `);
   }
 
-  // Explains the marks on the copies, or warns about the one copy there is.
-  private stutterNote(vod: VodItem): Safe | string {
-    if (!this.versions.length && this.versionsPending) return '';
-    const marked = this.versions.length
-      ? this.versions.some(v => this.stutters[v.item.streamId])
-      : this.stutters[vod.streamId] === true;
-    if (!marked) return '';
-    return html`
-      <p class="detail-versions-note">
-        <span class="detail-version-warning">${raw(WARNING_ICON)}</span>
-        <span>${t(this.versions.length ? 'catalog.versionsMayStutter' : 'catalog.movieMayStutter')}</span>
-      </p>
-    `;
-  }
-
   private versionText(label: VersionLabel): string {
     const parts = [label.video, label.subtitled ? t('catalog.versionSubtitled') : ''].filter(Boolean);
     return parts.length ? parts.join(' · ') : t('catalog.versionStandard');
@@ -537,10 +466,6 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     const vod = this.currentVod;
     const a = this.account;
     if (!vod || !a) return;
-    // The copy being played stays on the page, and the remaining checks stop
-    // rather than read from the provider while it streams.
-    this.versionSettled = true;
-    this.copyChecksHalted = true;
     const saved = StorageService.getResume(a.id, 'vod', vod.streamId);
     this.handlers.onPlayVod({
       url: this.vodUrl(vod),
@@ -649,13 +574,10 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
               ${this.versions.length ? this.versions.map(({ item, label }) => html`
                 <button class="series-season-btn ${item.streamId === vod.streamId ? 'active' : ''}"
                         data-focusable data-key="version:${item.streamId}"
-                        data-version="${item.streamId}">${this.versionText(label)}${
-                  this.stutters[item.streamId] ? html`<span class="detail-version-warning">${raw(WARNING_ICON)}</span>` : ''
-                }</button>
+                        data-version="${item.streamId}">${this.versionText(label)}</button>
               `) : this.versionPlaceholders()}
             </div>
           ` : ''}
-          ${this.stutterNote(vod)}
           ${this.related.length || this.relatedLoading ? html`
             <div class="catalog-rail detail-related" data-rail-key="related" data-nav-container
                  data-nav-enter="last-focused" ${raw(this.relatedLoading ? 'aria-busy="true"' : '')}>

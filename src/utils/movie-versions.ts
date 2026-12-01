@@ -134,19 +134,6 @@ export function mayBeVersionOf(name: string, title: string): boolean {
   return name.indexOf(title.slice(0, 12)) >= 0;
 }
 
-/**
- * The other copies to offer instead of `current`, best first: the same
- * subtitled choice, then the same 4K picture, then the higher quality.
- */
-export function alternativeVersions(current: MovieVersion, versions: readonly MovieVersion[]): MovieVersion[] {
-  const is4k = (label: VersionLabel): boolean => label.video.indexOf('4K') === 0;
-  const closeness = (label: VersionLabel): number =>
-    (label.subtitled === current.label.subtitled ? 2 : 0) + (is4k(label) === is4k(current.label) ? 1 : 0);
-  return versions
-    .filter(version => version.item.streamId !== current.item.streamId)
-    .sort((a, b) => closeness(b.label) - closeness(a.label) || rank(b.label) - rank(a.label));
-}
-
 export interface CollapsedMovies {
   items: VodItem[];
   /** Every collapsed copy's stream id, by the stream id of each of them. */

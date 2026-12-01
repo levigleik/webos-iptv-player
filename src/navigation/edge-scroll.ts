@@ -2,7 +2,6 @@ import { CONFIG } from '../config';
 import { withInstantScroll } from '../utils/dom';
 import { Focus, Tier, type FocusScope } from './focus-scope';
 import { InputMode } from './input-mode';
-import { platform } from '../platform';
 
 interface Edge {
   track: HTMLElement;
@@ -199,22 +198,15 @@ export function installEdgeScroll(
     if (!next) return;
     begin(next, performance.now());
   };
-  const onKey = (event: KeyboardEvent): void => {
-    if (!platform.keys.isCursorShow(event)) stop();
-  };
-  const onCursor = (event: Event): void => {
-    if ((event as CustomEvent<{ visibility?: boolean } | null>).detail?.visibility === false) stop();
-  };
   const unsubscribe = InputMode.onChange(mode => {
     if (mode === 'keys') stop();
   });
 
   document.addEventListener('mousemove', onMove, true);
-  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('keydown', stop, true);
   document.addEventListener('mousedown', stop, true);
   document.addEventListener('click', stop, true);
   document.addEventListener('wheel', stop, true);
-  document.addEventListener('cursorStateChange', onCursor);
   document.addEventListener('visibilitychange', stop);
   document.documentElement.addEventListener('mouseleave', stop);
   window.addEventListener('blur', stop);
@@ -223,11 +215,10 @@ export function installEdgeScroll(
     stop();
     unsubscribe();
     document.removeEventListener('mousemove', onMove, true);
-    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('keydown', stop, true);
     document.removeEventListener('mousedown', stop, true);
     document.removeEventListener('click', stop, true);
     document.removeEventListener('wheel', stop, true);
-    document.removeEventListener('cursorStateChange', onCursor);
     document.removeEventListener('visibilitychange', stop);
     document.documentElement.removeEventListener('mouseleave', stop);
     window.removeEventListener('blur', stop);

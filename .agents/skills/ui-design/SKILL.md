@@ -6,7 +6,7 @@ description: Visual and interaction design for this app's 10-foot TV UI — type
 # UI design
 
 The app is watched from a sofa, driven by a five-way remote, and rendered
-by a weak TV SoC running Chromium 53. Design for that, not for a desktop
+by a TV SoC running Chromium 94. Design for that, not for a desktop
 browser. **The existing UI is the style guide** — before inventing a
 pattern, find the nearest existing one (Live preview, catalog rails,
 Settings, player OSD) and match it.
@@ -123,7 +123,7 @@ broken.
   `data-nav-enter="last-focused"` when re-entering a region should return
   to where the user left it (rails, lists, menus).
 - **Styling.** Focus is the **`.focused` class**, not `:focus` or
-  `:focus-visible` (Chromium 53, and the remote never moves DOM focus).
+  `:focus-visible` (the remote never moves DOM focus).
   The base ring lives in `css/navigation.css`: `--focus-ring` border plus an
   `--accent-glow` shadow. Extend it per component; don't reinvent it, and
   match the focus color and shape used elsewhere.
@@ -182,8 +182,7 @@ broken.
 - **Hard-coded `#fff`/`#000` only** for bare controls drawn directly on
   video and for solid status badges — never inside a themed or overlay
   panel.
-- For alpha, use `rgb(var(--accent-rgb) / 0.2)`; the build converts it for
-  Chromium 53. A new `--*-rgb` token must be added to `:root` *and every
+- For alpha, use `rgb(var(--accent-rgb) / 0.2)`. A new `--*-rgb` token must be added to `:root` *and every
   theme*.
 - Status colors carry meaning (live = danger red, health dots); don't
   reuse them decoratively.
@@ -225,11 +224,11 @@ performance setting, not a no-animation preference.
   under `full`), layout-driven transitions (width, padding, `max-height`,
   scrollbar position), focus transitions on long lists (channel rows,
   sidebar channel rows), the recent-searches fade (a full-screen scrim),
-  and the playing pulse — on the webOS 4 emulator even one small
+  and the playing pulse — on a low-end TV even one small
   infinite loop keeps the compositor drawing every frame.
   Other status loops — live pulse, marquee — stay in every
   mode until measured. Don't use
-  `prefers-reduced-motion`: webOS never reports it, so the animation
+  `prefers-reduced-motion`: the TV never reports it, so the animation
   mode is the only motion control.
 - Motion answers the user — focus feedback, a panel opening, a confirmed
   action — and shows what changed. No decorative entrance animations.
@@ -268,15 +267,11 @@ glossary-first process, terminology, and translation rules.
 - Design-process names ("Style A", "Option 2") never ship in code, class
   names, or scripts.
 
-## Chromium 53 limits
+## Engine limits
 
-Load the **`legacy-engine`** skill before editing CSS layout. In short:
-no flex `gap` on webOS 4–6 (the build generates margins), no Grid on
-webOS 4 (fallbacks in `css/legacy-webos-overrides.css`), never mix a
-modern selector with a legacy one in a rule, and put every fallback under a
-top-level `@supports not (...)` or an `html.q-*` engine-quirk class. Icons are **inline SVG** with
-`currentColor` — uncommon Unicode symbols render as blank boxes on the TV
-font.
+The target is Chromium 94 (Tizen 7); `npm run lint` rejects CSS and APIs it
+lacks. Icons are **inline SVG** with `currentColor` — uncommon Unicode
+symbols can render as blank boxes on the TV font.
 
 ## Screenshots and verification
 
@@ -297,8 +292,7 @@ font.
 - After regenerating README screenshots, diff them against the published
   ones and list what changed; an unexplained difference is a regression.
 - Check legacy parity with the `chromium-53-simulation` project
-  (`e2e/legacy-layout-parity.spec.ts`, `e2e/pixel-parity.ts`). Fonts,
-  animation smoothness, and CPU need the TV (see `webos-device`).
+  Fonts, animation smoothness, and CPU need the TV (see `tizen-device`).
 - Don't commit review screenshots or throwaway screenshot scripts unless
   asked; delete them when the review is over.
 

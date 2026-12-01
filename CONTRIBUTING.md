@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping improve webOS IPTV Player. These rules exist to keep
+Thank you for helping improve Tizen Open IPTV. These rules exist to keep
 the project, its maintainers, and its users clear of legal and privacy
 risk. They apply to every contribution: code, tests, fixtures, docs,
 screenshots, commit messages, and issues. A pull request that breaks any of
@@ -14,7 +14,7 @@ For build commands, architecture, and coding conventions, see
 Every line you contribute must be your own original work.
 
 - **Don't copy, port, or translate code from another project** — not from
-  other IPTV players, webOS apps, Kodi add-ons, browser extensions, blog
+  other IPTV players, TV apps, Kodi add-ons, browser extensions, blog
   posts, Stack Overflow answers, or AI output that reproduces them. This
   holds even when that code is open source: a "compatible" license still
   carries attribution and license obligations, and an incompatible one
@@ -115,10 +115,10 @@ Keep it that way:
 - **No analytics, telemetry, crash reporting, ads, or tracking** of any
   kind.
 - **No remote assets** — fonts, icons, scripts, styles, and libraries are
-  bundled in the IPK, never loaded from a CDN.
+  bundled in the app, never loaded from a CDN.
 - **No hardcoded content sources** — no default playlists, EPG feeds,
   logo services, or metadata lookups.
-- Diagnostics (`tv.sh diag`) stay on the device and must never log URLs,
+- Diagnostics stay on the device and must never log URLs,
   credentials, or playlist/EPG text.
 
 ## 5. Issues and bug reports

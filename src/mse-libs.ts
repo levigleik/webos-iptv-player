@@ -1,5 +1,4 @@
-// The desktop preview exposes its MSE engines through globals.
-// This file is NOT loaded on webOS
+// Exposes the HLS and MPEG-TS MSE engines to the app through globals.
 import Hls from 'hls.js';
 import mpegts from 'mpegts.js';
 

@@ -1,7 +1,7 @@
 import type { PlatformLifecycle } from '../types';
 
 // Reminder alerts (TZ-803) launch the app with { reminderChannelKey }, the
-// shape ReminderService already parses on webOS.
+// shape ReminderService parses.
 function requestedParams(): Record<string, string> | undefined {
   const data = window.tizen?.application?.getCurrentApplication()
     .getRequestedAppControl?.()?.appControl.data;

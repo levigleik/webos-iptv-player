@@ -64,9 +64,7 @@ function derivedIndexTarget(): DerivedIndexTarget {
 declare global {
   const __APP_ID__: string;
   const __APP_VERSION__: string;
-  const __SERVICE_ID__: string;
   const __ENABLE_PSEUDO_LOCALE__: boolean;
-  const __PLATFORM__: 'webos' | 'tizen';
 
   interface Window {
     __IPTV_BENCHMARK__?: BenchmarkParserApi;

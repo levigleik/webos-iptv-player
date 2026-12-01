@@ -31,10 +31,10 @@ async function gotoGroupedPlayer(page: Page): Promise<void> {
 
 async function pressRemoteBack(page: Page): Promise<void> {
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
 }
 
-const [ENTER, BACK, YELLOW] = [13, 461, 405];
+const [ENTER, BACK, YELLOW] = [13, 10009, 405];
 
 test('remote arrow keys move focus and Enter starts playback', async ({ page }) => {
   await routePlaylist(page);

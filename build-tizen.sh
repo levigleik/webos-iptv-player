@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
 # Dev aid for the emulator: --seed-playlist <m3u url> pre-fills one playlist
-# on first launch. It only edits the packaged copy, never dist-tizen/.
+# on first launch. It only edits the packaged copy, never dist/.
 INSTALL=""
 INSTALL_TARGET=""
 SEED_PLAYLIST=""
@@ -45,14 +45,14 @@ info "Linting..."
 npm run lint
 
 info "Building app (type-check + esbuild bundle for Tizen)..."
-npm run build:tizen
+npm run build
 
 # Package from a copy: `tz pack` writes Debug/ and a project yaml beside the
 # sources, and a second run would otherwise pack the first one's output.
 STAGE="build/tizen/iptv-tizen"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
-cp -r dist-tizen/. "$STAGE/"
+cp -r dist/. "$STAGE/"
 
 # Credentials come from the environment (SEED_XTREAM_URL, SEED_XTREAM_USER,
 # SEED_XTREAM_PASS), never from the command line or the repository.

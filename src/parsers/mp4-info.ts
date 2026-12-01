@@ -2,7 +2,7 @@ import { hdrFromTransfer, type MediaInfo } from '../utils/stream-info';
 
 // Pure ISO-BMFF (MP4/MOV/M4V) header parser for VOD stream info. Walks the box
 // tree down to each track's sample description, reading only what the video
-// element cannot expose on webOS: codec fourCC, HDR transfer, and average fps.
+// element cannot expose on a TV: codec fourCC, HDR transfer, and average fps.
 // It stops before the large per-sample tables (stsz/stco), so a front range of
 // the file is enough for a fast-start `moov`. Returns null when no video track
 // is found (caller falls back to the element's resolution).

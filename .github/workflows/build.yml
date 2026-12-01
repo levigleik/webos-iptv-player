@@ -1,4 +1,4 @@
-name: Build IPK
+name: Build
 
 on:
   push:
@@ -85,75 +85,24 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install webOS CLI
-        run: npm install -g @webos-tools/cli@3.2.5
-
-      - name: Cache service runtimes
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/webos-iptv-player/node-runtimes
-          key: service-node-runtimes-v1-${{ runner.os }}-${{ runner.arch }}
-
       - name: Bundle
         run: node esbuild.config.mjs
-
-      - name: Build service
-        run: npm run service:smoke:matrix
-
-      - name: Package IPK
-        run: ares-package --no-minify -e "*preview-libs.js" dist build/bundled-service -o .
-
-      - name: Generate Homebrew Channel manifest
-        run: npm run manifest
-
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: webos-iptv-player
-          path: |
-            *.ipk
-            *.manifest.json
-
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
-        with:
-          files: |
-            *.ipk
-            *.manifest.json
-
-  package-tizen:
-    needs: [check, e2e]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Bundle for Tizen
-        run: node esbuild.config.mjs --platform=tizen
 
       # CI has no Samsung certificate, so the app ships unsigned; users sign
       # it with their own (docs/tizen/build-and-packaging.md).
       - name: Zip the unsigned app
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          (cd dist-tizen && zip -qr "../iptv-tizen-unsigned-$VERSION.zip" .)
+          (cd dist && zip -qr "../tizen-open-iptv-unsigned-$VERSION.zip" .)
 
-      - name: Upload Tizen artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: webos-iptv-player-tizen
-          path: iptv-tizen-unsigned-*.zip
+          name: tizen-open-iptv
+          path: tizen-open-iptv-unsigned-*.zip
 
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          files: iptv-tizen-unsigned-*.zip
+          files: tizen-open-iptv-unsigned-*.zip

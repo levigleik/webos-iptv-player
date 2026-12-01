@@ -66,7 +66,6 @@ export class LivePreview {
     this.presentation = new PlayerPresentation(
       () => options.player.getVideoElement(),
       () => this.slot,
-      rect => options.player.setVideoDisplay(rect),
       () => options.player.getAspectRatio(),
     );
     options.player.onAspectRatioChange(() => this.presentation.refresh());

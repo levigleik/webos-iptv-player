@@ -25,8 +25,7 @@ Run tests against the final changes, scoped to what they can affect:
   and anything whose blast radius you can't name with confidence.
 
 Also run `npm run typecheck`, `npm run typecheck:tests`, and
-`npm run lint` for any code change, and
-`npm run service:smoke` for `bundled-service/`. State the scope you chose
+`npm run lint` for any code change. State the scope you chose
 and the commands you ran. Do not commit unless they pass after the last
 code change; if one fails, fix it (or report it) and rerun.
 
@@ -68,5 +67,5 @@ text right above the options.
 
 ## Media for README or GitHub
 
-Upload with `gh image --repo lennylxx/webos-iptv-player -- <files>`; it
+Upload with `gh image --repo levigleik/webos-iptv-player -- <files>`; it
 prints ready-to-use Markdown attachment URLs.

@@ -1,11 +1,9 @@
 # MVP playback through MSE
-
-For the MVP, Tizen plays every stream through the page's MSE engines,
-the same ones the desktop preview uses ([D-002](decisions.md#d-002)). This
-is **MVP only**: AVPlay replaces it as the default afterwards
-([playback-avplay.md](playback-avplay.md)), and MSE stays as AVPlay's
-fallback. Phase 4 in [tasks.md](tasks.md#phase-4--mvp-playback-through-mse)
-implements it.
+> **Port notes.** Written while the repository still had an LG webOS target.
+> "webOS" here means the original project this app was ported from; that
+> target and its code are gone. Commands and paths in [README.md](../../README.md)
+> and [AGENTS.md](../../AGENTS.md) are current; this page may describe the plan
+> as it was.
 
 ## Why this is mostly routing
 

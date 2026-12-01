@@ -265,27 +265,6 @@ describe('StorageService', () => {
     StorageService.setPlaylistsReplacedHandler(() => {});
   });
 
-  it('plays header channels through the media service unless set otherwise', () => {
-    expect(StorageService.getHeaderPlayback()).toBe('luna');
-    StorageService.setHeaderPlayback('off');
-    expect(localStorage.getItem('iptv_header_playback')).toBe('"off"');
-    expect(StorageService.getHeaderPlayback()).toBe('off');
-    StorageService.setHeaderPlayback('proxy');
-    expect(localStorage.getItem('iptv_header_playback')).toBe('"proxy"');
-    expect(StorageService.getHeaderPlayback()).toBe('proxy');
-    localStorage.setItem('iptv_header_playback', '"other"');
-    expect(StorageService.getHeaderPlayback()).toBe('luna');
-  });
-
-  it('clears the window lookup latch when the header playback setting changes', () => {
-    StorageService.setHeaderPlayback('proxy');
-    StorageService.setLunaWindowUnsupported('ua1');
-    StorageService.setHeaderPlayback('proxy');
-    expect(StorageService.getLunaWindowUnsupported()).toBe('ua1');
-    StorageService.setHeaderPlayback('luna');
-    expect(StorageService.getLunaWindowUnsupported()).toBeNull();
-  });
-
   it('persists live preview on and off independently from autoplay and sources', () => {
     StorageService.setAutoPlay(true);
     StorageService.setPlaylists([{ id: 'p1', name: 'P1', url: 'http://host/a' }]);
@@ -620,28 +599,6 @@ describe('StorageService', () => {
     it('ignores an empty key', () => {
       StorageService.setSubtitleOffset('', 2);
       expect(StorageService.getSubtitleOffset('')).toBe(0);
-    });
-  });
-
-  describe('aspect ratio dirty flag', () => {
-    it('persists until cleared', () => {
-      expect(StorageService.getAspectDirty()).toBe(false);
-      StorageService.setAspectDirty(true);
-      expect(localStorage.getItem('iptv_aspect_dirty')).toBe('true');
-      expect(StorageService.getAspectDirty()).toBe(true);
-      StorageService.setAspectDirty(false);
-      expect(localStorage.getItem('iptv_aspect_dirty')).toBeNull();
-    });
-
-    it('survives an app reset, which leaves the TV ratio as it was', () => {
-      StorageService.setAspectDirty(true);
-      StorageService.set('theme', 'light');
-      StorageService.clearAll();
-      expect(StorageService.getAspectDirty()).toBe(true);
-      expect(localStorage.length).toBe(1);
-      StorageService.setAspectDirty(false);
-      StorageService.clearAll();
-      expect(localStorage.length).toBe(0);
     });
   });
 

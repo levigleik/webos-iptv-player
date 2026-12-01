@@ -1,20 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import type { AudioTrackOption, SubtitleTrackOption } from '../types';
-import { resolutionBadge, hdrLabel, hdrFromTransfer, frameRateLabel, parseVariants, pickVariant, codecName, audioSummary, subtitleSummary } from './stream-info';
+import { resolutionBadge, hdrLabel, hdrFromTransfer, frameRateLabel, codecName, audioSummary, subtitleSummary } from './stream-info';
 
 const a = (over: Partial<AudioTrackOption>): AudioTrackOption => ({ index: 0, label: '', active: false, ...over });
 const s = (over: Partial<SubtitleTrackOption>): SubtitleTrackOption => ({ index: 0, label: '', active: false, ...over });
-
-const MASTER = [
-  '#EXTM3U',
-  '#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080,FRAME-RATE=30,CODECS="avc1.640028,mp4a.40.2"',
-  'v0.m3u8',
-  '#EXT-X-STREAM-INF:BANDWIDTH=9000000,RESOLUTION=3840x2160,FRAME-RATE=59.940,VIDEO-RANGE=PQ,CODECS="hvc1.1.6.L150,ec-3"',
-  'v1.m3u8',
-  '#EXT-X-STREAM-INF:BANDWIDTH=800000',
-  'v2.m3u8',
-].join('\n');
 
 describe('resolutionBadge', () => {
   it('tiers by height', () => {
@@ -60,61 +50,6 @@ describe('frameRateLabel', () => {
   });
   it('returns "" for absent/zero', () => {
     expect(frameRateLabel(0)).toBe('');
-  });
-});
-
-describe('parseVariants', () => {
-  it('parses resolution and classifies codecs into video/audio', () => {
-    const v = parseVariants(MASTER);
-    expect(v).toEqual([
-      { width: 1920, height: 1080, videoCodec: 'avc1.640028', audioCodec: 'mp4a.40.2', atmos: false, videoRange: '', frameRate: 30 },
-      { width: 3840, height: 2160, videoCodec: 'hvc1.1.6.L150', audioCodec: 'ec-3', atmos: false, videoRange: 'PQ', frameRate: 59.94 },
-      { width: 0, height: 0, videoCodec: '', audioCodec: '', atmos: false, videoRange: '', frameRate: 0 },
-    ]);
-  });
-  it('classifies codecs by prefix regardless of order', () => {
-    const m = ['#EXTM3U', '#EXT-X-STREAM-INF:RESOLUTION=1280x720,CODECS="mp4a.40.2,avc1.42c00d"', 'v.m3u8'].join('\n');
-    expect(parseVariants(m)).toEqual([{ width: 1280, height: 720, videoCodec: 'avc1.42c00d', audioCodec: 'mp4a.40.2', atmos: false, videoRange: '', frameRate: 0 }]);
-  });
-  it('flags Dolby Atmos from an inline CHANNELS JOC marker', () => {
-    const m = [
-      '#EXTM3U',
-      '#EXT-X-STREAM-INF:RESOLUTION=3840x2160,CODECS="hvc1.1.6.L150,ec-3",CHANNELS="16/JOC"',
-      'v0.m3u8',
-      '#EXT-X-STREAM-INF:RESOLUTION=1920x1080,CODECS="avc1.640028,ec-3",CHANNELS="6"',
-      'v1.m3u8',
-    ].join('\n');
-    const v = parseVariants(m);
-    expect(v[0].atmos).toBe(true);
-    expect(v[1].atmos).toBe(false);
-  });
-  it('flags Atmos from a JOC audio rendition referenced via AUDIO group', () => {
-    // The usual layout: demuxed audio, CHANNELS="…/JOC" on EXT-X-MEDIA, variant
-    // only points at the group with AUDIO="…".
-    const m = [
-      '#EXTM3U',
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a-joc",NAME="Track 1",DEFAULT=YES,CHANNELS="16/JOC",URI="a.m3u8"',
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a-std",NAME="Track 2",CHANNELS="6",URI="b.m3u8"',
-      '#EXT-X-STREAM-INF:RESOLUTION=3840x2160,CODECS="dvh1.05.06,ec-3",AUDIO="a-joc"',
-      'v0.m3u8',
-      '#EXT-X-STREAM-INF:RESOLUTION=1920x1080,CODECS="avc1.640028,ec-3",AUDIO="a-std"',
-      'v1.m3u8',
-    ].join('\n');
-    const v = parseVariants(m);
-    expect(v[0].atmos).toBe(true);
-    expect(v[1].atmos).toBe(false);
-  });
-});
-
-describe('pickVariant', () => {
-  it('matches by exact resolution', () => {
-    const v = parseVariants(MASTER);
-    expect(pickVariant(v, 3840, 2160)?.videoCodec).toBe('hvc1.1.6.L150');
-  });
-  it('returns null when nothing matches or size unknown', () => {
-    const v = parseVariants(MASTER);
-    expect(pickVariant(v, 1280, 720)).toBeNull();
-    expect(pickVariant(v, 0, 0)).toBeNull();
   });
 });
 

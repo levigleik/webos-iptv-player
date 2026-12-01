@@ -236,7 +236,7 @@ describe('pointer edge scrolling', () => {
     expect(track.scrollLeft).toBeGreaterThan(offset);
   });
 
-  it.each([CONFIG.KEYS.RIGHT, CONFIG.KEYS.CURSOR_HIDE])('stops on control key %i', keyCode => {
+  it.each([CONFIG.KEYS.RIGHT])('stops on control key %i', keyCode => {
     start();
     document.dispatchEvent(new KeyboardEvent('keydown', { keyCode, bubbles: true }));
     expectStopped();
@@ -248,21 +248,9 @@ describe('pointer edge scrolling', () => {
     expectStopped();
   });
 
-  it('ignores the cursor-show key', () => {
+  it('stops when the pointer is gone', () => {
     start();
-    const offset = track.scrollLeft;
-    document.dispatchEvent(new KeyboardEvent('keydown', {
-      keyCode: CONFIG.KEYS.CURSOR_SHOW, bubbles: true,
-    }));
-    wait(100);
-    expect(track.scrollLeft).toBeGreaterThan(offset);
-  });
-
-  it.each(['event', 'position'])('stops when the cursor hides through %s', method => {
-    start();
-    if (method === 'event') {
-      document.dispatchEvent(new CustomEvent('cursorStateChange', { detail: { visibility: false } }));
-    } else Focus.pointerGone();
+    Focus.pointerGone();
     expectStopped();
   });
 

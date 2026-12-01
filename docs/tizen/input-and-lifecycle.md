@@ -1,9 +1,9 @@
 # Input and lifecycle on Tizen
-
-How remote keys, Back and exit, visibility, launch data, and the screen
-saver work on Tizen, and where each one plugs into the platform layer
-([architecture.md](architecture.md)). Phase 3 in
-[tasks.md](tasks.md#phase-3--input-and-lifecycle) implements it.
+> **Port notes.** Written while the repository still had an LG webOS target.
+> "webOS" here means the original project this app was ported from; that
+> target and its code are gone. Commands and paths in [README.md](../../README.md)
+> and [AGENTS.md](../../AGENTS.md) are current; this page may describe the plan
+> as it was.
 
 ## Remote keys
 

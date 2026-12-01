@@ -8,9 +8,6 @@
  * swatch tiles, which carry their own `data-theme` so their preview chips render
  * in that theme's colors. Loaded after main.css, so equal-specificity rules win
  * by source order for the root element.
- *
- * RGB triplets such as `--accent-rgb`, `--danger-rgb`, and `--warning-rgb`
- * are converted to legacy-compatible colors at build time.
  */
 
 /* Midnight — the default. Mirrors main.css :root so an explicit

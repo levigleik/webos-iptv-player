@@ -3,7 +3,6 @@ import {
   test,
   expect,
   enterTab,
-  isChromium53,
   neuterVideo,
   readUserDataStore,
   routeLiveManifest,
@@ -12,6 +11,7 @@ import {
   openMenu,
 } from './helpers';
 import type { Page } from '@playwright/test';
+import { installFakeTizen, relaunchTizen } from './tizen/fake-tizen';
 
 async function openManagerWithNewPin(page: Page): Promise<void> {
   await neuterVideo(page);
@@ -551,7 +551,6 @@ test('sets options and removes all locks from the Options tab', async ({ page })
 });
 
 test('leaving the manager cancels its catalog loads', async ({ page }) => {
-  test.skip(isChromium53(), 'the legacy AbortController rejects the fetch without cancelling it');
   await seedVodAccount(page);
   let release = () => {};
   const held = new Promise<void>(resolve => { release = resolve; });
@@ -582,18 +581,19 @@ test('leaving the manager cancels its catalog loads', async ({ page }) => {
 });
 
 test('a reminder launch for a hidden locked channel asks for the PIN and plays', async ({ page }) => {
+  await installFakeTizen(page);
   await openManagerWithNewPin(page);
   await page.locator('[data-parental-group]').filter({ hasText: 'News' }).click();
   await chooseOption(page, 'parental-conceal', 'hide-locked');
   await leaveLocked(page);
 
-  await page.evaluate(() => {
+  const reminderChannelKey = await page.evaluate(() => {
     const url = 'http://streams.example.com/one.m3u8';
     let h = 0x811c9dc5;
     for (let i = 0; i < url.length; i++) { h ^= url.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-    const reminderChannelKey = (h >>> 0).toString(16).padStart(8, '0');
-    document.dispatchEvent(new CustomEvent('webOSRelaunch', { detail: { reminderChannelKey } }));
+    return (h >>> 0).toString(16).padStart(8, '0');
   });
+  await relaunchTizen(page, { reminderChannelKey });
   const prompt = page.locator('.parental-pin-prompt');
   await expect(prompt).toBeVisible();
   await expect(prompt).toContainText('Enter PIN to watch a locked program');

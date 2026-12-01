@@ -1,11 +1,9 @@
 import { createServer } from 'http';
 import { readFile } from 'fs/promises';
 import { join, extname } from 'path';
-import { LEGACY_HEADER, readLegacyAsset } from './chromium-53-simulation.mjs';
 
 const PORT = Number(process.env.PREVIEW_PORT) || 3000;
-// dist-tizen for the Tizen E2E project (docs/tizen/tooling-and-testing.md).
-const DIR = process.env.PREVIEW_DIR || 'dist';
+const DIR = process.env.PREVIEW_DIR || 'dist-preview';
 
 const MIME = {
   '.css': 'text/css',
@@ -27,15 +25,10 @@ createServer(async (req, res) => {
   const pathname = new URL(req.url || '/', 'http://localhost').pathname;
   const file = join(DIR, pathname === '/' ? '/index.html' : pathname);
   try {
-    const ext = extname(file);
-    // The `chromium-53-simulation` Playwright project asks for the webOS 4
-    // engine via this header; a plain preview never sends it.
-    const legacy = req.headers[LEGACY_HEADER] === '1';
-    const data = legacy ? await readLegacyAsset(file, pathname) : await readFile(file);
+    const data = await readFile(file);
     res.writeHead(200, {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Content-Type': MIME[extname(file)] || 'application/octet-stream',
       'Cache-Control': 'no-store',
-      Vary: LEGACY_HEADER,
     });
     res.end(data);
   } catch {

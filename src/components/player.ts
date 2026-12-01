@@ -23,7 +23,6 @@ import { show, hide } from '../utils/dom';
 import {
   channelExactStreamIdentity,
   channelExactStreamKey,
-  channelHttpHeaders,
   channelKey,
   channelStreamIdentity,
   aspectPreferenceKey,
@@ -40,13 +39,13 @@ import {
 } from '../services/parental-control';
 import { EpgService } from '../services/epg-service';
 import { StorageService } from '../services/storage-service';
-import { TvAspectRatio, type AspectRatio } from '../services/aspect-ratio';
+import type { AspectRatio } from '../services/aspect-ratio';
 import { SKIP_INTRO_DEFAULT } from '../services/skip-intro';
 import type { SkipIntroState } from './player-menu';
 import { CONFIG } from '../config';
 import { StallWatchdog, type StallProbe, type StallRecovery } from '../utils/stall-watchdog';
 import { StartupWatchdog, type StartupFailure, type StartupProbe } from '../utils/startup-watchdog';
-import { resolutionBadge, hdrLabel, frameRateLabel, pickVariant, codecName, audioSummary, subtitleSummary, type StreamVariant, type MediaInfo } from '../utils/stream-info';
+import { resolutionBadge, hdrLabel, frameRateLabel, codecName, audioSummary, subtitleSummary, type MediaInfo } from '../utils/stream-info';
 import { extFromUrl, diagnosticStreamUrl, streamUrlMime } from '../utils/url';
 import { platform } from '../platform';
 import { InputMode } from '../navigation/input-mode';
@@ -56,8 +55,7 @@ import { ChannelHealthService } from '../services/channel-health';
 import { createLogger } from '../utils/logger';
 import { t } from '../i18n';
 import { showToast } from './toast';
-import { PlayerPipeline, type PipelineLoadOptions, type PipelineManifest } from './player-pipeline';
-import type { Rectangle } from './player-presentation';
+import { PlayerPipeline, type PipelineLoadOptions } from './player-pipeline';
 import {
   PlaybackRateController,
   type PlaybackRate,
@@ -74,20 +72,6 @@ import {
 import { PlayerTracks } from './player-tracks';
 
 const log = createLogger('Player');
-
-interface LunaResume {
-  channel: Channel;
-  position: number;
-  paused: boolean;
-}
-
-// A coarse position for diagnostics, in 10 s steps.
-function secondsBucket(seconds: number): string {
-  return Number.isFinite(seconds) && seconds > 0 ? String(Math.floor(seconds / 10) * 10) : '0';
-}
-
-// True on the TV's webOS WebView; false in desktop preview / tests.
-const STREAMING_MIMES = new Set(['application/vnd.apple.mpegurl', 'application/dash+xml']);
 
 export class Player {
   private container: HTMLElement;
@@ -122,7 +106,7 @@ export class Player {
   // presses stop (or on OK), so a long jump costs one native seek, not many.
   private scrub: { target: number; dir: 1 | -1; since: number } | null = null;
   private scrubTimer: ReturnType<typeof setTimeout> | null = null;
-  // The Magic Remote pointer over the seek bar previews that spot.
+  // The remote pointer over the seek bar previews that spot.
   private hoverFraction: number | null = null;
   private streamUrl = '';
   private previewUrl: string | null = null;
@@ -161,26 +145,14 @@ export class Player {
   // resumes, gating the "Resyncing…" message and debouncing repeat presses.
   private resyncing = false;
   private resyncTimer: ReturnType<typeof setTimeout> | null = null;
-  private manifestVariants: StreamVariant[] = []; // HLS master variants for best-effort codec readout
   private vodInfo: MediaInfo | null = null; // container-header stream info for the active VOD (codec/fps/HDR)
   private stallWatchdog: StallWatchdog;
   private startupWatchdog: StartupWatchdog;
   private startupPending = false;
-  private proxyReopened = false;
-  // A frame came from the current load, or from any load since the user's.
-  private loadPlayed = false;
+  // A frame came from this channel since the user chose it.
   private channelPlayed = false;
-  // A reopened proxy session seeks back to where a finite stream was.
-  private reopenResume = false;
   // The user paused the element; startup, reloads, and `play` clear it.
   private userPaused = false;
-  private lunaStallHeldLoad = -1; // one playback.luna.stall.held event per load
-  // Hiding unloads Luna even when paused, unlike the element; resume reloads
-  // at this position (0 for live) and pauses again once playing.
-  private lunaResume: LunaResume | null = null;
-  private lunaRestore: LunaResume | null = null;
-  // The user's mute while a paused restore plays silently, until it pauses.
-  private lunaRestoreMute: boolean | null = null;
   private liveSessionActive = false;
   private playbackActive = false;
   private livePreviewMode = false;
@@ -189,13 +161,7 @@ export class Player {
   private liveVolume = 1;
   private previewMuteOverride: boolean | null = null;
   private aspectRatio: AspectRatio = 'auto';
-  // The TV ignores CSS on its video plane; it scales the picture itself.
-  private tvAspect = platform.capabilities.systemAspectRatio ? new TvAspectRatio(undefined, {
-    get: () => StorageService.getAspectDirty(),
-    set: dirty => StorageService.setAspectDirty(dirty),
-  }) : null;
-  // Relayouts the CSS emulation; on webOS the TV scales the picture, and a
-  // relayout would reach the outgoing Luna pipeline.
+  // Relayouts the CSS emulation of the aspect ratio.
   private aspectListener: () => void = () => {};
   // Bumped by stop(): a pick that fails after the player closed stays silent.
   private aspectSession = 0;
@@ -238,39 +204,17 @@ export class Player {
       playbackLabel: loadToken => this.playbackLabel(loadToken),
       mediaState: video => this.mediaState(video),
       isCatchup: () => this.catchupInfo !== null,
-      headerPlayback: () => StorageService.getHeaderPlayback(),
       onError: reason => this.onError(reason),
       onAudioTracksUpdated: () => {
         this.tracks.applyHlsAudioSelection();
-        this.tracks.applyLunaAudioSelection();
         if (this.osd.isVisible()) this.osd.render();
-        // A Luna switch confirms later, so the open menu's Audio row needs it too.
+        // The menu's Audio row follows the engine's list too.
         this.onPlaybackStateChanged();
       },
       onSubtitleTracksUpdated: () => {
         this.tracks.applyHlsSubtitleSelection();
         if (this.osd.isVisible()) this.osd.render();
       },
-      onManifest: manifest => this.applyPipelineManifest(manifest),
-      onPlaybackPathChange: () => {
-        this.tracks.stopSelfRender();
-        // A path change reloads the element, which reads NETWORK_NO_SOURCE
-        // until its resource selection runs: a tick due now would call that
-        // source refused.
-        if (this.startupPending) this.startupWatchdog.start();
-        // Frozen ticks counted against Luna would reload the fallback source
-        // in the same instant it starts.
-        this.stallWatchdog.restartFreeze();
-      },
-      // A Luna stream that failed after playing moved to the proxy: that
-      // step has its own start to make, and its failure must not rerun Luna.
-      onStepRestarted: () => {
-        this.loadPlayed = false;
-        this.channelPlayed = false;
-        this.startupPending = true;
-        this.startupWatchdog.start();
-      },
-      onProxyExpired: () => this.onError(),
     });
     this.tracks = new PlayerTracks(this.pipeline, {
       getVideoElement: () => this.videoEl,
@@ -281,8 +225,6 @@ export class Player {
     });
     this.playbackRate = new PlaybackRateController(() => this.videoEl, {
       onFallback: rate => this.onPlaybackRateFallback(rate),
-      onVerified: rate => log.info('Playback rate verified',
-        'event=playback.rate.verified', ...this.playbackRateFields(rate)),
     });
     this.osd = new PlayerOsd(container, {
       getSnapshot: () => this.osdSnapshot(),
@@ -322,17 +264,11 @@ export class Player {
         log.error('Live stream recovery exhausted; advancing channel',
           'event=playback.recovery.exhausted', this.playbackLabel(),
           `cause=${recovery.cause}`,
-          this.recoveryState(recovery),
-          ...(this.chainUnstarted() ? ['chain=unstarted'] : []));
+          this.recoveryState(recovery));
         this.markLiveUnavailable(recovery.cause === 'stall' ? 'stall_exhausted' : 'playback_error');
         this.osd.updateMessage(this.streamErrorMessage());
         this.channelUp();
       },
-      // A step that hangs is the startup watchdog's to escalate.
-      holdStall: recovery => this.holdStallForLuna(recovery)
-        || (this.startupPending && this.pipeline.canEscalate()),
-      // A reload reruns a header chain from its first step, past HEADER_CHAIN_CAP_MS.
-      canReload: () => !this.chainUnstarted(),
       pollMs: CONFIG.PLAYER.STALL_POLL_MS,
       freezeTicks: CONFIG.PLAYER.STALL_FREEZE_TICKS,
       maxReloads: CONFIG.PLAYER.DEFAULT_LIVE_RECONNECT_ATTEMPTS,
@@ -356,13 +292,10 @@ export class Player {
     this.bindVideoEvents(videoEl);
 
     // Suspend/resume playback when the app is actually backgrounded so the
-    // native media pipeline (a separate process) stops pulling segments off the
-    // network. Drive this off visibilitychange ONLY: a real background (Home /
-    // app switch) flips visibilityState to 'hidden', whereas the TV's Quick
-    // Settings overlay merely blurs the window — we stay 'visible' behind it.
-    // Suspending on blur is what blacked the app out when settings opened, and
-    // getForegroundAppInfo (the precise signal) is a privileged Luna method this
-    // app isn't allowed to call.
+    // media pipeline stops pulling segments off the network. Drive this off
+    // visibilitychange ONLY: a real background (Home / app switch) flips
+    // visibilityState to 'hidden', whereas an overlay merely blurs the
+    // window. Suspending on blur would black the app out behind it.
     const onHidden = (src: string) => { log.debug('suspend trigger:', src); this.suspend(); };
     const onVisible = (src: string) => { log.debug('resume trigger:', src); this.resume(); };
 
@@ -400,8 +333,8 @@ export class Player {
     });
     onCurrent('error', () => this.onError(el.error?.code === 4 ? 'unsupported' : undefined));
     // Resource selection starts here. Until then readyState/networkState still
-    // describe the previous stream — on webOS the content-type probe can defer
-    // the attach by up to MANIFEST_TIMEOUT — and recreateVideoEl() loads a
+    // describe the previous stream — the content-type probe can defer the
+    // attach by up to MANIFEST_TIMEOUT — and recreateVideoEl() loads a
     // sourceless element, which is not a startup attempt.
     onCurrent('loadstart', () => {
       this.vodTracksLatePending = false;
@@ -416,13 +349,12 @@ export class Player {
         this.logVodTracks(el);
         this.vodTracksLatePending = true;
       }
-      if ((this.vod || this.catchupInfo || this.lunaRestore || this.reopenResume) && this.pendingResumeSecs > 0 && Number.isFinite(el.duration) && el.duration > 0) {
+      if ((this.vod || this.catchupInfo) && this.pendingResumeSecs > 0 && Number.isFinite(el.duration) && el.duration > 0) {
         const target = Math.min(this.pendingResumeSecs, el.duration - 1);
         log.info('resume seek', this.videoLabel(el), '| requested:', this.pendingResumeSecs,
           '| target:', target, '| duration:', el.duration);
         el.currentTime = target;
         this.pendingResumeSecs = 0;
-        this.reopenResume = false;
       }
       this.tracks.applyNativeAudioSelection();
       this.tracks.applyNativeSubtitleSelection();
@@ -437,7 +369,6 @@ export class Player {
     onCurrent('loadeddata', () => {
       this.startupPending = false;
       this.notePlayed();
-      this.pipeline.notePlaying();
       if (this.catchupInfo) this.catchupVariantConfirmed = true;
     });
     // Intrinsic size changes mid-stream (ABR up/down-switch) so the OSD pills
@@ -464,11 +395,9 @@ export class Player {
     onCurrent('playing', () => {
       this.startupPending = false;
       this.notePlayed();
-      this.pipeline.notePlaying();
       const recovered = this.errorRetryPending;
       if (recovered) {
         this.cancelErrorAdvance();
-        if (platform.capabilities.nativeStreaming) this.stallWatchdog.resume();
       }
       update('playing');
       if (recovered) this.osd.render();
@@ -476,12 +405,10 @@ export class Player {
       this.playbackRate.reapply();
       if (this.catchupInfo) this.catchupVariantConfirmed = true;
       this.startupWatchdog.stop();
-      this.tracks.reapplyNativeSubtitleCompositor();
       this.markTrackedLiveHealthy();
       if (this.resyncing) this.endResync();
       this.confirmLiveHistory(el);
       if (this.osd.isVisible()) this.osd.resetTimer();
-      this.finishLunaRestore(el);
       if (this.catchupRestartPaused) {
         this.catchupRestartPaused = false;
         this.userPaused = true;
@@ -501,7 +428,6 @@ export class Player {
         const recovered = this.stallWatchdog.observeProgress(el.currentTime);
         if (recovered && this.errorRetryPending) {
           this.cancelErrorAdvance();
-          if (platform.capabilities.nativeStreaming) this.stallWatchdog.resume();
           update('playing');
           this.osd.render();
         }
@@ -533,28 +459,6 @@ export class Player {
     });
   }
 
-  private finishLunaRestore(el: HTMLVideoElement): void {
-    const restore = this.lunaRestore;
-    if (!restore) return;
-    this.lunaRestore = null;
-    if (restore.paused) {
-      this.userPaused = true;
-      // Luna answers its pause command asynchronously; unmute after it lands.
-      const paused = el.pause() as unknown;
-      void Promise.resolve(paused).then(() => this.endLunaRestoreMute(el));
-    }
-    log.info('Playback restored after a Luna suspend', 'event=playback.luna.resume',
-      this.playbackLabel(), `atS=${secondsBucket(el.currentTime)}`, `paused=${restore.paused ? 1 : 0}`,
-      `path=${this.pipeline.isLunaActive() ? 'luna' : 'native'}`);
-  }
-
-  private endLunaRestoreMute(el: HTMLVideoElement): void {
-    const muted = this.lunaRestoreMute;
-    if (muted === null || el !== this.videoEl) return;
-    this.lunaRestoreMute = null;
-    el.muted = muted;
-  }
-
   private playbackLabel(load = this.pipeline.currentLoadToken()): string {
     return `session=${String(this.playbackGeneration)} load=${String(load)}`;
   }
@@ -577,19 +481,6 @@ export class Player {
       ` paused=${String(p.paused)} seeking=${String(p.seeking)}`;
   }
 
-  // A reload would restart Luna before its deadline could fall back to the
-  // element, so a server that never answers would never leave Luna.
-  private holdStallForLuna(recovery: StallRecovery): boolean {
-    if (!this.pipeline.isLunaStarting()) return false;
-    const load = this.pipeline.currentLoadToken();
-    if (this.lunaStallHeldLoad !== load) {
-      this.lunaStallHeldLoad = load;
-      log.info('Stall left to the Luna start deadline', 'event=playback.luna.stall.held',
-        this.playbackLabel(load), this.recoveryState(recovery));
-    }
-    return true;
-  }
-
   suspend(): void {
     this.hidden = true;
     platform.system.setScreenSaverAllowed(true);
@@ -602,16 +493,10 @@ export class Player {
     }
     if (!this.videoEl || !this.currentChannel) return;
     if (this.wasPlayingBeforeHide) return; // already suspended
-    // A Luna pipeline lives outside the page, so hiding always unloads it,
-    // as it does one still waiting on its PlayReady client. A proxied stream
-    // is released too: the TV pauses the element before the app hears it is
-    // hidden, and a paused player keeps fetching through its session.
-    // An MSE library keeps appending while hidden, and the TV paused the
+    // The TV pauses the element before the app hears it is hidden. An MSE library keeps appending while hidden, and the TV paused the
     // element first, so a live stream would resume far behind its edge.
     const mseHeld = this.pipeline.holdsMseSession() && !this.vod && !this.userPaused;
-    this.wasPlayingBeforeHide = !this.videoEl.paused || this.pipeline.isLunaActive()
-      || this.pipeline.isLunaPending() || this.pipeline.isProxyPending() || this.pipeline.isProxied()
-      || mseHeld;
+    this.wasPlayingBeforeHide = !this.videoEl.paused || mseHeld;
     if (this.wasPlayingBeforeHide) {
       // Save catch-up position and remember it for resume() BEFORE the element is destroyed.
       // Prefer a not-yet-applied resume seek: if we suspend before loadedmetadata
@@ -625,51 +510,17 @@ export class Player {
         );
         this.saveCatchupProgress();
       }
-      // A proxied stream reopens its session on resume, a finite one where it
-      // was, and a paused one paused again.
-      if (this.pipeline.isLunaActive() || this.lunaRestore || this.pipeline.isProxied()) {
-        this.captureLunaResume(this.videoEl, this.currentChannel);
-      }
       this.stallWatchdog.stop();
-      this.tracks.suspend();
       this.pipeline.destroy();
       this.recreateVideoEl();
     }
   }
 
-  private captureResumePoint(el: HTMLVideoElement, channel: Channel): LunaResume & {
-    kind: 'catchup' | 'finite' | 'live';
-  } {
-    const clock = this.pipeline.lunaClock();
-    const at = this.pendingSeekTarget ?? (clock ? clock() : el.currentTime);
-    const kind = this.catchupInfo ? 'catchup' : Number.isFinite(el.duration) ? 'finite' : 'live';
-    // Catch-up keeps its own resume point; a live stream reloads at its edge.
-    let position = kind === 'finite' && Number.isFinite(at) && at > 0 ? at : 0;
-    let paused = this.userPaused && el.paused;
-    // A restore that hasn't landed yet: its seek and pause still stand, and
-    // userPaused is only set once the restore pauses.
-    const restore = this.lunaRestore;
-    if (restore) {
-      if (this.pendingResumeSecs > 0 || position === 0) position = restore.position;
-      paused = paused || restore.paused;
-    }
-    return { channel, position, paused, kind };
-  }
-
-  private captureLunaResume(el: HTMLVideoElement, channel: Channel): void {
-    const { position, paused, kind } = this.captureResumePoint(el, channel);
-    this.lunaRestore = null;
-    this.lunaResume = { channel, position, paused };
-    log.info('Luna playback suspended', 'event=playback.luna.suspend', this.playbackLabel(),
-      `kind=${kind}`, `atS=${secondsBucket(kind === 'catchup' ? this.catchupSuspendPos : position)}`,
-      `paused=${paused ? 1 : 0}`);
-  }
-
   /**
    * Hard-reset playback by swapping in a fresh <video> element. Normal channel
-   * changes replace the webOS native pipeline through source + load(), but a
-   * wedged or ended pipeline can remain terminal and retain its buffer. A fresh
-   * element kills that pipeline and frees it.
+   * changes reuse the element, but a wedged or ended pipeline can remain
+   * terminal and retain its buffer. A fresh element kills that pipeline and
+   * frees it.
    */
   private recreateVideoEl(): void {
     const old = this.videoEl;
@@ -692,7 +543,7 @@ export class Player {
     this.videoEl = fresh;
     this.pipeline.setVideoElement(fresh);
     // The fresh element lacks the emulated aspect ratio's styles.
-    if (!this.tvAspect && this.aspectRatio !== 'auto') this.aspectListener();
+    if (this.aspectRatio !== 'auto') this.aspectListener();
     this.osd.refreshProgress();
     this.onPlaybackStateChanged();
   }
@@ -726,12 +577,9 @@ export class Player {
     const index = this.currentIndex;
     const catchup = this.catchupInfo || undefined;
     const preview = this.livePreviewMode;
-    // stop() below drops it; the PIN's play must still restore it.
-    const lunaResume = this.lunaResume;
     const rebinds = this.rebinds;
     const play = () => {
       const latest = this.latestRebind(channel, index, rebinds);
-      if (lunaResume) this.lunaResume = { ...lunaResume, channel: latest.channel };
       this.playResolved(latest.channel, latest.channelIndex, catchup);
     };
     // Backgrounding relocks parental controls, so a locked channel asks again
@@ -858,7 +706,6 @@ export class Player {
     this.loadStream(
       this.resolveStreamUrl(this.currentChannel, this.catchupInfo),
       this.currentChannel.extras,
-      { headers: channelHttpHeaders(this.currentChannel) },
     );
     this.saveCatchupProgress();
   }
@@ -955,14 +802,6 @@ export class Player {
       this.pendingResumeSecs = catchup?.resumeSecs ?? 0;
     }
     this.pendingSeekTarget = null;
-    // By stream, not object: a playlist rebind while hidden replaces the channel.
-    this.lunaRestore = this.lunaResume
-      && channelStreamIdentity(this.lunaResume.channel) === channelStreamIdentity(channel)
-      ? this.lunaResume : null;
-    this.lunaResume = null;
-    if (this.lunaRestore && this.lunaRestore.position > 0) {
-      this.pendingResumeSecs = this.lunaRestore.position;
-    }
 
     log.info('play index', channelIndex, '|', channel.name, catchup ? '(catchup)' : '');
     this.currentChannel = channel;
@@ -993,12 +832,6 @@ export class Player {
     this.videoEl.muted = this.livePreviewMode && this.previewMuteOverride !== null
       ? this.previewMuteOverride
       : this.liveMuted;
-    this.lunaRestoreMute = null;
-    if (this.lunaRestore?.paused) {
-      // Luna plays a moment before it can pause again; keep that silent.
-      this.lunaRestoreMute = this.videoEl.muted;
-      this.videoEl.muted = true;
-    }
     this.videoEl.volume = this.liveVolume;
     this.catchupCheckpointAt = Date.now(); // reset periodic-save timer for the new session
     this.osd.clearFailedIcons();
@@ -1014,10 +847,11 @@ export class Player {
 
     this.videoEl.classList.add('active');
     this.onPlaybackStateChanged();
-    this.loadStream(url, channel.extras, { headers: channelHttpHeaders(channel) });
+    this.loadStream(url, channel.extras);
     this.showOSD();
     if (!this.livePreviewMode) show(this.container);
-    this.stallWatchdog.start(platform.capabilities.nativeStreaming, StorageService.getLiveReconnectAttempts());
+    // The MSE libraries recover on their own; the watchdog only reloads after an error.
+    this.stallWatchdog.start(false, StorageService.getLiveReconnectAttempts());
   }
 
   isVod(): boolean { return this.vod !== null; }
@@ -1076,8 +910,6 @@ export class Player {
     this.currentScope = null;
     this.catchupInfo = null;
     this.vod = v;
-    this.lunaResume = null;
-    this.lunaRestore = null;
     this.pendingResumeSecs = v.resumeSecs > 0 ? v.resumeSecs : 0;
     this.pendingSeekTarget = null;
     this.osd.clearFailedIcons();
@@ -1085,7 +917,7 @@ export class Player {
     this.loadStream(v.url, null, { direct: true });
     this.tracks.attachVod(v);
     // Read codec/fps/HDR from the container header — the video element can't
-    // expose them on webOS. Fires once, off the playback path; re-renders the OSD
+    // expose them. Fires once, off the playback path; re-renders the OSD
     // when it resolves. Guarded so a stale probe can't clobber a newer VOD.
     this.vodInfo = null;
     void probeMedia(v.url, `${v.accountId}|media_probe|${v.kind}|${v.itemId}`).then((info) => {
@@ -1282,7 +1114,7 @@ export class Player {
     this.loadStream(
       this.resolveStreamUrl(this.currentChannel, this.catchupInfo),
       this.currentChannel.extras,
-      { headers: channelHttpHeaders(this.currentChannel), reload: true },
+      { reload: true },
     );
   }
 
@@ -1335,8 +1167,6 @@ export class Player {
     platform.system.setScreenSaverAllowed(true);
     this.wasPlayingBeforeHide = false;
     this.userPaused = false;
-    this.lunaResume = null;
-    this.lunaRestore = null;
     this.startPlaybackGeneration();
     this.clearUpNextTimer();
     this.clearSkipTimer();
@@ -1356,7 +1186,6 @@ export class Player {
     this.previewUrl = null;
     this.vod = null;
     this.pendingResumeSecs = 0;
-    this.reopenResume = false;
     this.pendingSeekTarget = null;
     this.catchupCheckpointAt = 0;
     this.catchupSuspendPos = -1;
@@ -1537,28 +1366,25 @@ export class Player {
     back?.();
   }
 
-  private loadStream(url: string, extras: Record<string, string> | null, opts?: PipelineLoadOptions): void {
+  // `reload` re-runs the same play, so what the channel already did stands.
+  private loadStream(
+    url: string,
+    extras: Record<string, string> | null,
+    opts?: PipelineLoadOptions & { reload?: boolean },
+  ): void {
     if (!opts?.reload) {
-      this.proxyReopened = false;
       this.channelPlayed = false;
-      this.reopenResume = false;
+      this.loadAspectRatio();
     }
-    this.loadPlayed = false;
-    if (!opts?.reload) this.loadAspectRatio();
     this.tracks.resetForLoad();
     this.vodTracksLatePending = false;
-    this.manifestVariants = [];
     this.userPaused = false;
     this.startupPending = true;
     this.startupWatchdog.stop();
     this.streamUrl = url;
     this.preview.stop();
     this.previewUrl = null;
-    this.pipeline.load(url, extras, opts);
-    // Only the live preview reports a rect; every other entry is full screen,
-    // and a rect left from an earlier preview would shrink the Luna picture.
-    // After load, so the outgoing pipeline is already gone.
-    if (!this.livePreviewMode) this.pipeline.setLunaDisplay('full');
+    this.pipeline.load(url, extras, opts?.direct ? { direct: true } : undefined);
   }
 
   /**
@@ -1577,7 +1403,7 @@ export class Player {
     const source = v?.querySelector('source');
     const declaredType = source?.getAttribute('type') ?? '';
     // A source rejected on its declared type never becomes currentSrc.
-    const url = this.pipeline.lunaStreamUrl() || elementSrc(v) || source?.getAttribute('src') ||
+    const url = v?.currentSrc || source?.getAttribute('src') ||
       this.vod?.url || this.currentChannel?.url || '';
     const deferred = failure === 'timeout' && !this.vod;
     const detail = [
@@ -1594,12 +1420,10 @@ export class Player {
     if (deferred) {
       log.warn('Stream produced no frame', 'event=playback.startup.failed',
         this.playbackLabel(), ...detail);
-      this.escalateStartup();
       return;
     }
     log.error('Stream never started', 'event=playback.startup.failed',
       this.playbackLabel(), ...detail);
-    if (this.escalateStartup()) return;
     this.startupPending = false;
     // A live source that already played on this channel failed its reload:
     // the server is away, not the format, so the reconnect budget applies.
@@ -1607,53 +1431,13 @@ export class Player {
     this.onError(reconnect ? undefined : 'unsupported');
   }
 
-  private applyPipelineManifest(manifest: PipelineManifest): void {
-    this.manifestVariants = manifest.variants;
-    this.tracks.applyManifest(manifest);
-  }
-
-  // A channel with HTTP headers that never started moves to the next step
-  // the setting allows: the element, Media service, then the local proxy.
-  private escalateStartup(): boolean {
-    if (!this.startupPending || !this.pipeline.escalate()) return false;
-    this.startupWatchdog.start();
-    if (this.liveSessionActive && !this.catchupInfo && platform.capabilities.nativeStreaming) this.stallWatchdog.resume();
-    return true;
-  }
-
   private notePlayed(): void {
-    this.loadPlayed = true;
     this.channelPlayed = true;
-  }
-
-  // A header channel that no step started since the user's load.
-  private chainUnstarted(): boolean {
-    return !this.channelPlayed && this.pipeline.isHeaderChain();
-  }
-
-  // A proxy session the service expired, or lost, fails a stream that had
-  // played: one fresh session resumes it where it was. Xtream VOD plays
-  // direct, never through the proxy.
-  private reopenProxy(): boolean {
-    if (this.startupPending || !this.loadPlayed || this.proxyReopened || this.vod || !this.currentChannel
-        || !this.pipeline.isProxied()) return false;
-    this.proxyReopened = true;
-    const v = this.videoEl;
-    const position = this.pendingSeekTarget ?? v?.currentTime ?? 0;
-    if (position > 0 && (this.catchupInfo || (v && Number.isFinite(v.duration)))) {
-      this.pendingResumeSecs = Math.max(this.pendingResumeSecs, position);
-      this.reopenResume = true;
-    }
-    log.warn('Reopening the local proxy session', 'event=playback.proxy.reopen', this.playbackLabel());
-    this.reloadCurrentStream();
-    return true;
   }
 
   private onError(reason?: 'unsupported'): void {
     if (!this.playbackActive || this.wasPlayingBeforeHide) return;
     if (this.errorAdvanceTimer !== null) return;
-    if (this.escalateStartup()) return;
-    if (this.reopenProxy()) return;
     if (this.liveSessionActive) {
       this.livePlaybackStatus = 'error';
       this.onPlaybackStateChanged();
@@ -1690,7 +1474,6 @@ export class Player {
         this.loadStream(
           this.resolveStreamUrl(this.currentChannel, this.catchupInfo),
           this.currentChannel.extras,
-          { headers: channelHttpHeaders(this.currentChannel) },
         );
         return;
       }
@@ -1710,8 +1493,7 @@ export class Player {
       v ? this.mediaState(v) : 'no video element',
       v?.error ? { code: v.error.code, message: v.error.message } : 'no error info',
       '| channel:', this.currentChannel?.name,
-      '| url:', diagnosticStreamUrl(this.pipeline.lunaStreamUrl() || elementSrc(v)
-        || this.currentChannel?.url || ''));
+      '| url:', diagnosticStreamUrl(v?.currentSrc || this.currentChannel?.url || ''));
     if (this.liveSessionActive && !this.catchupInfo && reason !== 'unsupported') {
       this.stallWatchdog.pause();
       this.errorRetryPending = true;
@@ -1721,9 +1503,7 @@ export class Player {
       this.errorAdvanceTimer = setTimeout(() => {
         this.errorAdvanceTimer = null;
         this.errorRetryPending = false;
-        if (this.stallWatchdog.recoverFromError() && platform.capabilities.nativeStreaming) {
-          this.stallWatchdog.resume();
-        }
+        this.stallWatchdog.recoverFromError();
       }, 2000);
       return;
     }
@@ -1737,7 +1517,7 @@ export class Player {
   }
 
   private streamErrorMessage(): string {
-    return t(this.pipeline.headersTurnedOff() ? 'player.streamErrorHeadersOff' : 'player.streamError');
+    return t('player.streamError');
   }
 
   private markLiveUnavailable(reason: string): void {
@@ -1792,23 +1572,6 @@ export class Player {
     }
   }
 
-  /** Where the picture belongs: a preview slot rect, or null for full screen. */
-  setVideoDisplay(rect: Rectangle | null): void {
-    if (!rect) {
-      this.pipeline.setLunaDisplay('full');
-      return;
-    }
-    // setDisplayWindow takes the 1920x1080 app space.
-    const scale = window.innerWidth > 0
-      ? CONFIG.PLAYER.LUNA_MEDIA_DISPLAY_WIDTH / window.innerWidth : 1;
-    this.pipeline.setLunaDisplay({
-      x: rect.left * scale,
-      y: rect.top * scale,
-      width: rect.width * scale,
-      height: rect.height * scale,
-    });
-  }
-
   exitLivePreview(): void {
     if (!this.livePreviewMode) return;
     this.livePreviewMode = false;
@@ -1819,30 +1582,27 @@ export class Player {
     if (!this.liveSessionActive || !this.currentChannel || !this.videoEl || this.vod || this.catchupInfo) return null;
     return {
       channel: this.currentChannel,
-      muted: this.lunaRestoreMute ?? this.videoEl.muted,
+      muted: this.videoEl.muted,
       status: this.livePlaybackStatus,
     };
   }
 
   togglePreviewMute(): void {
     if (!this.livePreviewMode || !this.liveSessionActive || !this.videoEl) return;
-    this.previewMuteOverride = !(this.lunaRestoreMute ?? this.videoEl.muted);
-    // A restore still silenced until its pause takes the choice when it ends.
-    if (this.lunaRestoreMute !== null) this.lunaRestoreMute = this.previewMuteOverride;
-    else this.videoEl.muted = this.previewMuteOverride;
+    this.previewMuteOverride = !this.videoEl.muted;
+    this.videoEl.muted = this.previewMuteOverride;
     this.onPlaybackStateChanged();
   }
 
   private rememberLiveAudio(): void {
     if (!this.videoEl) return;
-    const muted = this.lunaRestoreMute ?? !!this.videoEl.muted;
+    const muted = !!this.videoEl.muted;
     if (this.livePreviewMode) this.previewMuteOverride = muted;
     else this.liveMuted = muted;
     this.liveVolume = Number.isFinite(this.videoEl.volume) ? this.videoEl.volume : 1;
   }
 
   private restoreLiveMute(): void {
-    this.lunaRestoreMute = null;
     this.previewMuteOverride = null;
     if (this.videoEl) this.videoEl.muted = this.liveMuted;
   }
@@ -2021,7 +1781,7 @@ export class Player {
     if (Math.abs(el.currentTime - this.pendingSeekTarget) <= 1) {
       this.pendingSeekTarget = null;
     } else if (retry) {
-      // webOS may discard currentTime assignments made while an earlier seek is
+      // The TV may discard currentTime assignments made while an earlier seek is
       // active. Re-submit the accumulated target once that seek completes.
       el.currentTime = this.pendingSeekTarget;
     }
@@ -2056,7 +1816,7 @@ export class Player {
 
   /** Manually re-lock audio/video that has drifted over a long continuous
    *  catch-up/VOD decode. A small backward seek is the only thing that re-locks
-   *  A/V on webOS — it flushes the native pipeline and re-fetches the segment — so
+   *  A/V on the TV — it flushes the pipeline and re-fetches the segment — so
    *  it costs a ~2s rebuffer, masked by a "Resyncing…" message that clears on the
    *  next `playing`. Catch-up / VOD only. */
   resyncAV(): void {
@@ -2144,24 +1904,21 @@ export class Player {
   }
 
   // Resolution comes from the video element; other fields use the active MSE
-  // rendition, native manifest metadata or the VOD container probe.
+  // rendition or the VOD container probe.
   private streamInfo(): PlayerOsdStreamInfo | null {
     const v = this.videoEl;
     const lvl = this.pipeline.streamInfo();
     const info = this.vod ? this.vodInfo : null; // container-header readout for VOD; null on the Live path
     const badge = resolutionBadge((v ? v.videoHeight : 0) || info?.height || 0);
-    const variant = !this.pipeline.isMseActive() && v
-      ? pickVariant(this.manifestVariants, v.videoWidth, v.videoHeight)
-      : null;
-    const vCodec = codecName(lvl?.videoCodec ?? variant?.videoCodec ?? info?.videoCodec ?? '');
-    const aCodecName = codecName(lvl?.audioCodec ?? variant?.audioCodec ?? info?.audioCodec ?? '');
-    // Atmos (JOC): native path from the manifest variant's audio group; hls.js from
-    // the active audio track's channel layout — loadLevelObj carries no channels.
+    const vCodec = codecName(lvl?.videoCodec ?? info?.videoCodec ?? '');
+    const aCodecName = codecName(lvl?.audioCodec ?? info?.audioCodec ?? '');
+    // Atmos (JOC): from the active audio track's channel layout —
+    // loadLevelObj carries no channels.
     const hlsChannels = lvl?.audioChannels ?? '';
-    const atmos = lvl?.audioAtmos ?? (variant?.atmos || /\bJOC\b/i.test(hlsChannels));
+    const atmos = lvl?.audioAtmos ?? /\bJOC\b/i.test(hlsChannels);
     const aCodec = aCodecName && atmos ? `${aCodecName} Atmos` : aCodecName;
-    const hdr = hdrLabel(lvl?.videoRange ?? variant?.videoRange ?? info?.hdr ?? '');
-    const fps = frameRateLabel(lvl?.frameRate ?? variant?.frameRate ?? info?.fps ?? 0);
+    const hdr = hdrLabel(lvl?.videoRange ?? info?.hdr ?? '');
+    const fps = frameRateLabel(lvl?.frameRate ?? info?.fps ?? 0);
     const drm = this.pipeline.drmLabel();
     const audio = audioSummary(this.tracks.getAudioTracks());
     const subtitle = subtitleSummary(this.tracks.getSubtitleTracks());
@@ -2376,7 +2133,6 @@ export class Player {
       const { channel, channelIndex } = resolved;
       if (this.wasPlayingBeforeHide) {
         // Suspended: resume() plays and re-authorizes the rebound channel.
-        if (this.lunaResume) this.lunaResume = { ...this.lunaResume, channel };
         this.rebinds++;
         this.currentChannel = channel;
         this.currentIndex = channelIndex;
@@ -2391,15 +2147,9 @@ export class Player {
         return;
       }
       const preview = this.livePreviewMode;
-      // The reload keeps the user's pause and position, even when it lands
-      // after resume() already restarted the stream.
-      const point = this.videoEl ? this.captureResumePoint(this.videoEl, channel) : null;
       const rebinds = this.rebinds;
       const play = () => {
         const latest = this.latestRebind(channel, channelIndex, rebinds);
-        if (point && (point.paused || point.position > 0)) {
-          this.lunaResume = { channel: latest.channel, position: point.position, paused: point.paused };
-        }
         this.playResolved(latest.channel, latest.channelIndex);
       };
       if (resumed) {
@@ -2500,45 +2250,23 @@ export class Player {
 
   getPlaybackRateState(): PlaybackRateState {
     return {
-      // webOS's native HLS/DASH pipeline accepts setPlayRate but keeps 1x;
-      // an MSE engine honors the element's playbackRate.
       // The Up Next countdown sets the queued vod before its media loads.
-      available: this.playbackActive && this.vod !== null &&
-        (!platform.capabilities.nativeStreaming || !STREAMING_MIMES.has(streamUrlMime(this.vod.url))) &&
-        // The rate would reach the placeholder clip, not the Luna stream.
-        !this.pipeline.isLunaActive() &&
-        !this.playbackRate.isRejected(),
+      available: this.playbackActive && this.vod !== null,
       rate: this.playbackRate.currentRate(),
     };
   }
 
-  // Why a rate change failed or was dropped, so a diag report can tell a
-  // missing mediaId, a Luna error, and a pipeline that ignores the rate apart.
   private playbackRateFields(rate?: PlaybackRate): string[] {
-    const fields = [
-      this.playbackLabel(),
-      `engine=${this.playbackRate.usesNativeRate() ? 'native' : 'html'}`,
-    ];
+    const fields = [this.playbackLabel()];
     if (rate !== undefined) fields.push(`rate=${String(rate)}`);
-    const observed = this.playbackRate.lastObservedRate();
-    if (observed !== null) fields.push(`observed=${String(observed)}`);
     const failure = this.playbackRate.lastFailure();
-    if (failure) {
-      fields.push(`stage=${failure.stage}`, `attempt=${String(failure.attempt)}`);
-      if (failure.errorCode !== null) fields.push(`errorCode=${String(failure.errorCode)}`);
-      if (failure.errorText) fields.push(`errorText=${JSON.stringify(failure.errorText)}`);
-    }
+    if (failure) fields.push(`stage=${failure.stage}`, `attempt=${String(failure.attempt)}`);
     return fields;
   }
 
   private onPlaybackRateFallback(rate: PlaybackRate): void {
-    if (this.playbackRate.isRejected()) {
-      log.warn('Playback rate ignored by the pipeline', 'event=playback.rate.ignored',
-        ...this.playbackRateFields(rate));
-    } else {
-      log.warn('Playback rate reapply failed', 'event=playback.rate.lost',
-        ...this.playbackRateFields(rate));
-    }
+    log.warn('Playback rate reapply failed', 'event=playback.rate.lost',
+      ...this.playbackRateFields(rate));
     showToast(t('player.playbackSpeedFailed'));
     this.onPlaybackStateChanged();
   }
@@ -2552,14 +2280,6 @@ export class Player {
     const key = aspectPreferenceKey(this.currentChannel, this.vod);
     if (key) StorageService.setAspectRatio(key, mode);
     this.showAspectRatio(mode);
-    const session = this.aspectSession;
-    void this.tvAspect?.pick(mode).then(result => {
-      // A failure that settles after a zap or exit belongs to what was left.
-      if (result === 'failed' && session === this.aspectSession &&
-        aspectPreferenceKey(this.currentChannel, this.vod) === key) {
-        showToast(t('player.aspectRatioFailed'));
-      }
-    });
   }
 
   onAspectRatioChange(listener: () => void): void {
@@ -2569,13 +2289,12 @@ export class Player {
   private loadAspectRatio(): void {
     const mode = StorageService.getAspectRatio(aspectPreferenceKey(this.currentChannel, this.vod));
     this.showAspectRatio(mode);
-    this.tvAspect?.enter(mode);
   }
 
   private showAspectRatio(mode: AspectRatio): void {
     const changed = mode !== this.aspectRatio;
     this.aspectRatio = mode;
-    if (changed && !this.tvAspect) this.aspectListener();
+    if (changed) this.aspectListener();
   }
 
   async setPlaybackRate(rate: PlaybackRate): Promise<boolean> {
@@ -2674,13 +2393,6 @@ export class Player {
     // plain global stepping, not whatever view was active before this jump.
     this.play(index, undefined, null);
   }
-}
-
-// A restored Luna element keeps the placeholder as currentSrc until its next
-// resource selection; it is never the stream that failed.
-function elementSrc(video: HTMLVideoElement | null): string {
-  const src = video?.currentSrc || '';
-  return src.indexOf(CONFIG.PLAYER.LUNA_MEDIA_PLACEHOLDER) < 0 ? src : '';
 }
 
 // Same channel key and the same groups: what the PIN unlocked still covers it.

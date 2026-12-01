@@ -180,7 +180,7 @@ test('shows Resume on return, keeps playback actions aligned, and offers progres
     Object.defineProperty(video, 'currentTime', { configurable: true, get: () => 20 });
   });
   await page.evaluate(() =>
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
 
   await expect(page.locator('#view-movies')).toBeVisible();
   await expect(page.locator('#view-movies [data-action="resume"]')).toBeVisible();

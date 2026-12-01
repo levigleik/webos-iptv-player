@@ -20,7 +20,7 @@ words first, translate second.
    terms" below, then search `en.ts` and `zh-CN.ts`. A settled or
    established term wins; reuse its key when the meaning is identical.
 3. **Research the industry term for each new concept.** Search how
-   established TV and streaming UIs name it — LG/webOS, other platforms'
+   established TV and streaming UIs name it — Samsung/Tizen, other platforms'
    TV apps, major IPTV players, broadcasters in that market — and pick
    the most common, most widely understood wording. Do this per language,
    not just in English; a literal translation of the English term is
@@ -55,9 +55,9 @@ sweep every locale, both READMEs, and the setup page for the old term.
   all amounts; "Reduced / Full / Performance" mixes axes.
 - **Scope bare words.** "All playlists" beats "All" when "All" could
   mean anything.
-- Brand and protocol names stay untranslated: webOS IPTV Player, M3U,
-  Xtream, EPG/XMLTV, Magic Remote (use LG's official localized name where
-  one exists).
+- Brand and protocol names stay untranslated: Tizen Open IPTV, M3U,
+  Xtream, EPG/XMLTV, Smart Remote (use Samsung's official localized name
+  where one exists).
 
 ## Keys
 
@@ -142,10 +142,8 @@ a new term after review, add a row here.
 | Hiding a title | Hide / Unhide | 隐藏 / 取消隐藏 |
 | Player aspect ratio setting | Aspect Ratio | 画面比例 |
 | Aspect ratio modes | Auto / 16:9 / 4:3 / Zoom | 自动 / 16:9 / 4:3 / 缩放 |
-| A copy the TV plays with stuttering video | may not play smoothly on this TV (pt-BR: pode engasgar nesta TV) | 在此电视上可能播放卡顿 |
 
-Rejected: 片单 (watchlist), 已看 / 未看 (watched), played / 已播放 (watched), unwatched (not watched), HTTP 标头 (headers), Luna / System player
-(header playback mode), 正在播放 for NOW, 节目单 (guide),
+Rejected: 片单 (watchlist), 已看 / 未看 (watched), played / 已播放 (watched), unwatched (not watched), HTTP 标头 (headers), 正在播放 for NOW, 节目单 (guide),
 全局频道 / "Global" for all channels, "programme",
 Ascending / Descending / 升序 / 降序 / Asc / Desc and 最旧 (sort
 direction),

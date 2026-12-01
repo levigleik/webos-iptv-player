@@ -43,11 +43,11 @@ if [ "$MODE" = "all" ]; then
   info "Running type check, lint, unit, and end-to-end tests..."
   npm run test:all
 else
-  info "Type checking (app, service, benchmarks)..."
+  info "Type checking (app, tests, benchmarks)..."
   npm run typecheck:all
 
-  # webOS 4 / Chromium 53 compatibility gate (CSS features + JS APIs)
-  info "Linting (webOS 4 / Chromium 53 compat gate)..."
+  # Chromium 94 (Tizen 7) compatibility gate (CSS features + JS APIs)
+  info "Linting (Chromium 94 compat gate)..."
   npm run lint
 
   if [ "$MODE" = "unit" ]; then

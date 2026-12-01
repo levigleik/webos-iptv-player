@@ -1,11 +1,9 @@
 declare const __APP_ID__: string;
 declare const __APP_VERSION__: string;
-declare const __SERVICE_ID__: string;
 declare const __ENABLE_PSEUDO_LOCALE__: boolean;
-declare const __PLATFORM__: 'webos' | 'tizen';
 
 // TypeScript's DOM lib dropped the multi-track interfaces (they're disabled by
-// default in most browsers), but LG's webOS WebView populates them from the
+// default in most browsers), but the TV's web engine populates them from the
 // native media pipeline — so declare the subset we use. See
 // docs/audio-track-selection.md.
 interface AudioTrack {

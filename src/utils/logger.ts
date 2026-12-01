@@ -5,7 +5,7 @@
  * (Chromium DevTools), and timing helpers make stage durations visible.
  *
  * Default level is 'debug' so everything is visible in ares-inspect without
- * any setup. Logging cost is negligible (<0.01% CPU even on webOS 5).
+ * any setup. Logging cost is negligible (<0.01% CPU even on a TV).
  * To quiet things down: Logger.setLevel('warn') or
  *   localStorage.setItem('iptv_log_level', 'warn'); location.reload();
  */
@@ -66,7 +66,7 @@ export const Logger = {
 /**
  * Install global handlers so any uncaught error or unhandled promise
  * rejection lands in ares-inspect with full context. Without these,
- * a parse-time SyntaxError (like the one that hung the app on webOS 5
+ * a parse-time SyntaxError (like the one that hung the app on an older TV
  * before #1 was fixed) leaves no trace beyond a blank screen.
  */
 export function installGlobalErrorHandlers(): void {

@@ -22,8 +22,8 @@ Give it everything it needs, since it shares none of your context:
 - the feature's goal and the user-visible behavior it should have;
 - the spec or design doc, if one exists (often under `docs/`);
 - the changed files (`git status`, `git diff`), including new tests;
-- the project constraints that matter here: webOS 4 / Chromium 53, remote
-  and Magic Remote input, `morph()` rendering, XSS-safe `html` templates.
+- the project constraints that matter here: Tizen 7 / Chromium 94, remote
+  and pointer input, `morph()` rendering, XSS-safe `html` templates.
 
 Ask for bugs, logic errors, missed states, and UX problems, not style nits.
 

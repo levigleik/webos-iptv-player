@@ -1,12 +1,9 @@
 # AVPlay API notes
-
-Working notes on Samsung's `webapis.avplay` for the AVPlay engine
-([playback-avplay.md](playback-avplay.md)). The official reference is
-<https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/avplay-api.html>.
-Read it for exact signatures. This page records how the app uses AVPlay
-and what to watch out for. Everything is **(verify)** until spike `TZ-006`
-and the phase-7 device checks confirm it. Record confirmations in
-[device-notes.md](device-notes.md).
+> **Port notes.** Written while the repository still had an LG webOS target.
+> "webOS" here means the original project this app was ported from; that
+> target and its code are gone. Commands and paths in [README.md](../../README.md)
+> and [AGENTS.md](../../AGENTS.md) are current; this page may describe the plan
+> as it was.
 
 ## Setup
 

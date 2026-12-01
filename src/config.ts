@@ -1,6 +1,8 @@
 export const CONFIG = {
   APP_ID: __APP_ID__ as string,
-  APP_NAME: __PLATFORM__ === 'tizen' ? 'IPTV Player' : 'webOS IPTV Player',
+  APP_NAME: 'Tizen Open IPTV',
+  // A proper-name credit, deliberately not translated.
+  ORIGINAL_CREDIT: 'A port of webOS IPTV Player by lennylxx · Apache-2.0',
   VERSION: __APP_VERSION__ as string,
 
   STORAGE_PREFIX: 'iptv_',
@@ -14,10 +16,6 @@ export const CONFIG = {
   PARENTAL_PIN_MAX_FAILURES: 5,
   PARENTAL_PIN_RETRY_DELAY_MS: 30 * 1000,
   PARENTAL_PIN_MAX_RETRY_DELAY_MS: 15 * 60 * 1000,
-
-  // Bundled webOS JS service (see bundled-service/src/lan) for phone setup and uploads.
-  SERVICE_ID: __SERVICE_ID__,
-  SERVICE_HOST: '127.0.0.1',
 
   DEFAULT_PLAYLIST_REFRESH_INTERVAL_MS: 6 * 60 * 60 * 1000,
   WORKER_IDLE_TERMINATION_MS: 1000,
@@ -34,7 +32,7 @@ export const CONFIG = {
   CHANNEL_SCROLLBAR_HIDE_MS: 900,
   NAVIGATION: {
     // Treat fast successive focus changes as held-key navigation. The repeat
-    // interval measured on LG remotes is around 80 ms; leave room for load.
+    // interval measured on TV remotes is around 80 ms; leave room for load.
     FOCUS_REPEAT_WINDOW_MS: 180,
     // Longer than a native smooth reveal takes to bring its row in on a TV.
     REVEAL_SETTLE_MS: 800,
@@ -62,31 +60,9 @@ export const CONFIG = {
     VOD_PROGRESS_SAVE_MS: 15000,
     BUFFER_LENGTH: 30,
     MANIFEST_TIMEOUT: 5000,
-    MANIFEST_MAX_BYTES: 256 * 1024,
     // Long live SegmentTimelines need a larger budget so the parser receives
     // complete MPD XML.
     MPD_MAX_BYTES: 1024 * 1024,
-    // A master or MPD the page was refused is read again through the bundled
-    // service, which may still be starting. DASH holds the Luna load for it,
-    // so its budget is shorter.
-    MANIFEST_SERVICE_GRACE_MS: 3000,
-    DASH_MANIFEST_SERVICE_TIMEOUT: 2500,
-    DASH_MANIFEST_SERVICE_GRACE_MS: 500,
-    // Opening a loopback proxy session; the first open may cold-start the service.
-    PROXY_OPEN_TIMEOUT: 5000,
-    PROXY_FIRST_OPEN_TIMEOUT: 8000,
-    // Longer than the service's own 5 s settingsservice wait, so its answer wins.
-    ASPECT_RATIO_TIMEOUT: 7000,
-    // Under the service's 2-minute idle expiry, so a paused player keeps its session.
-    PROXY_TOUCH_INTERVAL: 45000,
-    // A channel with HTTP headers starts no further step after this long, so
-    // a dead stream does not wait out every step's deadline.
-    HEADER_CHAIN_CAP_MS: 25000,
-    // Desktop preview: the standalone service's proxy port (IPTV_PROXY_PORT).
-    DEV_PROXY_PORT: 47390,
-    // mediaOption selects the native MPEG-DASH transport deterministically;
-    // bare delegates selection to URI typefinding for provider compatibility.
-    DASH_SOURCE: 'mediaOption' as 'mediaOption' | 'bare',
     STREAM_MIME_CACHE_TTL: 7 * 24 * 60 * 60 * 1000,
     // Long enough to type a second or third digit, short enough that a
     // full-width number does not feel stalled once it can no longer grow.
@@ -105,7 +81,7 @@ export const CONFIG = {
     SEEK_PREVIEW_DEBOUNCE: 150, // ms between preview image requests while the target moves
     SEEK_PREVIEW_FETCH_TIMEOUT: 8000, // ms for a thumbnail manifest or sidecar
     HLS_MAX_RECOVERIES: 3,      // bounded hls.js fatal-error retries before giving up → next channel
-    STALL_POLL_MS: 2000,        // native stall watchdog: currentTime poll interval
+    STALL_POLL_MS: 2000,        // stall watchdog: currentTime poll interval
     STALL_FREEZE_TICKS: 5,      // ~10s frozen before the first in-place reload
     DEFAULT_LIVE_RECONNECT_ATTEMPTS: 3, // reconnect attempts before switching channels
     STARTUP_POLL_MS: 500,       // startup watchdog: readyState/networkState poll interval
@@ -114,37 +90,13 @@ export const CONFIG = {
     DVR_LIVE_EDGE: 10,          // within this many seconds of the window end counts as "at live"
     DVR_GO_LIVE_PAD: 3,         // Go-to-Live seeks to seekable.end minus this (s), avoiding a stall at the edge
     DVR_OLDEST_PAD: 3,          // Rewind stays inside the sliding window so its next refresh cannot strand playback
-    RESYNC_SEEK_BACK: 0.5,      // manual A/V resync: seconds to seek back to force a native-pipeline flush
+    RESYNC_SEEK_BACK: 0.5,      // manual A/V resync: seconds to seek back to force a pipeline flush
     RESYNC_TIMEOUT: 8000,       // ms safety cap to clear the "Resyncing…" message if `playing` never fires
-    PLAYBACK_RATE_MEDIA_POLL_MS: 250, // wait cadence for the native pipeline's video.mediaId
-    PLAYBACK_RATE_MEDIA_TIMEOUT: 5000, // max wait for video.mediaId before rejecting a rate change
-    PLAYBACK_RATE_LUNA_TIMEOUT: 3000, // max wait for com.webos.media/setPlayRate
-    PLAYBACK_RATE_REASSERT_MS: 250, // native pipeline may ignore the first accepted rate command
-    PLAYBACK_RATE_REASSERT_COUNT: 2, // initial command plus two reassertions proved stable on-device
-    PLAYBACK_RATE_VERIFY_MS: 3000, // playback sampled after a native rate change to confirm it took effect
     SUBTITLE_OFFSET_STEP: 0.25, // seconds per Left/Right press in the subtitle-sync adjuster
     SUBTITLE_OFFSET_MAX: 60,    // max |offset| the adjuster allows (seconds)
     SUBTITLE_SEARCH_TIMEOUT: 8000, // ms one online provider may take before the merged search gives up on it
     UP_NEXT_COUNTDOWN: 10,      // seconds before the queued episode/movie starts automatically
     EPISODE_SKIP_SETTLE_MS: 600, // CH presses within this land on one episode before its stream starts
-    LUNA_MEDIA_PLACEHOLDER: 'resources/black.mp4',
-    LUNA_MEDIA_WINDOW_TIMEOUT_MS: 3000, // placeholder clip load + getForegroundAppInfo budget
-    LUNA_MEDIA_WINDOW_POLL_MS: 100,     // video.mediaId / window ID poll cadence
-    // Window lookup, load, and the first playing must finish within this, below
-    // STARTUP_TIMEOUT so the fallback <video> still gets its own chance.
-    LUNA_MEDIA_DEADLINE_MS: 12000,
-    LUNA_MEDIA_CALL_TIMEOUT_MS: 5000,   // one unanswered Luna call counts as failed
-    LUNA_MEDIA_FORCE_PLAY_MS: 2500,     // no loadCompleted after subscribe: send play anyway
-    LUNA_MEDIA_METADATA_WAIT_MS: 2000,  // hold loadedmetadata for sourceInfo's duration
-    LUNA_MEDIA_SEEK_TIMEOUT_MS: 5000,   // no seekDone within this ends the seek anyway
-    LUNA_MEDIA_PLACEHOLDER_QUIET_MS: 2000, // placeholder events stay hidden this long after restore
-    LUNA_MEDIA_TRANSIENT_FAILURES: 2,   // transient fallbacks before a channel stays off Luna
-    LUNA_MEDIA_NO_WINDOW_LIMIT: 3,      // no_window fallbacks (any channel) before Luna is off for the session
-    LUNA_MEDIA_CLOCK_STEP_MS: 1500,     // the playback clock runs on at most this far past a UMS position
-    LUNA_MEDIA_AUDIO_EVENT_MS: 1000,    // a successful selectTrack without trackSelected counts after this
-    LUNA_MEDIA_FROZEN_MS: 4000,         // playing time this long unchanged reports a stall to the watchdog
-    LUNA_MEDIA_DISPLAY_WIDTH: 1920,     // setDisplayWindow's app coordinate space
-    PLAYREADY_UNLOAD_WAIT_MS: 2000,     // a DRM load waits this long for an earlier client's unload
   },
 
   EPG: {
@@ -195,10 +147,7 @@ export const CONFIG = {
     RAIL_CATEGORIES: 6,                  // categories preloaded as rails in the browse view
     RAIL_ITEMS: 20,                      // posters shown per rail before the "all categories" drill-in
     // A movie copy whose audio and video start this far apart drops video
-    // frames on webOS; codecs alone leave under 100 ms between them.
-    MP4_TRACK_GAP_MS: 300,
-    MP4_CHECK_TIMEOUT: 8000,             // a detail page waits this long on one copy's check
-    MP4_CHECK_TTL: 30 * 24 * 60 * 60 * 1000, // a copy's file does not change once published
+    // frames on a TV; codecs alone leave under 100 ms between them.
     RESUME_MIN_SECS: 15,                 // below this, treat as "start over" (don't store a resume point)
     RESUME_FINISH_PAD: 30,               // within this of the end = finished (clear the resume point)
     RESUME_MAX_ITEMS: 50,                // Continue Watching entries per account and kind
@@ -267,7 +216,6 @@ export const CONFIG = {
     LEFT: 37,
     RIGHT: 39,
     ENTER: 13,
-    BACK: 461,
     ESC: 27, // Escape key for desktop, maps to Back
     RED: 403,
     GREEN: 404,
@@ -282,8 +230,5 @@ export const CONFIG = {
     FORWARD: 417,
     NUM_0: 48,
     NUM_9: 57,
-    // webOS sends these as keydown when the Magic Remote cursor shows or hides.
-    CURSOR_SHOW: 1536,
-    CURSOR_HIDE: 1537,
   },
 } as const;

@@ -1,140 +1,55 @@
 <div align="center">
-  <img src="assets/icon.svg" alt="webOS IPTV Player icon">
-  <h1>webOS IPTV Player</h1>
-  <p>An IPTV player for LG webOS TVs. Supports M3U playlists, Xtream Codes accounts, XMLTV program guides, and catch-up/timeshift playback.</p>
-  <p><strong>More webOS tools:</strong> <a href="https://github.com/lennylxx/lg-devmode-forever">DevMode Forever</a> · <a href="https://github.com/lennylxx/lg-geolock-bypass">GeoLock Bypass</a> · <a href="https://github.com/lennylxx/lg-ipk-download">IPK Download</a></p>
-  <p>English | <a href="README.zh-CN.md">简体中文</a></p>
-  <p>
-  <a href="#supported-webos-versions"><img src="https://img.shields.io/badge/webOS-4%2B-e6007e?logo=webos&logoColor=white" alt="webOS 4+"></a>
-  <a href="https://github.com/lennylxx/webos-iptv-player/releases/latest"><img src="https://img.shields.io/github/v/release/lennylxx/webos-iptv-player" alt="Latest release"></a>
-  <a href="https://github.com/lennylxx/webos-iptv-player/releases"><img src="https://img.shields.io/github/downloads/lennylxx/webos-iptv-player/total" alt="GitHub downloads"></a>
-  <a href="https://lennylxx.github.io/webos-iptv-player/"><img src="https://img.shields.io/badge/Website-222?logo=github" alt="Project website"></a>
-  </p>
+  <img src="assets/icon.svg" alt="Tizen Open IPTV icon">
+  <h1>Tizen Open IPTV</h1>
+  <p>An IPTV player for Samsung Tizen TVs. Supports M3U playlists, Xtream Codes accounts, XMLTV program guides, and catch-up/timeshift playback.</p>
+  <p><strong>A port with improvements of <a href="https://github.com/lennylxx/webos-iptv-player">webOS IPTV Player</a> by lennylxx, not a new project.</strong></p>
 </div>
 
-## About this fork
+## Credits: this is a port
 
-This is a personal fork of [lennylxx/webos-iptv-player](https://github.com/lennylxx/webos-iptv-player).
-It changes how Xtream Search works so it stays fast and stable on TVs with
-little memory, and makes far fewer requests to the provider. Everything
-else works as in the original.
+Tizen Open IPTV is a port, with improvements, of
+[webOS IPTV Player](https://github.com/lennylxx/webos-iptv-player), written
+by **lennylxx** for LG webOS TVs. The application, its architecture, and most
+of its code come from that project, and all credit for the base belongs to its
+author. This port moves it to Samsung Tizen, keeps the original's
+[Apache-2.0](LICENSE) license and copyright notice, and adds the changes
+listed in [NOTICE](NOTICE). The original author does not endorse or maintain
+this port: report problems here, not there.
 
-Tested on an LG **NANO866NA** (webOS 5, Chromium 68). On this TV the app is
-killed at about 630–700 MB of memory, and its browser storage quota is only
-about 48 MB.
+If you own an LG TV, use the original project.
 
-### Search on low-memory TVs
+## What this port changes
 
-In the original, Search downloaded every movie and series category
-separately, two at a time with a 60-second budget. On a large panel that
-meant hundreds of requests per search. Search said "Preparing search…" for
-minutes and often lost series. The repeated requests could also get the
-account blocked (HTTP 403). In this fork:
+**Platform**
 
-- **One request per catalog.** Search loads all movies with one unfiltered
-  `get_vod_streams` call and all series with one `get_series` call. The two
-  downloads run one after the other, never at the same time.
-- **No per-category fallback.** If a whole-catalog request fails, the app
-  does not retry it by category. It waits an hour before asking again, so a
-  provider that refuses is not hammered.
-- **Off the UI thread.** Upstream's huge-playlist engine is used: each
-  catalog downloads and is parsed in the app's background worker, keeping
-  only the fields the app uses, and Search queries run in that worker too.
-- **Compact saved catalogs.** Upstream saves one record per title, which
-  for 185,000 movies is about 50 MB, more than the TV's whole quota, so the
-  save always failed. This fork saves catalogs by column: field names and
-  the account id are stored once, and poster URLs share their start. The
-  movie catalog saves at about 20 MB.
-- **Preloaded in the background.** About 10 seconds after the app starts,
-  the catalogs download in the background. By the time you open Search it
-  is usually instant. Search and the preload share one download, and closing
-  Search does not cancel it.
-- **Kept until the refresh interval.** The catalogs stay in memory for the
-  session, and saved in the TV's browser storage across restarts, until the
-  **Xtream content catalog refresh interval** in Settings expires. On the
-  test panel that is about 20 MB of movies and 5 MB of series.
-- **Results appear early.** Queries run as soon as channels are indexed.
-  Movies and series join the results once their index is built.
-- **Storage sized for a 48 MB quota.** The original budgets half the quota,
-  which cannot hold a 20 MB channel list and both catalogs, so each launch
-  downloaded one again. This fork budgets the whole quota (record sizes are
-  measured as JSON, about a third more than the engine stores) and ignores
-  the origin's reported usage, which still counts deleted records until the
-  engine compacts. The engine's own quota error remains the hard limit.
-- **The channel list is never evicted.** When the engine refuses a write,
-  the app frees everything but the live channel list and retries, so
-  starting the app never re-downloads the playlist because of Search. A
-  channel list left under an older cache key is deleted, since nothing
-  reads it again.
+- Targets **Samsung Tizen 7.0 and newer** (2023 and later TVs, Chromium 94),
+  and nothing else. The LG webOS target, its Node.js service, and its
+  Chromium 53 compatibility layer were removed.
+- Plays HLS, MPEG-TS, and DASH through the page's own engines (hls.js,
+  mpegts.js, and Shaka) and plain files through the `<video>` element.
+- Registers the Samsung remote's keys, keeps the screen saver off while a video
+  plays, reads the launch data of the app, and resumes a live stream at its
+  edge after the app was in the background.
 
-Measured on the NANO866NA with a large panel and the guide off:
+**Features added to the original**
 
-| | Memory | Notes |
-| --- | --- | --- |
-| App start | ~80 MB | |
-| Background preload done | ~250 MB | movies ~65 s, series ~95 s after launch, 2 requests |
-| Search peak | ~260 MB | no crash; catalogs read from storage, no requests |
+- A **Home** screen and a hidden left **section menu** (Search, Home, Movies,
+  Series, Live, Guide, Settings).
+- **Movies and Series** browsed by a category column with a filter panel,
+  movie and series detail pages like a streaming app, **More like this**, the
+  **Versions** row, and **Skip intro** for episodes.
+- **Search** that works from the menu for movies and series, collapses copies
+  of one movie, and stays fast on TVs with little memory: one request per
+  catalog, read in the background and saved in a compact form.
+- A per-account **Program Guide** switch, a **Hide Arabic titles** filter,
+  per-channel **aspect ratio**, and an option to hide other online subtitle
+  languages.
+- M3U catch-up formats and XMLTV catch-up ids.
 
-### Turn the guide off per account
-
-A large panel's program guide takes a lot of the TV's memory. Each Xtream
-account in **Settings** now has a **Program Guide** switch. Turning it off
-stops downloading that account's guide. Changing it reloads only the guide, not
-the channels or catalogs.
-
-### Hide Arabic titles
-
-**Settings → Channels → Hide Arabic titles** hides everything whose name
-uses Arabic script:
-
-- **Live:** channels, and channel groups along with every channel in them.
-- **Movies and Series:** categories with everything in them, and individual
-  titles.
-- **Continue Watching and Watchlist:** titles with Arabic names.
-- **Search:** Arabic titles, and titles in an Arabic-named category.
-
-Only Arabic letters count, so Latin tags such as "AR |" are not matched. It
-is separate from parental controls: there is no PIN, and unlocking does not
-show these items. Switching it filters what is already loaded and downloads
-nothing.
-
-## Screenshots
-
-| Channel list | Live preview |
-| --- | --- |
-| ![Channel list](https://github.com/user-attachments/assets/adb1ff15-1da3-479f-8a2f-0486dca5b082) | ![Live preview](https://github.com/user-attachments/assets/a10915a7-cdea-4bfc-bb12-f6e3054b4b51) |
-
-| Recently watched | Program guide |
-| --- | --- |
-| ![Recently watched](https://github.com/user-attachments/assets/ef7aa7a1-7c3e-4b59-8825-fe4a0a441a61) | ![Program guide](https://github.com/user-attachments/assets/9928c342-c2fa-46b8-92f1-b5e815f24f19) |
-
-| Catch-up resume | Channel info |
-| --- | --- |
-| ![Catch-up resume](https://github.com/user-attachments/assets/641a72bf-db7e-4757-ac71-c8add5114c7a) | ![Channel info](https://github.com/user-attachments/assets/b6a469ff-8a57-4d8a-895f-48d44963c672) |
-
-| Playback overlays | Subtitles |
-| --- | --- |
-| ![Playback overlays](https://github.com/user-attachments/assets/08c81dd7-5811-4fe3-9ed0-3e766d7124f9) | ![Subtitles](https://github.com/user-attachments/assets/5d1fab57-1087-414b-9a20-f900589eac4a) |
-
-| Subtitle search | Movies |
-| --- | --- |
-| ![Subtitle search](https://github.com/user-attachments/assets/4ef9c97e-131b-4e4f-bf9a-c753d66f2956) | ![Movies](https://github.com/user-attachments/assets/6d4d65c4-9719-4a2f-93a0-2fff4f8c0b2d) |
-
-| Movie detail | Series detail |
-| --- | --- |
-| ![Movie detail](https://github.com/user-attachments/assets/b1acbc3c-47f7-4cd2-9fe6-f3b3aca03768) | ![Series detail](https://github.com/user-attachments/assets/2962184e-cc95-455d-aea7-888ff3297dc4) |
-
-| Search | Settings |
-| --- | --- |
-| ![Search](https://github.com/user-attachments/assets/0c6c54e2-6fb3-4fb2-a0da-7f6459815390) | ![Settings](https://github.com/user-attachments/assets/8d47b502-ddcf-447f-a6b1-5afbf1b6b9ba) |
-
-| Theme picker | Reminder manager |
-| --- | --- |
-| ![Theme picker](https://github.com/user-attachments/assets/2e5ed981-c01b-48ab-a681-9a0ecd6431b8) | ![Reminder manager](https://github.com/user-attachments/assets/76ed121f-61eb-4c36-93a9-9aa6abdb0132) |
-
-| Parental controls | LAN setup |
-| --- | --- |
-| ![Parental controls](https://github.com/user-attachments/assets/7f22d1c3-97bf-4118-a19f-3699bf2779ba) | ![LAN setup](https://github.com/user-attachments/assets/a618e22f-6dae-474d-870e-13aebc22bf63) |
+> **Some of these were built for one specific IPTV list** and may not work as
+> expected on yours: movie versions, collapsed copies, More like this, repaired
+> accents, Hide Arabic titles, and others. The full list, with what each one
+> assumes, is in [docs/provider-tied-features.md](docs/provider-tied-features.md).
 
 ## Features
 
@@ -142,156 +57,49 @@ nothing.
 
 - **M3U playlists** — load multiple M3U/M3U8 lists, auto-deduplicated, and temporarily disable a source without deleting its setup
 - **Xtream Codes accounts** — add or temporarily disable accounts, or switch between accounts from the avatar in the menu; playlists and EPG data are derived from their credentials
-- **LAN setup** — configure sources and online subtitle settings or upload `.m3u` files from a phone on the same network by scanning a QR code ([LAN service](docs/lan-service.md))
 - **Scheduled refresh** — refresh channel lists, program guides, and Xtream Movies/Series catalogs on separate schedules, turn channel-list or guide refresh off, or reload everything on demand with Refresh All Data
 
 **Live TV & on-demand**
 
 - **Program guide (EPG)** — three-pane guide with an auto-derived date range, per-source time correction, and caching for instant reopen
 - **Channel health** — check live streams and mark them as healthy, suspect, or unavailable
-- **Reminders** — flag an upcoming program and get notified at air time, even with the app closed, to tune straight in
+- **Reminders** — flag an upcoming program and get a prompt at air time while the app is open
 - **Recently Watched** — return to recent live channels or resume partially watched catch-up programs
 - **Live preview** — keep live playback beside the channel list while browsing, with program info and quick controls
 - **Movies & Series** — browse an Xtream account's VOD catalogs, with Continue Watching and account-scoped Watchlist rails
-- **Catalog sorting** — sort Movies and Series by name, date added, rating, or year in either direction; each section remembers its choice
-- **Category filters, watched & hidden** — narrow a category by genre or by a search within it; a movie or episode is marked watched when it plays to the end, and you can mark a movie, a whole series, a season, or one episode (Green) by hand; hide a movie or series from browsing and find it again under Show: Hidden
-- **Continue Watching & Watchlist management** — remove individual titles, clear a whole list, or clear a movie's saved progress from its details page
-- **Automatic VOD queues** — continue through series episodes or remaining Watchlist movies, removing completed titles from the Watchlist; an Up Next card counts down to the next title, and the player menu jumps to the previous or next episode
-- **Catch-up & Live DVR** — replay past programs, and pause / rewind / return to the live edge on live streams; M3U catch-up supports the `default`, `append`, `shift`, `archive`, `timeshift`, `vod` (XMLTV `catchup-id`), Flussonic, and Xtream (`xc`) formats
-- **Seek-bar previews** — press or hold Left/Right to move a seek target in steps that grow while held, then seek once; the bubble shows a preview frame when the server publishes thumbnails (OTT Navigator `seek_preview`, Flussonic, Nimble, HLS/DASH image tracks) ([details](docs/seek-preview.md))
-- **Parental controls** — lock Live TV groups, movie and series categories, or individual titles with a PIN, with adult groups suggested for locking; locked content can stay listed with a lock or be hidden, and you choose when the PIN is asked again
+- **Catalog sorting, filters, watched & hidden marks** — sort by name, date added, rating, or year; narrow a category by genre; mark titles watched or hide them
+- **Automatic VOD queues** — continue through series episodes or remaining Watchlist movies, with an Up Next card that counts down to the next title
+- **Catch-up & Live DVR** — replay past programs, and pause / rewind / return to the live edge on live streams; M3U catch-up supports the `default`, `append`, `shift`, `archive`, `timeshift`, `vod` (XMLTV `catchup-id`), Flussonic, and Xtream (`xc`) formats ([details](docs/catchup-formats.md))
+- **Seek-bar previews** — press or hold Left/Right to move a seek target in steps that grow while held, then seek once; the bubble shows a preview frame when the server publishes thumbnails ([details](docs/seek-preview.md))
+- **Parental controls** — lock Live TV groups, movie and series categories, or individual titles with a PIN; locked content can stay listed with a lock or be hidden
 
 **Playback**
 
-- **Native HDR & Dolby passthrough** — the stream goes straight to the TV's decoder, so HDR10, HLG, Dolby Vision®, and Dolby Atmos® pass through untouched — **[Why native instead of hls.js? See the on-device comparison](docs/native-vs-hls.js.md)**
-- **MPEG-DASH playback** — play clear and PlayReady `.mpd` channels through the native webOS pipeline, or Widevine/ClearKey through an on-demand Shaka MSE/EME path, with MPD track metadata, live DVR, and subtitle support ([details](docs/mpeg-dash.md))
-- **Native PlayReady DRM** — play protected MPEG-DASH channels on compatible webOS TVs through LG's DRM service and native hardware media pipeline, with license settings supplied by Kodi-style M3U properties ([details](docs/mpeg-dash.md))
-- **Widevine / ClearKey DRM** — load Shaka DASH-only on demand, with Kodi-style license URLs and request headers or validated inline ClearKey keys ([details](docs/mpeg-dash.md))
-- **Channel HTTP headers** — channels whose M3U sets a Referer, User-Agent, Cookie, or Authorization play through the TV's media service, or optionally a local proxy, with those headers ([details](docs/http-header-playback.md))
-- **Audio & subtitle tracks** — pick from the player menu, remembered per channel or VOD item; subtitles cover in-manifest WebVTT and CEA-608/708 (live), in-container / sidecar SRT/WebVTT/ASS (VOD), and online search (SubDL, OpenSubtitles, and Assrt) with a manual title box; online search remains available when bundled tracks exist, and subtitle timing can be adjusted live
-- **Playback speed** — choose 0.5×–2× for movies and episodes in file formats such as MP4 and MKV; live TV, catch-up, and HLS/DASH streams play at normal speed because the webOS native pipeline ignores rate changes for them
-- **Aspect ratio** — choose Auto, 16:9, 4:3, or Zoom from the player menu, remembered per channel, movie, or series; on the TV it sets the TV's own aspect ratio for the app, whose Aspect Ratio menu still offers finer adjustment
+- **HLS, MPEG-TS, and DASH** through hls.js, mpegts.js, and Shaka, with Widevine and ClearKey DRM for DASH (Kodi-style license URLs and request headers, or inline ClearKey keys)
+- **Audio & subtitle tracks** — pick from the player menu, remembered per channel or VOD item; subtitles cover in-container and sidecar SRT/WebVTT/ASS for VOD and online search (SubDL, OpenSubtitles, and Assrt), and subtitle timing can be adjusted live ([details](docs/vod-subtitles.md))
+- **Playback speed** — choose 0.5×–2× for movies and episodes
+- **Aspect ratio** — choose Auto, 16:9, 4:3, or Zoom from the player menu, remembered per channel, movie, or series
 - **On-screen display** — program title, progress, and a live stream-info readout (resolution, HDR, frame rate, codec, audio channels), with adjustable auto-hide and number-entry timeouts
 - **Automatic playback recovery** — detect streams that fail to start or stall, reload transient failures, and advance to the next live channel after an adjustable number of reconnect attempts
-- **Resync A/V** (🔄) — one tap on the playback bar re-locks audio and video that drift apart during a long catch-up or on-demand stream
+- **Resync A/V** — one tap on the playback bar re-locks audio and video that drift apart during a long catch-up or on-demand stream
 
 **Navigation**
 
-- **Search** — movies and series from the menu, and channels from the Live tab's own search; recent searches drop down under the search box for one-press repeat searches; the search index is prebuilt in the background and cached, so Search is ready almost instantly
+- **Search** — movies and series from the menu, and channels from the Live tab's own search; recent searches drop down under the search box
 - **Channel sidebar** — switch channels over the video with current-program info, organized by group
 - **Channel customization** — reorder, hide, rename, regroup, manage favorites, and correct per-channel EPG matching or timing
-- **Auto-play and genre group icons** for faster browsing
-- **Number-key channel entry** — press the remote's number keys to tune by channel number from the channel list or while watching, with on-screen digit feedback
-- **Full remote & Magic Remote** — spatial D-pad navigation and pointer control across every view
-- **Magic Remote edge scrolling** — rest the pointer near the edge of a catalog or search rail, tab row, or Guide date strip to scroll it, faster the longer it stays
-- **Color themes** — choose from light and dark app-wide themes with live previews, plus Dark or Frosted player overlays; selections persist across launches
+- **Number-key channel entry** — press the remote's number keys to tune by channel number from the channel list or while watching
+- **Remote and pointer** — spatial D-pad navigation and pointer control across every view
+- **Color themes** — choose from light and dark app-wide themes with live previews, plus Dark or Frosted player overlays
 - **Adjustable text size** — scale text from 80%–150% without resizing controls
-- **Animation mode** — Essential turns off costly motion on older TVs, Reduced keeps visual effects but scrolls instantly, and Full smooth-scrolls single navigation steps
-- **Multilingual interface** — available in English, Deutsch, Español, Français, Italiano, Polski, Português (Brasil), Русский, Türkçe, Українська, and 简体中文; follows the TV language by default or can be selected explicitly in Settings
+- **Animation mode** — Essential turns off costly motion, Reduced keeps visual effects but scrolls instantly, and Full smooth-scrolls single navigation steps
+- **Multilingual interface** — English, Deutsch, Español, Français, Italiano, Polski, Português (Brasil), Русский, Türkçe, Українська, and 简体中文; follows the TV language by default or can be selected in Settings
 
-**Development**
+## Install on a Samsung TV
 
-- **Desktop preview** — browser-based playback via HLS.js, mpegts.js, and Shaka
-
-## Unsupported features and limitations
-
-Some features are unavailable because of webOS platform limits or design
-choices. See the [full list](docs/unsupported-features.md).
-
-## Supported webOS versions
-
-The app runs on **webOS 4.0 (2018) and newer**. Its baseline is the Chromium 53
-engine on webOS 4; every later release ships a newer Chromium, so the app is
-forward-compatible. Features only newer engines support natively (flex `gap`,
-`backdrop-filter`, …) get feature-detected fallbacks on the older ones.
-
-| webOS version | Released | Chromium engine | Bundled service Node.js | Supported |
-| --- | --- | --- | --- | --- |
-| webOS 4.x | 2018–2019 | 53 | 0.12.2 | ✅ (minimum) |
-| webOS 5.0 | 2020 | 68 | 8.12.0 | ✅ |
-| webOS 6.0 | 2021 | 79 | 8.12.0 | ✅ |
-| webOS 22 | 2022 | 87 | 12.21.0 | ✅ |
-| webOS 23 | 2023 | 94 | 12.22.2 | ✅ |
-| webOS 24 | 2024 | 108 | 16.19.1 | ✅ |
-| webOS 25 | 2025 | 120 | 16.20.2 | ✅ |
-| webOS 26 | 2026 | 132 | 20.12.2 | ✅ |
-
-webOS 3.x and older (Chromium 38 and earlier) are not supported.
-
-## Prerequisites
-
-Command-line installation and local builds require
-[Node.js](https://nodejs.org/) (v22+) and the
-[webOS CLI tools](https://webostv.developer.lge.com/develop/tools/cli-installation):
-
-```bash
-npm install -g @webos-tools/cli
-```
-
-Adding the repository directly in Homebrew Channel does not require these tools.
-
-## Install on your TV
-
-### Homebrew Channel
-
-Install the community
-[webOS Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel),
-then open **Settings → Add repository** and enter:
-
-```text
-https://raw.githubusercontent.com/lennylxx/webos-homebrew/main/repository.json
-```
-
-To prefill the repository URL from a computer configured with `ares-cli`, run:
-
-```bash
-ares-launch --device tv org.webosbrew.hbchannel -p '{"launchMode":"addRepository","url":"https://raw.githubusercontent.com/lennylxx/webos-homebrew/main/repository.json"}'
-```
-
-Confirm **Add repository** on the TV. Homebrew Channel can then install the app
-and detect updates from later GitHub releases.
-
-### Developer Mode
-
-1. **Download the app.** On your computer, open the
-   [Releases page](https://github.com/lennylxx/webos-iptv-player/releases/latest)
-   and download the latest `.ipk` file.
-
-2. **Turn on Developer Mode on the TV.**
-   - Create a free account at the [LG webOS Developer site](https://webostv.developer.lge.com/).
-   - On the TV, open the **LG Content Store**, search for **Developer Mode**, then
-     install and open it.
-   - Sign in with your LG developer account and switch **Dev Mode Status** to **ON**.
-     The TV restarts. Note the **IP address** and **passphrase** the app shows.
-
-3. **Register your TV.** Add it as a device named `tv` (replace the IP with your TV's):
-
-   ```bash
-   ares-setup-device --add tv -i "username=prisoner" -i "host=127.0.0.1" -i "port=9922"
-   ```
-
-   Then fetch the device key, entering the **passphrase** from the Developer Mode app when prompted:
-
-   ```bash
-   ares-novacom --device tv --getkey
-   ```
-
-4. **Install the app.**
-
-   ```bash
-   ares-install --device tv ./com.lennylxx.iptv_<version>_all.ipk
-   ```
-
-## Install on a Samsung TV (preview)
-
-The Samsung Tizen port is a work in progress (see [docs/tizen/](docs/tizen/README.md)).
-It targets **Tizen 7.0 and newer** (2023 and later TVs), plays through the
-page's own engines (hls.js, mpegts.js, and Shaka), and has no LAN setup or
-upload page yet: add playlists and Xtream accounts on the TV.
-
-Samsung TVs only install apps signed with a certificate that lists the TV,
-so the release ships an **unsigned** zip (`iptv-tizen-unsigned-<version>.zip`)
-and you sign it with your own certificate:
+Samsung TVs only install apps signed with a certificate that lists the TV, so
+the release ships an **unsigned** zip (`tizen-open-iptv-unsigned-<version>.zip`) and
+you sign it with your own certificate. The app is not in the Samsung Store.
 
 1. Put the TV in Developer Mode: open Apps, type `12345` on the remote, turn
    Developer Mode on, enter your computer's IP address, and restart the TV.
@@ -306,97 +114,52 @@ and you sign it with your own certificate:
    cd iptv-tizen
    tz pack                        # signs with the active profile
    tz install -p Debug/iptv-tizen.wgt
-   tz run -p LennyIptv1
+   tz run -p TizenIptv1
    ```
 
    (`tz` is the Tizen CLI. Older Tizen Studio installs use `tizen package`,
    `tizen install`, and `tizen run` instead.)
 
 From a checkout, `./build-tizen.sh --install` does the same from source.
-Known limits for now: no LAN setup, no uploads, no HTTP header playback
-modes, and reminders fire only while the app is open.
+Known limits: there is no phone setup or upload page (add playlists and Xtream
+accounts on the TV), channels that need custom HTTP headers play without them,
+and reminders fire only while the app is open. More in
+[docs/tizen/](docs/tizen/README.md).
 
 ## Development
 
-### Setup
+Node.js 22 or newer.
 
 ```bash
 npm install
+npm run preview        # build + serve the desktop preview at http://localhost:3000
+npm run dev            # the same, rebuilding and reloading on save
+npm run build          # typecheck + bundle into dist/
+./build-tizen.sh       # sign and package the .wgt (see docs/tizen/build-and-packaging.md)
+npm run typecheck:all  # app, tests, and benchmarks
+npm run lint           # stylelint + eslint, with the Chromium 94 compatibility gate
+npm test               # unit tests
+npm run test:e2e       # Playwright
 ```
 
-### Build
-
-```bash
-./build.sh
-```
-
-### Build & Install to TV
-
-```bash
-./build.sh --install [device-name]
-```
-
-If no device name is given, the default device from `ares-setup-device` is used.
-
-### Debug on a TV
-
-On Windows, use WSL 2; native Windows is not supported.
-
-`scripts/tv.sh` reads the connection details for the default
-`ares-setup-device` device, so keys and passphrases do not need to be copied
-into commands.
-
-```bash
-scripts/tv.sh logs --app com.lennylxx.iptv       # Stream the app's DevTools console
-scripts/tv.sh eval 'document.visibilityState'    # Evaluate JavaScript in the app page
-scripts/tv.sh perf --duration 30                 # Sample CPU, heap, DOM, and layout
-scripts/tv.sh diag                               # Capture a redacted diagnostics report
-scripts/tv.sh capt screenshot screen.png         # Capture video and app OSD
-scripts/tv.sh capt record screen.mp4             # Record 10 seconds, target 5 fps, no audio
-scripts/tv.sh input key down ok red              # Press remote keys
-scripts/tv.sh input click 700 450                # Move the Magic Remote pointer and click
-scripts/tv.sh input wheel 3                      # Scroll the wheel 3 notches down at the pointer
-scripts/tv.sh input key power                    # Turn the TV off
-scripts/tv.sh input wake                         # Turn the TV on (Wake-on-LAN)
-scripts/tv.sh run 'uname -a'                     # Run a TV command over SSH
-scripts/tv.sh push ./file.txt /tmp/file.txt      # Copy a local file to the TV
-scripts/tv.sh pull /tmp/file.txt ./file.txt      # Copy a TV file to this computer
-scripts/tv.sh shell                              # Open an interactive SSH session
-scripts/tv.sh reboot                             # Reboot the TV through Luna
-TV_DEVICE=tv2 scripts/tv.sh logs                 # Select a non-default configured TV
-```
-
-Run `scripts/tv.sh logs --help` (or `eval`, `perf`, `diag`, `capt`,
-`input`) for options.
-
-### Preview in Browser
-
-```bash
-npm run preview
-```
-
-Opens at http://localhost:3000. Video playback uses HLS.js, mpegts.js, and Shaka on desktop.
+The desktop preview plays through the same engines the TV uses. Fake `tizen`
+and `webapis` globals for tests live in `e2e/tizen/`.
 
 ## Settings
 
 Open with the **Blue** key or **Settings** in the menu. Sections:
 
 - **Language** — follow the TV's system language when supported, or choose a language explicitly.
-- **Device Setup** — scan the QR code to configure the app from a phone, or open the shown URL on a computer and enter the pairing code.
 - **Parental controls** — set a PIN; lock Live TV groups, movie and series categories, or individual titles; show locked content with a lock or hide it; and choose when the PIN is asked again.
-- **Xtream Accounts** — add, edit, remove, or temporarily disable accounts; check credentials, connection usage, and expiry; choose TS, HLS, or Auto for live streams; and pick the **Live categories** to load, optionally showing new ones automatically. The playlist and EPG are derived from the account credentials on Save.
+- **Xtream Accounts** — add, edit, remove, or temporarily disable accounts; check credentials, connection usage, and expiry; choose TS, HLS, or Auto for live streams; pick the **Live categories** to load; and turn the account's **Program Guide** off. The playlist and EPG are derived from the account credentials on Save.
 - **Playlists** — add, edit, remove, or temporarily disable M3U URLs. Re-applied on Save.
-- **Upload Playlists** — lists playlists uploaded through Device Setup, with controls to temporarily disable or remove each upload. New uploads appear automatically through Luna push.
-- **Channels** — check live-stream health; reorder, hide, rename, regroup, manually map entries to XMLTV channels, or correct one channel's EPG time; show hidden channels or reset customizations.
+- **Channels** — check live-stream health; reorder, hide, rename, regroup, manually map entries to XMLTV channels, or correct one channel's EPG time; **Hide Arabic titles**; show hidden channels or reset customizations.
 - **Manual XMLTV sources** — add several program guide URLs, prioritized from top to bottom, and apply each to all playlists or to specific ones. Guide URLs are also discovered automatically from `url-tvg`, `x-tvg-url`, or `tvg-url` in M3U playlists.
-- **EPG time zone** — show guide times in the TV's **Device** time zone or the guide **Feed** time zone.
-- **EPG time correction** — adjust each source independently in 15-minute steps.
+- **EPG time zone and correction** — show guide times in the TV's time zone or the feed's, and adjust each source in 15-minute steps.
 - **Program reminders** — open the date-grouped Reminder Manager to review or remove upcoming reminders.
 - **Appearance** — preview an app-wide color theme, choose Dark or Frosted player overlays, and adjust text from 80% to 150%.
-- **Playback** — toggle auto-play and Live preview, and choose whether Channel
-  Up/Down cycles the global list or stays within the active group, Favorites,
-  or playlist.
-- **Online Subtitles** — choose a preferred subtitle language and configure SubDL, OpenSubtitles, and Assrt credentials for online search.
+- **Playback** — toggle auto-play and Live preview, and choose whether Channel Up/Down cycles the global list or stays within the active group, Favorites, or playlist.
+- **Online Subtitles** — choose a preferred subtitle language, optionally hide the others, and configure SubDL, OpenSubtitles, and Assrt credentials for online search.
 - **Advanced** — customize advanced interface, playback, and background refresh behavior.
 - **Data Management** — refresh data, clear caches or viewing lists, or reset the app.
 - **Save Changes** applies preferences and reloads playlist and guide data when their sources change. **Cancel** discards edits.
@@ -409,7 +172,7 @@ Open with the **Blue** key or **Settings** in the menu. Sections:
 | Left | Seek back on movies, episodes, and catch-up (live DVR: while the OSD shows); otherwise open sidebar, then groups | Move toward groups | Previous pane or day |
 | Right | Seek forward on movies, episodes, and catch-up (live DVR: while the OSD shows); otherwise open menu | Move toward channels | Next pane, day, or Reminder Manager |
 | OK/Enter | Toggle OSD; pause/resume; activate overlay | Select channel | Play channel/program or open Reminder Manager |
-| Back | Back out of sidebar/menu, then hide a paused OSD; stop & return | Open the menu | Close guide |
+| Return | Back out of sidebar/menu, then hide a paused OSD; stop & return | Open the menu | Close guide |
 | Red | Open EPG | Open EPG | — |
 | Blue | Open settings | Open settings | Open settings |
 | Yellow | Open or close the menu (also the OSD's settings button) | Edit channel list | Search guide |
@@ -420,35 +183,28 @@ Open with the **Blue** key or **Settings** in the menu. Sections:
 | 0-9 | Direct channel entry | Direct channel entry | — |
 
 Movies, Series, Search, Settings, and Reminder Manager use standard D-pad
-navigation; **Back** returns to the previous view.
+navigation; **Return** goes back to the previous view.
 
 The section menu stays hidden while you browse. **Left** at a screen's left
-edge or **Back** at a section's first level opens it; Up/Down pick a section
-and Right or OK enters it. **Back** in the menu shows the exit hint, and
-**Back** again leaves the app. With the Magic Remote, move the pointer to
-the screen's left edge.
+edge or **Return** at a section's first level opens it; Up/Down pick a section
+and Right or OK enters it. **Return** in the menu shows the exit hint, and
+**Return** again leaves the app. With the pointer, move it to the screen's
+left edge.
 
 ## Docs
 
-Implementation deep-dives for contributors — the webOS-specific behavior behind
-some of the features above:
-
-- [`docs/native-vs-hls.js.md`](docs/native-vs-hls.js.md) — why on-device playback uses the native `<video>` pipeline (HDR & Dolby passthrough) instead of hls.js
-- [`docs/audio-track-selection.md`](docs/audio-track-selection.md) — how audio-track switching works on the native webOS player
-- [`docs/hls-subtitles.md`](docs/hls-subtitles.md) — how live HLS subtitles are handled on webOS (in-manifest types and their render paths)
-- [`docs/mpeg-dash.md`](docs/mpeg-dash.md) — how DASH detection, native playback, subtitles, and live DVR work
-- [`docs/http-header-playback.md`](docs/http-header-playback.md) — how channels that need a Referer, User-Agent, Cookie, or Authorization play through the TV's media service or the local proxy
+- [`docs/provider-tied-features.md`](docs/provider-tied-features.md) — which features were built for one specific list, and what each assumes
+- [`docs/tizen/`](docs/tizen/README.md) — how the Tizen port works: platform layer, build and packaging, input and lifecycle, playback, and the log of what was measured on a real TV
+- [`docs/catchup-formats.md`](docs/catchup-formats.md) — the supported catch-up URL formats
 - [`docs/seek-preview.md`](docs/seek-preview.md) — how the seek target and its acceleration work, and which servers' preview thumbnails are supported
-- [`docs/vod-subtitles.md`](docs/vod-subtitles.md) — how VOD (Xtream movies & episodes) subtitles work: in-container tracks plus sidecar SRT/WebVTT/ASS, and online subtitle search (SubDL, OpenSubtitles, Assrt)
+- [`docs/vod-subtitles.md`](docs/vod-subtitles.md) — how VOD subtitles work: in-container tracks plus sidecar SRT/WebVTT/ASS, and online subtitle search
 - [`docs/storage-and-data.md`](docs/storage-and-data.md) — what the app stores, where it lives, and how user data is separated from disposable caches
-- [`docs/lan-service.md`](docs/lan-service.md) — phone setup and M3U uploads over the bundled LAN service
-- [`docs/unsupported-features.md`](docs/unsupported-features.md) — features that webOS does not allow or that are intentionally out of scope, with alternatives
 
 ## License and third-party notices
 
-This project is licensed under [Apache-2.0](LICENSE). Third-party software and
-artwork retain their own licenses; see [the attribution inventory](THIRD_PARTY_NOTICES.txt).
-Every build includes `LICENSE`, `THIRD_PARTY_NOTICES.txt`, and a `licenses/`
-directory in `dist/`, so the notices accompany the packaged app. This inventory
-covers the production IPK, not the additional playback libraries used only for
-local desktop preview.
+This project is licensed under [Apache-2.0](LICENSE). The original copyright
+notice (`Copyright 2026 lennylxx`) is kept, and [NOTICE](NOTICE) states what
+this port changed. Third-party software and artwork retain their own licenses;
+see [the attribution inventory](THIRD_PARTY_NOTICES.txt). Every build includes
+`LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.txt`, and a `licenses/` directory in
+`dist/`, so the notices accompany the packaged app.

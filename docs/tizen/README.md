@@ -1,30 +1,30 @@
 # Samsung Tizen port
 
-This folder plans the port of the IPTV player to Samsung TVs running
-Tizen. It is written for any AI agent or human who picks up a task: read
-this page, then [tasks.md](tasks.md), then the doc the task links to.
+This folder documents the Samsung Tizen app: how it is built, how it behaves
+on a TV, and what was measured on real hardware. Tizen Open IPTV is a port,
+with improvements, of [webOS IPTV Player](https://github.com/lennylxx/webos-iptv-player)
+by lennylxx (see [NOTICE](../../NOTICE)); the LG webOS target was removed and
+Tizen is the only target. Read this page, then [tasks.md](tasks.md), then the
+doc the task links to.
 
-**Status (2026-11-30):** phases 1 and 2 are done, and most of phase 3 and
-the build side of phase 4 are in place. The app builds as a `.wgt`, installs
-and runs on the SDK's TV emulator, and plays HLS, TS, and DASH there through
-the MSE engines. Nothing has run on a real TV yet, so every device result in
-[device-notes.md](device-notes.md) that says "emulator" still needs one run
-on a TV. The webOS app stays the primary target, and every change the port
-makes must keep the webOS build, lint gate, and tests green.
+**Status (2026-12-01):** the app builds as a `.wgt`, installs and runs on the
+SDK's TV emulator and on a real Samsung TV, and plays HLS, TS, and DASH through
+the MSE engines. [device-notes.md](device-notes.md) logs every result and
+whether it came from the emulator or a TV. [tasks.md](tasks.md) is the log of
+how the port was done, and still lists what is open (AVPlay, reminders through
+`tizen.alarm`, TizenBrew).
 
 ## Goal
 
-Ship the same app (UI, navigation, M3U/XMLTV/Xtream, EPG, Movies/Series,
-search, parental controls, i18n) as a signed `.wgt` for Samsung TVs from
-the repository the webOS app already lives in.
+Ship the app (UI, navigation, M3U/XMLTV/Xtream, EPG, Movies/Series, search,
+parental controls, i18n) as a signed `.wgt` for Samsung TVs.
 
 - **Minimum target:** Tizen 7.0 (2023 TVs, Chromium 94). Older Tizen
   versions are out of scope; see [decisions.md](decisions.md#d-003).
 - **Distribution:** sideload with a Samsung certificate, plus a
   TizenBrew package. No Samsung Store submission.
-- **Playback:** MSE (hls.js, mpegts.js, Shaka) for the MVP only. A native
-  Samsung **AVPlay** engine follows the MVP and becomes the default
-  engine on Tizen.
+- **Playback:** MSE (hls.js, mpegts.js, Shaka). A native Samsung **AVPlay**
+  engine is planned and would become the default engine.
 
 ## Docs in this folder
 
@@ -32,14 +32,14 @@ the repository the webOS app already lives in.
 |---|---|
 | [tasks.md](tasks.md) | The task board: every task, its status, owner signature, dependencies, and acceptance criteria. **Start here to pick work.** |
 | [decisions.md](decisions.md) | Decision log. Read before proposing a different approach. |
-| [architecture.md](architecture.md) | The platform layer (`src/platform/`), the `__PLATFORM__` build split, and every webOS coupling point that must move behind it. |
-| [platform-reference.md](platform-reference.md) | Tizen facts: versions, APIs, privileges, remote key codes, and a webOS→Tizen equivalence table. |
+| [architecture.md](architecture.md) | The platform layer (`src/platform/`) and how the build and tests use it. |
+| [platform-reference.md](platform-reference.md) | Tizen facts: versions, APIs, privileges, remote key codes |
 | [build-and-packaging.md](build-and-packaging.md) | `config.xml`, the Tizen esbuild target, `build-tizen.sh`, certificates, Developer Mode, install, TizenBrew. |
 | [input-and-lifecycle.md](input-and-lifecycle.md) | Remote keys, Back and exit, visibility, launch data, screen saver. |
 | [playback-mse.md](playback-mse.md) | MVP playback through hls.js, mpegts.js, and Shaka. |
 | [playback-avplay.md](playback-avplay.md) | The post-MVP AVPlay engine design. |
 | [avplay-api.md](avplay-api.md) | AVPlay API notes, state machine, gotchas, and a device checklist. |
-| [features-and-services.md](features-and-services.md) | Feature parity: what the MVP keeps, hides, or replaces, and the plan for each webOS-only feature. |
+| [features-and-services.md](features-and-services.md) | What the app keeps, hides, or replaces on Tizen, and the plan for each feature that needs a system service. |
 | [tooling-and-testing.md](tooling-and-testing.md) | Device scripts, debugging, unit and E2E test strategy, CI. |
 | [device-notes.md](device-notes.md) | Log of facts measured on a real Samsung TV. |
 
@@ -77,7 +77,6 @@ A human contributor signs with their initials.
    - its acceptance criteria hold;
    - the repo's "Done" gates pass (`npm run typecheck`,
      `npm run typecheck:tests`, `npm run lint`, and the scoped tests);
-   - the webOS build is unaffected;
    - a **TV** task's on-device check passed and is logged in
      [device-notes.md](device-notes.md).
 5. Close it: set the status to `done:X`, and append a line to the

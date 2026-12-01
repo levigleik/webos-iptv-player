@@ -40,7 +40,7 @@ describe('KeyHandler', () => {
     KeyHandler.setChannelCount(() => 0); // module state persists: back to "unknown"
     // Same reason: a half-typed number left buffered by the previous test would
     // prepend its digits to this one. Any non-digit key abandons it.
-    press(K.BACK);
+    press(10009);
     handler.mockClear();
   });
 
@@ -95,60 +95,16 @@ describe('KeyHandler', () => {
     });
 
     // A Back right after the pointer doesn't hide the player OSD, which the
-    // cursor would re-reveal; once webOS hid the cursor, nothing re-reveals it.
-    it('counts a key as after the pointer only while the cursor shows', () => {
-      const seen: boolean[] = [];
-      KeyHandler.setHandler(() => { seen.push(InputMode.keyAfterPointer); });
-      press(K.DOWN);
-      move(108, 100);
-      press(K.BACK);
-      move(112, 100);
-      press(K.CURSOR_HIDE);
-      press(K.BACK);
-      move(116, 100);
-      press(K.CURSOR_HIDE);
-      press(K.CURSOR_SHOW);
-      press(K.BACK);
-      expect(seen).toEqual([false, true, false, true]);
-    });
-
-    it('counts a key as after the pointer once the pointer moves after the cursor hid', () => {
-      const seen: boolean[] = [];
-      KeyHandler.setHandler(() => { seen.push(InputMode.keyAfterPointer); });
-      move(120, 100);
-      press(K.CURSOR_HIDE);
-      move(124, 100);
-      press(K.BACK);
-      expect(seen).toEqual([true]);
-    });
-
-    it.each(['cursor-hide key', 'hidden cursor event', 'window leave'])('tells pointer-gone listeners on a %s', cause => {
+    // cursor would re-reveal; once the pointer left, nothing re-reveals it.
+    it('tells pointer-gone listeners when the pointer leaves the window', () => {
       const gone = vi.fn();
       const off = InputMode.onPointerGone(gone);
       move(134, 100);
-      if (cause === 'cursor-hide key') press(K.CURSOR_HIDE);
-      else if (cause === 'hidden cursor event') {
-        document.dispatchEvent(new CustomEvent('cursorStateChange', { detail: { visibility: false } }));
-      } else document.documentElement.dispatchEvent(new MouseEvent('mouseleave'));
+      document.documentElement.dispatchEvent(new MouseEvent('mouseleave'));
       off();
       expect(gone).toHaveBeenCalledTimes(1);
     });
 
-    it('stops counting a key as after the pointer once cursorStateChange hides the cursor', () => {
-      const seen: boolean[] = [];
-      KeyHandler.setHandler(() => { seen.push(InputMode.keyAfterPointer); });
-      const cursor = (visibility: boolean) => document.dispatchEvent(
-        new CustomEvent('cursorStateChange', { detail: { visibility } }));
-      move(126, 100);
-      move(128, 100);
-      cursor(false);
-      press(K.BACK);
-      move(132, 100);
-      cursor(false);
-      cursor(true);
-      press(K.BACK);
-      expect(seen).toEqual([false, true]);
-    });
   });
 
   describe('remote key mapping', () => {
@@ -158,7 +114,7 @@ describe('KeyHandler', () => {
       [K.LEFT, 'left'],
       [K.RIGHT, 'right'],
       [K.ENTER, 'select'],
-      [K.BACK, 'back'],
+      [10009, 'back'],
       [K.ESC, 'back'], // Escape on desktop
       [K.RED, 'red'],
       [K.GREEN, 'green'],
@@ -195,7 +151,7 @@ describe('KeyHandler', () => {
     // search box has focus — otherwise Back can't exit, Red/Blue can't open
     // EPG/Settings, etc.
     it.each([
-      [K.BACK, 'back'],
+      [10009, 'back'],
       [K.RED, 'red'],
       [K.GREEN, 'green'],
       [K.YELLOW, 'yellow'],
@@ -215,7 +171,7 @@ describe('KeyHandler', () => {
     it('routes Back to the app from a focused textarea', () => {
       const ta = document.createElement('textarea');
       document.body.appendChild(ta);
-      press(K.BACK, ta);
+      press(10009, ta);
       expect(handler).toHaveBeenCalledWith('back');
     });
   });
@@ -376,11 +332,11 @@ describe('KeyHandler', () => {
 
       const input = document.createElement('input');
       document.body.appendChild(input);
-      press(K.BACK, input);
+      press(10009, input);
       spy.mockRestore();
 
       expect(lines).toContainEqual(
-        expect.stringContaining(`event=key.down code=${String(K.BACK)}`));
+        expect.stringContaining(`event=key.down code=${String(10009)}`));
     });
   });
 
@@ -594,18 +550,6 @@ describe('KeyHandler', () => {
         expect(onOver).not.toHaveBeenCalled();
         pointer('mouseover', row, x + 20);
         expect(onOver).toHaveBeenCalledTimes(1);
-      });
-
-      it('does not treat the webOS cursor appearing or hiding as a key press', () => {
-        const row = focusable();
-        const onHover = vi.fn();
-        row.addEventListener('nav:hover', onHover);
-        const x = restPointerOver(document.body);
-        press(K.CURSOR_SHOW);
-        pointer('mouseover', row, x);
-        press(K.CURSOR_HIDE);
-        expect(onHover).toHaveBeenCalledTimes(1);
-        expect(document.documentElement.classList.contains('keyboard-nav')).toBe(false);
       });
 
       it('unhovers the element the pointer leaves once it moves again', () => {
@@ -971,7 +915,7 @@ describe('KeyHandler', () => {
     });
 
     afterEach(() => {
-      press(K.CURSOR_HIDE);
+      document.documentElement.dispatchEvent(new MouseEvent('mouseleave'));
       Focus.uninstall();
       Reflect.deleteProperty(document, 'elementFromPoint');
     });
@@ -1004,18 +948,12 @@ describe('KeyHandler', () => {
       expect(onNext).toHaveBeenCalledTimes(1);
     });
 
-    it.each(['key', 'cursor-hide key', 'hidden cursor event'])('hands off the visible pick before %s', cause => {
+    it('hands off the visible pick before a key', () => {
       const modes: boolean[] = [];
       next.addEventListener('nav:hover', () => modes.push(document.documentElement.classList.contains('keyboard-nav')));
-      if (cause === 'key') press(K.RIGHT);
-      else if (cause === 'cursor-hide key') press(K.CURSOR_HIDE);
-      else document.dispatchEvent(new CustomEvent('cursorStateChange', { detail: { visibility: false } }));
+      press(K.RIGHT);
       expect(onNext).toHaveBeenCalledTimes(1);
       expect(modes).toEqual([false]);
-      if (cause !== 'key') {
-        press(K.RIGHT);
-        expect(onNext).toHaveBeenCalledTimes(1);
-      }
     });
 
     it('hands off the nearest visible pick when the pointer rests in a gap', () => {
@@ -1075,7 +1013,7 @@ describe('KeyHandler', () => {
     it('keeps the visible handoff available just after reaching the end', () => {
       track.scrollLeft = 1500;
       vi.advanceTimersByTime(20);
-      press(K.CURSOR_HIDE);
+      press(K.RIGHT);
       expect(onNext).toHaveBeenCalledTimes(1);
     });
 
@@ -1196,9 +1134,6 @@ describe('KeyHandler', () => {
     });
 
     it.each([
-      ['the cursor-hide key', () => press(K.CURSOR_HIDE)],
-      ['a hidden cursor state', () => document.dispatchEvent(
-        new CustomEvent('cursorStateChange', { detail: { visibility: false } }))],
       ['the pointer leaving the window', () => document.documentElement.dispatchEvent(
         new MouseEvent('mouseleave'))],
     ])('keeps its default after %s', (_name, gone) => {

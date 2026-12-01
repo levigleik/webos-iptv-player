@@ -11,7 +11,6 @@ downloaded data that can be recreated.
 | Setup and preferences | Playlist and EPG sources, Xtream account details, theme, language, text size, time zone, active account and channel | Small app-private browser storage | No |
 | Personal data | Favorites, reminders, channel order and names, hidden channels, Watchlist, Recently Watched, playback progress, watched and hidden titles, audio and subtitle choices | App-private database on the TV | No |
 | Downloaded cache | Parsed playlists, program guides, movie and series catalogs, media metadata, downloaded subtitles, channel health results | App-private database on the TV | Yes |
-| LAN-uploaded playlists | Original M3U files uploaded from another device | Private storage owned by the bundled upload service | No |
 
 ## Implementation architecture
 
@@ -29,7 +28,6 @@ flowchart LR
     Cache["idb-cache<br/>TTL / LRU / budgets"]
     Database["idb-database<br/>schema / transactions"]
     Reminders["ReminderService"]
-    Upload["UploadClient"]
 
     UI --> Storage
     UI --> Producers
@@ -48,19 +46,10 @@ flowchart LR
     CacheStores["Cache stores<br/>playlist / EPG / catalog / stream MIME<br/>subtitles / channel health / search index / metadata"]
   end
 
-  Activity["Activity Manager<br/>reminder schedules"]
-  Service["Bundled IPTV service<br/>Luna methods / LAN HTTP"]
-  Files["Service files<br/>&lt;id&gt;.m3u / &lt;id&gt;.json"]
-  Device["Phone or computer"]
 
   Storage --> Local
   Database --> UserStores
   Database --> CacheStores
-  Reminders -->|create / cancel| Activity
-  Upload <-->|Luna| Service
-  Activity -->|scheduled callback| Service
-  Service --> Files
-  Device -->|HTTP over LAN| Service
 ```
 
 - `src/services/storage-service.ts` is the application-facing facade. It keeps
@@ -71,9 +60,6 @@ flowchart LR
   expiration, LRU access times, budgeting, and eviction.
 - `src/services/idb-database.ts` owns the shared IndexedDB schema, connection,
   requests, and transaction completion.
-- `bundled-service/src/lan/` runs in the separate Node service because the
-  webOS browser sandbox cannot listen on the LAN. `setup/` owns phone setup;
-  `upload/` owns persisted M3U files.
 
 ### localStorage
 
@@ -108,7 +94,7 @@ This is the complete active key inventory:
 
 This lets the app discover its sources and render basic preferences before
 opening IndexedDB. No fixed Web Storage capacity is assumed: it is intentionally
-limited to small values because the effective webOS limit is implementation
+limited to small values because the effective the TV limit is implementation
 dependent and much smaller than the origin quota available to IndexedDB.
 
 If a localStorage write reports quota exhaustion, `StorageService` evicts
@@ -118,7 +104,7 @@ successful save.
 
 ### IndexedDB schema
 
-The database is named `iptv`. webOS already isolates IndexedDB by application
+The database is named `iptv`. The TV already isolates IndexedDB by application
 origin, so object-store names do not repeat the `iptv_` prefix.
 
 #### User-data stores
@@ -259,7 +245,7 @@ The app does not provide account-based cloud sync or a remote backup of this
 data. Playlist providers and subtitle services still receive the requests
 needed to download their content.
 
-Xtream credentials and source URLs are stored in the app's private webOS
+Xtream credentials and source URLs are stored in the app's private the TV
 storage. They are isolated from other normal TV apps, but the app does not add
 its own encryption layer.
 
@@ -292,23 +278,23 @@ The second number is a **soft cache budget**, not reserved or currently used
 space. For example, `1.8 MiB / 75 MiB` means the managed cache currently uses
 about 1.8 MiB and may grow toward a 75 MiB target.
 
-The budget follows the per-app quota webOS grants, which depends on the free
+The budget follows the per-app quota the TV grants, which depends on the free
 space left on the TV, so it differs between TV models and over time. How the
 app reads that quota depends on the engine:
 
 | Engine | Quota source | `share` |
 | --- | --- | --- |
-| Chromium 61+ (webOS 5 and later) | `navigator.storage.estimate()` | 0.5 |
-| Chromium 53 (webOS 4) | `navigator.webkitTemporaryStorage.queryUsageAndQuota()` | 0.25 |
+| Chromium 61+ | `navigator.storage.estimate()` | 0.5 |
+| Older engines | `navigator.webkitTemporaryStorage.queryUsageAndQuota()` | 0.25 |
 
 ```text
 budget = min(floor(reportedQuota * share), 1 GiB)
 ```
 
-For example, on webOS 5 and later a quota of about 150 MiB gives a budget of
+For example, on a TV with a modern engine a quota of about 150 MiB gives a budget of
 75 MiB.
 
-On webOS 4 the quota is only a few MiB, and writes start failing well before
+On an older TV the quota can be only a few MiB, and writes start failing well before
 it is reached. The API also reports no usage, so the app cannot tell how full
 storage is before a write, and personal records share the same quota. The
 cache therefore keeps to a quarter of the quota. A parsed playlist larger
@@ -317,7 +303,7 @@ cached data.
 
 If no quota is reported, or the query gets no answer within a second, there
 is no budget: Settings shows it as `—`, and cleanup and Search index storage
-wait for webOS to reject a write. If the quota query answers after its
+wait for the TV to reject a write. If the quota query answers after its
 one-second wait, the app uses that answer from then on.
 
 The displayed total covers only the managed cache. Small settings, personal
@@ -339,7 +325,7 @@ Cleanup removes data in this order:
 3. Least-recently-used subtitles.
 4. Least-recently-used catalog and media metadata.
 5. Least-recently-used program guides.
-6. Least-recently-used parsed playlists, only after webOS rejects a write.
+6. Least-recently-used parsed playlists, only after the TV rejects a write.
 
 A Search index never causes other data to be removed: it replaces older
 indexes of the same source and is skipped when it would take more than 10% of
@@ -347,7 +333,7 @@ the room left in the budget. A failed index write is dropped without a retry.
 
 This order favors quick startup and live TV while discarding content that is
 usually cheap to download again. Cleanup ahead of a write stops before the
-parsed playlist the app starts from. If webOS still rejects a write because
+parsed playlist the app starts from. If the TV still rejects a write because
 storage is full, the app performs another cleanup, the playlist included, and
 retries once.
 
@@ -359,7 +345,7 @@ originOver = reportedOriginUsage + incomingDelta - 80% of reportedQuota
 required   = max(cacheOver, originOver)
 ```
 
-`cacheOver` counts only when webOS reported a quota and the incoming delta fits
+`cacheOver` counts only when the TV reported a quota and the incoming delta fits
 the budget on its own, and `originOver` only when it also reported usage. When
 `required` is positive, cleanup removes at least that amount plus the
 larger of a margin and 10% of the incoming delta. The margin is 4 MiB, or 10%
@@ -396,58 +382,8 @@ processed again.
 **Reset App** permanently removes the app's local setup, personal data, and
 managed cache, then restarts at initial setup.
 
-Original LAN-uploaded M3U files belong to the separate LAN service and are
-not part of the browser database or cache meter. They should be removed through
-the playlist/upload workflow if they must also be deleted; otherwise the app
-may discover them again after a reset.
 
 ## Storage outside the browser origin
-
-### Bundled-service upload files
-
-The upload store chooses the first writable directory in this order:
-
-```text
-WEBOS_UPLOAD_DIR environment override
-/media/internal/iptv-uploads
-<service-install-directory>/uploads
-/tmp/iptv-uploads
-```
-
-The first two usable locations are intended to survive reboot. `/tmp` is only a
-last-resort fallback and is not persistent across reboot.
-
-Each upload creates two files:
-
-| File | Stored content |
-| --- | --- |
-| `<id>.m3u` | Original validated M3U text |
-| `<id>.json` | `{id, name, count, createdAt}` metadata |
-
-The HTTP `DELETE /uploads/<id>` route deletes both files. The browser-side
-`iptv_playlists` entry for an uploaded source is a synchronized reference to
-these service-owned files, not another copy of the M3U.
-
-### webOS Activity Manager
-
-Every pending reminder also creates a persistent OS activity named:
-
-```text
-iptvReminder-<channel-key>-<start-ms>
-```
-
-The activity stores its local scheduled time and callback. In Developer Mode
-the callback targets the bundled service and carries the truncated title,
-channel name/key, application id, and localized alert labels. In retail mode it
-targets `createToast` with the application id and localized message. These OS
-activities duplicate only the scheduling information needed to wake at the
-correct time; the authoritative reminder record remains in IndexedDB.
-
-Removing or pruning a reminder sends Activity Manager a best-effort cancel by
-activity name. Startup reschedules every still-pending reminder with
-`replace: true`, repairing missing OS activities without creating duplicates.
-Changing an EPG source's time correction migrates reminder and catch-up keys to
-the corrected program time. The old reminder activity is canceled and replaced.
 
 ### Browser-managed HTTP cache
 
@@ -517,4 +453,4 @@ info, warning, and error emitted by the persistence modules carries an event
 identifier.
 
 Because there is no cloud backup, **Reset App**, uninstalling the app, or
-clearing its webOS application data can permanently remove local user data.
+clearing its the TV application data can permanently remove local user data.

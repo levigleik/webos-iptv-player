@@ -7,7 +7,6 @@ import {
   fetchWithTimeout,
   fetchWithRetry,
 } from './fetch-helper';
-import { mpdOpeningVerdict } from './url';
 
 function okResponse(body = 'body'): Response {
   return {
@@ -235,7 +234,7 @@ describe('fetchLimitedText', () => {
       1024 * 1024,
       5000,
       undefined,
-      mpdOpeningVerdict,
+      () => 'mismatch',
     )).rejects.toMatchObject({ code: 'invalid_content' });
     expect(read).toHaveBeenCalledTimes(1);
     expect(cancel).toHaveBeenCalled();

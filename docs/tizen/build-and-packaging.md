@@ -7,11 +7,10 @@ first.
 
 ## Output layout
 
-`node esbuild.config.mjs --platform=tizen` builds into `dist-tizen/`. The
-webOS `dist/` stays untouched.
+`node esbuild.config.mjs` builds into `dist/`.
 
 ```text
-dist-tizen/
+dist/
   config.xml              # generated from tizen/config.xml, version synced
   index.html              # $WEBAPIS script added, preview-libs marker removed
   icon.png                # Tizen icon (size: verify, see below)
@@ -39,7 +38,7 @@ Differences from the webOS build in `esbuild.config.mjs`:
   For the Tizen bundle it runs with a `minChrome` of 94, or is skipped
   with a logged reason (decided in `TZ-204`).
 - **Version sync:** `package.json` stays the single source of truth. The
-  build writes `version="x.y.z"` into `dist-tizen/config.xml` from the
+  build writes `version="x.y.z"` into `dist/config.xml` from the
   template and never edits `tizen/config.xml` in place.
 
 ## `tizen/config.xml` template
@@ -77,7 +76,7 @@ A sketch. `TZ-201` settles the IDs and `TZ-002` validates the file on a TV.
 ## Icons
 
 `assets/tizen/icon.png` (117×117, resized from the webOS icon) is copied to
-`dist-tizen/icon.png`, which `config.xml` references. Samsung's TV design
+`dist/icon.png`, which `config.xml` references. Samsung's TV design
 Q&A calls 117×117 the icon shown for test (sideloaded) apps. The 512×512
 store icon only matters for a Store submission, which D-005 rules out.
 Whether the launcher uses a larger file is **(verify)** on a real TV.
@@ -149,9 +148,9 @@ the user's Tizen data directory, outside the repo.
 
 It mirrors `build.sh`:
 
-1. `npm run lint`, then `npm run build:tizen` (typecheck plus
+1. `npm run lint`, then `npm run build` (typecheck plus
    `node esbuild.config.mjs --platform=tizen`).
-2. Copies `dist-tizen/` to `build/tizen/iptv-tizen/` and runs `tz pack`
+2. Copies `dist/` to `build/tizen/iptv-tizen/` and runs `tz pack`
    there with the active signing profile, because `tz pack` writes
    `Debug/` and a project yaml beside the sources. The result is copied
    to `iptv-tizen-<version>.wgt`.
@@ -178,7 +177,7 @@ waits for the fake `tizen`/`webapis` globals (`TZ-502`/`TZ-503`).
 ## Distribution ([D-005](decisions.md#d-005))
 
 - **Personal sideload:** `./build-tizen.sh --install` with your own profile.
-- **GitHub release:** CI uploads the unsigned `dist-tizen/` as a zip
+- **GitHub release:** CI uploads the unsigned `dist/` as a zip
   (CI has no Samsung certificate). Users sign and install it with their
   own certificate. The README's Tizen section (`TZ-601`) walks through it.
 - **TizenBrew:** TizenBrew is a community launcher that installs once
@@ -196,7 +195,7 @@ waits for the fake `tizen`/`webapis` globals (`TZ-502`/`TZ-503`).
   `app/index.html`). A *service module* adds `serviceFile` and a `keys`
   list of keys to register through the TVInputDevice API. The shape of
   `keys` and the valid names are not documented in what was found. This
-  app would be an app module over `dist-tizen/`, but without the Samsung
+  app would be an app module over `dist/`, but without the Samsung
   signing step its `webapis` access, origin, and CORS behavior can differ,
   which is what `TZ-602` has to measure.
 

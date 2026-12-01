@@ -201,9 +201,9 @@ test('a movie search result deep-links into its Movies detail and Back returns t
   await expect(page.locator('#view-movies')).toBeVisible();
   await expect(page.locator('#view-movies .detail-plot')).toContainText('Movie plot.');
 
-  // Back from the deep-linked detail returns to Search (CONFIG.KEYS.BACK = 461;
+  // Back from the deep-linked detail returns to Search (Tizen Back = 10009;
   // dispatch a raw keydown like the other section specs do).
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await expect(page.locator('#view-search')).toBeVisible();
 });
 
@@ -279,7 +279,7 @@ test('clearing Search reloads a Movies browse its deep link interrupted', async 
   await enterSearch(page);
 
   await openMovieResult(page, 'one');
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
   await expect(page.locator('#view-search')).toBeVisible();
 
   await page.locator('.tab-bar-search-input').fill('');
@@ -314,7 +314,7 @@ test('a movie result opened by POINTER can then be played by pointer (tab-bar fo
   await streamRequested;
 });
 
-const BACK = 461;
+const BACK = 10009;
 async function pressBack(page: import('@playwright/test').Page): Promise<void> {
   // Back reaches the app even from the search box (an input passthrough key).
   await page.evaluate((code) => {

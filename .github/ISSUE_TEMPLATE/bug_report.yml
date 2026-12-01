@@ -41,9 +41,9 @@ body:
       required: true
 
   - type: input
-    id: webos-version
+    id: tizen-version
     attributes:
-      label: webOS version
+      label: Tizen version
       placeholder: "Version shown in the TV information screen"
     validations:
       required: true
@@ -83,8 +83,7 @@ body:
     attributes:
       label: Screenshots or recordings
       description: |
-        Optional. Capture the TV with `./scripts/tv.sh capt screenshot screen.png`
-        or `./scripts/tv.sh capt record screen.mp4`, then upload the result. Hide
+        Optional. Photograph or record the TV, then upload the result. Hide
         credentials and private information first.
     validations:
       required: false
@@ -134,33 +133,18 @@ body:
     validations:
       required: true
 
-  - type: markdown
-    attributes:
-      value: |
-        ### Generate the required diagnostic report
-
-        On Windows, use WSL 2; native Windows is not supported.
-
-        A diagnostic report is required. Reproduce the bug while running the
-        command below:
-
-        ```bash
-        ./scripts/tv.sh diag --attach --duration 15 --output tv-diag.json
-        ```
-
-        Review the report before submitting it. Do not use `--full`, and remove
-        any credentials, tokens, URLs, or private playlist information.
-
   - type: textarea
     id: diagnostics
     attributes:
-      label: tv-diag.json (required)
+      label: Console log
       description: |
-        Drag the generated `tv-diag.json` file into this field, or paste its
-        complete redacted JSON contents here.
-      placeholder: Drag tv-diag.json here, or paste its redacted JSON contents.
+        Optional. If you can attach the TV's web inspector (see
+        docs/tizen/tooling-and-testing.md), paste the `[Player]` lines from
+        around the failure. Remove any credentials, tokens, URLs, or private
+        playlist information first.
+      placeholder: Paste the redacted log lines here.
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: attempted-fixes
