@@ -81,6 +81,11 @@ what the page can send:
   silently dropped. Spike `TZ-003` checks whether the Tizen web runtime
   honors it, and also `Referer` / `Cookie` / `Authorization` set through
   `xhrSetup` and through Shaka request filters.
+- Measured on the TV (`TZ-408`, 2026-12-01): the Chromium refuses
+  `User-Agent` and `Referer` from `xhrSetup` and logs "Refused to set
+  unsafe header"; the request carries the TV's own agent. mpegts.js sends
+  no custom headers. A server that requires them answers 403 and the
+  player fails the channel after three retries and advances.
 - The header chain (`planChain()`) sees `nativeMediaService=false` and
   `bundledService=false`, so it plans only the `video` step. That is the
   same as today's desktop preview with no dev proxy.
@@ -121,3 +126,4 @@ TV MSE buffers have tight quotas. Long live sessions can hit
 ## Revision log
 
 - 2026-11-28 · C · created
+- 2026-12-01 · C · measured header support on the TV

@@ -67,8 +67,8 @@ Add one section per spike, headed with its task ID:
   2,611 s to 2,574 s). Menu search for a title returned ranked movies.
 - Pressing OK on the player menu's "Settings" row opens the app Settings
   view and stops playback.
-- The log line for direct playback still says "desktop direct VOD" on
-  Tizen.
+- The log line for direct playback said "desktop direct VOD" on Tizen;
+  it now says "direct VOD".
 
 ## Emulator (not a TV)
 
@@ -132,6 +132,51 @@ tz run -p LennyIptv1                       # the PACKAGE id, not the app id
 - Driving the emulator by key worked only while its window had focus;
   see the `tizen-device` skill for why that is risky.
 
+### Live, formats, lifecycle, and headers · 2026-12-01 · C
+
+Real TV, driven over CDP, with the build from this date.
+
+- **Live from a real Xtream provider (MPEG-TS through mpegts.js).** 12 of
+  12 channels zapped in a row played: H.264 at 480p, 720p, and 1080p, and
+  HEVC (`hvc1`), each at about 2.6 s to the first frame, with 12 to 20 s of
+  buffer and no dropped frames. `getVideoPlaybackQuality().totalVideoFrames`
+  stays 0, so frame counts are not available. The channel-number keys jump
+  to a channel. A 14 minute soak showed no stall, a steady 25 MB JS heap,
+  and a back buffer the browser trims to about 75 s by itself.
+  mpegts.js logs a "Large audio timestamp gap" warning once, which the
+  library fills with silence.
+- **Guide.** A 41 program grid for a live channel opens from the player's
+  red key. The Xtream source had its guide off in Settings, which is not a
+  bug; with it on, the cached guide loads at boot.
+- **Aspect ratio (TZ-405).** On a live channel 4:3 draws a centered
+  1440x1080 box (`object-fit: fill`), Zoom uses `object-fit: cover`, and
+  Auto restores `contain`. 16:9 matches Auto on a 16:9 picture.
+- **Other formats from a host server.** HLS live (hls.js, 720p, two audio
+  renditions) plays; the audio menu lists both, picking the second applies
+  and is remembered on return. A static TS file and a DASH manifest
+  (Shaka) play. A non-fatal `bufferStalledError` shows once at the start of
+  an HLS live stream and hls.js recovers.
+- **Headers (TZ-408).** A channel with `http-user-agent` and
+  `http-referrer` plays, but the TV's Chromium refuses the header
+  ("Refused to set unsafe header \"User-Agent\"") and the server sees the
+  TV's own User-Agent and no Referer. mpegts.js sends neither. A server
+  that requires the agent answers 403, and the player retries three times,
+  marks the channel unavailable, and advances, so it fails cleanly.
+- **Movies on the TV.** A 3848x2080 title plays through `video.src`, resumes
+  at its saved position, and seeks with Right. Pause (19), Play (415), and
+  Play-Pause (10252) work. Rewind (412) and Fast-forward (417) only act on a
+  live DVR window, as on webOS. A sidecar subtitle (47 cues) renders at
+  the bottom of the picture.
+- **Lifecycle (TZ-303).** Sending another app to the foreground fires
+  `visibilitychange` hidden with the video already paused by the TV, then
+  visible on return. A movie resumes in place. A live MSE stream did **not**
+  stop: mpegts.js kept buffering (60 s) and playback resumed about 50 s
+  behind live after 46 s in the background. Fixed: `suspend()` now treats
+  an unpaused-by-user MSE live stream as playing, so `resume()` reloads
+  it; after the fix the position restarts near 0 with 18 s of buffer.
+- Installing a new build over the old one wipes the app's `localStorage`
+  and IndexedDB (accounts, favorites, resume points); back them up first.
+
 ## Revision log
 
 - 2026-11-28 · C · created (empty)
@@ -140,3 +185,4 @@ tz run -p LennyIptv1                       # the PACKAGE id, not the app id
 - 2026-11-30 · C · CORS and MSE playback on the emulator
 - 2026-11-30 · C · real provider, VOD, speed, and aspect on the emulator
 - 2026-11-30 · C · real TV facts, remote debugging, MSE table, VOD checks, and the 2x audio report
+- 2026-12-01 · C · live, formats, aspect, headers, and lifecycle results on the TV

@@ -57,9 +57,12 @@ does not close a Tizen app.
   `src/components/player.ts` work unchanged.
 - The webOS-only parts of those handlers (stop or start the bundled service,
   Luna teardown and `lunaRestore`) are skipped by capability.
-- MSE playback: on hidden, keep today's behavior for non-Luna playback.
-  `TZ-303` checks whether Tizen frees the media pipeline in the background,
-  and whether the player must reload the stream on visible.
+- MSE playback (measured, `TZ-303`): the TV pauses the element before
+  `visibilitychange` hidden, but mpegts.js keeps buffering, so a live
+  stream would resume far behind its edge. `Player.suspend()` treats an
+  MSE live stream the user did not pause as playing, which destroys the
+  pipeline, and `resume()` reloads it at the live edge. A movie on the
+  native element resumes in place.
 - AVPlay (post-MVP) needs `avplay.suspend()` on hidden and
   `avplay.restore()` on visible ([avplay-api.md](avplay-api.md#lifecycle)).
 - IndexedDB: `idb-database.ts` already reconnects on `db.onclose`. Verify
@@ -97,3 +100,4 @@ which handles this itself.
 ## Revision log
 
 - 2026-11-28 · C · created
+- 2026-12-01 · C · measured MSE suspend and resume on the TV

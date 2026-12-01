@@ -198,7 +198,7 @@ Design: [input-and-lifecycle.md](input-and-lifecycle.md).
 |---|---|---|---|---|
 | TZ-301 | Tizen `platform.keys` with key registration | done:C | TZ-104, TZ-004 | ✓ |
 | TZ-302 | Exit through `application.exit()` | todo | TZ-103 | ✓ |
-| TZ-303 | Visibility, suspend, and resume on Tizen | todo | TZ-103, TZ-008 | ✓ |
+| TZ-303 | Visibility, suspend, and resume on Tizen | done:C | TZ-103, TZ-008 | ✓ |
 | TZ-304 | Screen saver off during playback | done:C | TZ-102 | ✓ |
 | TZ-305 | Launch data through app control | done:C | TZ-103, TZ-008 | |
 | TZ-306 | Keys-only remote audit | todo | TZ-301 | ✓ |
@@ -240,12 +240,12 @@ is resolved.
 |---|---|---|---|---|
 | TZ-401 | Ship hls.js and mpegts.js in the Tizen build | todo | TZ-202 | |
 | TZ-402 | Tizen route through the MSE branch | done:C | TZ-107, TZ-401, TZ-003 | ✓ |
-| TZ-403 | Audio tracks under MSE (and TS limits) | todo | TZ-402 | ✓ |
+| TZ-403 | Audio tracks under MSE (and TS limits) | done:C | TZ-402 | ✓ |
 | TZ-404 | Subtitles and CEA-608 under MSE | todo | TZ-402 | ✓ |
-| TZ-405 | CSS aspect emulation on Tizen | todo | TZ-107 | ✓ |
+| TZ-405 | CSS aspect emulation on Tizen | done:C | TZ-107 | ✓ |
 | TZ-406 | Playback speed for VOD and catch-up | done:C | TZ-402 | ✓ |
 | TZ-407 | DRM through Shaka EME, PlayReady check | todo | TZ-402 | ✓ |
-| TZ-408 | Header channels under MSE | todo | TZ-402, TZ-003 | ✓ |
+| TZ-408 | Header channels under MSE | done:C | TZ-402, TZ-003 | ✓ |
 | TZ-409 | Stall watchdog per engine | todo | TZ-402 | ✓ |
 | TZ-410 | Buffer and memory tuning | todo | TZ-402 | ✓ |
 
@@ -576,6 +576,12 @@ One line per finished or blocked task, newest last:
   audio stops at 2x, so TZ-406 stays open until that is understood. TS and
   DASH (live) are left for last at the user's request
 
+- 2026-12-01 · C · TZ-303, TZ-403, TZ-405, TZ-408 · on the real TV: live
+  TS zapping, HLS with two audio renditions, DASH, aspect modes, and a
+  header channel are measured. A live MSE stream resumed about 50 s behind
+  after a background visit; `suspend()` now holds it, with unit tests.
+  TZ-409 and TZ-410 have a 14 minute soak (no stall, trimmed buffer) but
+  not the two hour run
 
 ## Revision log
 

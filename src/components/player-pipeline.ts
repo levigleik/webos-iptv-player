@@ -344,6 +344,12 @@ export class PlayerPipeline {
     return this.engine !== null || this.msePending;
   }
 
+  // Any MSE library feeds this element, mpegts.js included, which has no
+  // track engine.
+  holdsMseSession(): boolean {
+    return this.isMseActive() || this.hls !== null || this.mpegtsPlayer !== null;
+  }
+
   mseAudioOptions(): AudioOption[] {
     return this.engine?.audioOptions() ?? [];
   }
@@ -611,14 +617,15 @@ export class PlayerPipeline {
       return;
     }
 
-    // Desktop preview: native HLS is unreliable across Chrome/Firefox/Linux, so
-    // always route through hls.js/mpegts.js. URL extensions lie — some providers
-    // serve HLS with no .m3u8 suffix — so classify by the server's Content-Type,
-    // falling back to the URL and defaulting to HLS.
+    // Desktop preview and Tizen: native HLS is unreliable across
+    // Chrome/Firefox/Linux, so always route through hls.js/mpegts.js. URL
+    // extensions lie — some providers serve HLS with no .m3u8 suffix — so
+    // classify by the server's Content-Type, falling back to the URL and
+    // defaulting to HLS.
     if (opts?.direct) {
       log.info('Selected direct playback', 'event=playback.path.direct',
         this.callbacks.playbackLabel(token),
-        'reason=direct', '| desktop direct VOD');
+        'reason=direct', '| direct VOD');
       videoEl.src = url;
       videoEl.play().catch(e => log.warn('Direct play() rejected',
         'event=playback.play.rejected',

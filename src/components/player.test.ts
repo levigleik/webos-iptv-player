@@ -1251,6 +1251,43 @@ describe('Player live playback', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  describe('hiding an MSE live stream', () => {
+    type Internals = {
+      pipeline: { holdsMseSession(): boolean; load(url: string, extras: unknown, opts?: unknown): void };
+      userPaused: boolean;
+    };
+    const hideWithTvPause = async (userPaused: boolean) => {
+      HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined);
+      HTMLMediaElement.prototype.pause = vi.fn();
+      HTMLMediaElement.prototype.load = vi.fn();
+      const el = document.createElement('video');
+      // The TV pauses the element before the app hears it is hidden.
+      Object.defineProperty(el, 'paused', { get: () => true, configurable: true });
+      container.appendChild(el);
+      player.init(el);
+      player.play(0);
+      await flush();
+      const internals = player as unknown as Internals;
+      vi.spyOn(internals.pipeline, 'holdsMseSession').mockReturnValue(true);
+      internals.userPaused = userPaused;
+      const load = vi.spyOn(internals.pipeline, 'load');
+      player.suspend();
+      player.resume();
+      await flush();
+      return load;
+    };
+
+    it('reloads the stream on resume, at its live edge', async () => {
+      const load = await hideWithTvPause(false);
+      expect(load).toHaveBeenCalledOnce();
+    });
+
+    it('leaves a stream the user paused alone', async () => {
+      const load = await hideWithTvPause(true);
+      expect(load).not.toHaveBeenCalled();
+    });
+  });
+
   it('logs the Luna stream URL, not the placeholder, on a Luna playback error', () => {
     playlistMock.channels = [{}, {}];
     HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined);
