@@ -305,6 +305,11 @@ describe('PlayerPipeline desktop routing', () => {
     expect(player.attachMediaElement).toHaveBeenCalledWith(video);
     expect(player.load).toHaveBeenCalledOnce();
     expect(player.play).toHaveBeenCalledOnce();
+    // mpegts.js has no track engine, yet it still feeds the element.
+    expect(pipeline.isMseActive()).toBe(false);
+    expect(pipeline.holdsMseSession()).toBe(true);
+    pipeline.destroy();
+    expect(pipeline.holdsMseSession()).toBe(false);
   });
 
   it('ignores a stale content-type result after a newer load', async () => {

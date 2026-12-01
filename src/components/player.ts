@@ -600,8 +600,12 @@ export class Player {
     // as it does one still waiting on its PlayReady client. A proxied stream
     // is released too: the TV pauses the element before the app hears it is
     // hidden, and a paused player keeps fetching through its session.
+    // An MSE library keeps appending while hidden, and the TV paused the
+    // element first, so a live stream would resume far behind its edge.
+    const mseHeld = this.pipeline.holdsMseSession() && !this.vod && !this.userPaused;
     this.wasPlayingBeforeHide = !this.videoEl.paused || this.pipeline.isLunaActive()
-      || this.pipeline.isLunaPending() || this.pipeline.isProxyPending() || this.pipeline.isProxied();
+      || this.pipeline.isLunaPending() || this.pipeline.isProxyPending() || this.pipeline.isProxied()
+      || mseHeld;
     if (this.wasPlayingBeforeHide) {
       // Save catch-up position and remember it for resume() BEFORE the element is destroyed.
       // Prefer a not-yet-applied resume seek: if we suspend before loadedmetadata

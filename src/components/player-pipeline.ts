@@ -344,6 +344,12 @@ export class PlayerPipeline {
     return this.engine !== null || this.msePending;
   }
 
+  // Any MSE library feeds this element, mpegts.js included, which has no
+  // track engine.
+  holdsMseSession(): boolean {
+    return this.isMseActive() || this.hls !== null || this.mpegtsPlayer !== null;
+  }
+
   mseAudioOptions(): AudioOption[] {
     return this.engine?.audioOptions() ?? [];
   }
