@@ -906,10 +906,14 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     }
   }
 
+  dismissPrompt(): void {
+    this.clearPrompt.hide();
+  }
+
   deactivate(): void {
     this.dropFilters();
     this.column.blur();
-    this.clearPrompt.hide();
+    this.dismissPrompt();
     this.dismissSort(null);
     if (this.cancelDetailLeave) this.clearLayer('detail');
     this.requestController?.abort();

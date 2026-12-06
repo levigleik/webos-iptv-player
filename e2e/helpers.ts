@@ -305,7 +305,7 @@ function installRingAudit(recordNone: boolean): void {
   const w = window as unknown as { __ringAudit?: (entry: string) => void; __ringPending?: number };
   w.__ringPending = 0;
   const PROMPTS = '.confirmation-prompt, .catchup-resume-prompt, .reminder-prompt, '
-    + '.parental-pin-prompt, .live-category-picker';
+    + '.parental-pin-prompt, .live-category-picker, .cast-overlay';
   const visible = (el: Element): boolean => {
     const box = el.getBoundingClientRect();
     if (box.width === 0 || box.height === 0) return false;

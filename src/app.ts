@@ -1301,6 +1301,8 @@ class App {
     this.epgGrid.dismissPrompt(); // never let the catch-up prompt linger across a view change
     this.settings.dismissPrompt();
     this.reminderManager.dismissPrompt();
+    this.movies.dismissPrompt();
+    this.series.dismissPrompt();
     this.guidePrompt.hide();
     for (const [key, el] of Object.entries(this.views)) {
       if (key === name) show(el);

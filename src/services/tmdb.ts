@@ -7,21 +7,34 @@ import { StorageService } from './storage-service';
 const log = createLogger('TMDB');
 
 const API = 'https://api.themoviedb.org/3';
+const PROFILE_IMAGE_BASE = 'https://image.tmdb.org/t/p/w185';
+const PROFILE_PATH_RE = /^\/[A-Za-z0-9._-]+$/;
 const TIMEOUT_MS = 8000;
 const POSITIVE_INT = /^[1-9]\d*$/;
 const MAX_KEYWORDS = 6;
 const MAX_DIRECTOR_MOVIES = 6;
+const MAX_CAST = 30;
 const SIMILAR_MIN_VOTES = 100;
 const DIRECTOR_MIN_VOTES = 150;
 
 const cache = new Map<string, RelatedPick[]>();
+const castCache = new Map<string, TmdbCastMember[]>();
 const overviews = new Map<string, string>();
 const resolvedIds = new Map<string, string>();
+const pendingDetails = new Map<string, Promise<TmdbDetailResponse>>();
+const pendingResolutions = new Map<string, Promise<string>>();
 
 export interface TmdbMovieLookup {
   imdbId?: string;
   title?: string;
   year?: number;
+}
+
+export interface TmdbCastMember {
+  id: number;
+  name: string;
+  character: string;
+  photo: string;
 }
 
 interface TmdbMovie {
@@ -47,7 +60,7 @@ interface TmdbDetailResponse {
   recommendations?: { results?: unknown; total_pages?: unknown };
   similar?: { results?: unknown };
   keywords?: { keywords?: unknown };
-  credits?: { crew?: unknown };
+  credits?: { cast?: unknown; crew?: unknown };
 }
 
 interface ScoredCandidate {
@@ -102,6 +115,34 @@ function findDirectorId(crew: unknown): number {
   return 0;
 }
 
+function parseCast(rawCast: unknown): TmdbCastMember[] {
+  if (!Array.isArray(rawCast)) return [];
+  const entries: Array<{ member: TmdbCastMember; order: number; index: number }> = [];
+  const seen = new Set<number>();
+  for (let i = 0; i < rawCast.length; i++) {
+    const raw = rawCast[i];
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as {
+      id?: unknown;
+      name?: unknown;
+      character?: unknown;
+      profile_path?: unknown;
+      order?: unknown;
+    };
+    const id = positiveId(item.id);
+    const name = typeof item.name === 'string' ? item.name.trim() : '';
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    const character = typeof item.character === 'string' ? item.character.trim() : '';
+    const profilePath = typeof item.profile_path === 'string' ? item.profile_path.trim() : '';
+    const photo = PROFILE_PATH_RE.test(profilePath) ? `${PROFILE_IMAGE_BASE}${profilePath}` : '';
+    const order = typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : Infinity;
+    entries.push({ member: { id, name, character, photo }, order, index: i });
+  }
+  entries.sort((a, b) => (a.order - b.order) || (a.index - b.index));
+  return entries.slice(0, MAX_CAST).map((entry) => entry.member);
+}
+
 // A v4 read access token is a JWT; anything else is a v3 API key.
 function request(path: string, key: string, extraParams = ''): Promise<Response> {
   const language = getLocale() === 'en' ? 'en-US' : getLocale();
@@ -123,15 +164,34 @@ function fetchOptional<T>(path: string, key: string, extraParams = ''): Promise<
   return fetchJson<T>(path, key, extraParams).catch(() => null);
 }
 
-async function resolveMovieId(
+function resolveMovieId(
   tmdbId: string,
   key: string,
   lookup?: TmdbMovieLookup,
 ): Promise<string> {
   const direct = tmdbId.trim();
-  if (POSITIVE_INT.test(direct)) return direct;
-  if (!lookup) return '';
+  if (POSITIVE_INT.test(direct)) return Promise.resolve(direct);
+  if (!lookup) return Promise.resolve('');
 
+  const keyStr = `${getLocale()}|${(lookup.imdbId ?? '').trim()}|${(lookup.title ?? '').trim()}|${lookup.year ?? 0}`;
+  const inFlight = pendingResolutions.get(keyStr);
+  if (inFlight) return inFlight;
+
+  const task = (async (): Promise<string> => {
+    try {
+      return await resolveMovieIdUncached(key, lookup);
+    } finally {
+      pendingResolutions.delete(keyStr);
+    }
+  })();
+  pendingResolutions.set(keyStr, task);
+  return task;
+}
+
+async function resolveMovieIdUncached(
+  key: string,
+  lookup: TmdbMovieLookup,
+): Promise<string> {
   const imdb = (lookup.imdbId ?? '').trim().replace(/^tt/i, '');
   if (/^0*[1-9]\d*$/.test(imdb)) {
     const imdbKey = `imdb|${imdb}`;
@@ -188,6 +248,30 @@ async function resolveMovieId(
   const result = bestId ? String(bestId) : '';
   resolvedIds.set(titleCacheKey, result);
   return result;
+}
+
+// One /movie/{id} call feeds similar titles, cast photos, and overview cache.
+function fetchMovieDetail(locale: string, id: string, key: string): Promise<TmdbDetailResponse> {
+  const cacheKey = `${locale}|${id}`;
+  const inFlight = pendingDetails.get(cacheKey);
+  if (inFlight) return inFlight;
+
+  const task = (async (): Promise<TmdbDetailResponse> => {
+    try {
+      const detail = await fetchJson<TmdbDetailResponse>(
+        `/movie/${id}`, key, 'append_to_response=recommendations,similar,keywords,credits',
+      );
+      if (typeof detail.overview === 'string' && detail.overview.trim()) {
+        overviews.set(`${locale}|movie|${id}`, detail.overview.trim());
+      }
+      castCache.set(cacheKey, parseCast(detail.credits?.cast));
+      return detail;
+    } finally {
+      pendingDetails.delete(cacheKey);
+    }
+  })();
+  pendingDetails.set(cacheKey, task);
+  return task;
 }
 
 function rankRelated(
@@ -359,12 +443,7 @@ export const Tmdb = {
     if (cached) return cached;
 
     try {
-      const detail = await fetchJson<TmdbDetailResponse>(
-        `/movie/${id}`, key, 'append_to_response=recommendations,similar,keywords,credits',
-      );
-      if (typeof detail.overview === 'string' && detail.overview.trim()) {
-        overviews.set(`${locale}|movie|${id}`, detail.overview.trim());
-      }
+      const detail = await fetchMovieDetail(locale, id, key);
 
       const genreIds = extractIds(detail.genres);
       const targetGenres = new Set<number>(genreIds);
@@ -419,6 +498,30 @@ export const Tmdb = {
     }
   },
 
+  /** Billed cast with TMDB profile photos for a movie; shares the /movie/{id}
+   *  request with similarMovies so no extra call is made when both run. */
+  async movieCast(tmdbId: string, lookup?: TmdbMovieLookup): Promise<TmdbCastMember[]> {
+    const key = StorageService.getTmdbApiKey().trim();
+    if (!key) return [];
+    const id = await resolveMovieId(tmdbId, key, lookup);
+    if (!id) return [];
+
+    const locale = getLocale();
+    const cacheKey = `${locale}|${id}`;
+    const cached = castCache.get(cacheKey);
+    if (cached) return cached;
+
+    try {
+      await fetchMovieDetail(locale, id, key);
+      return castCache.get(cacheKey) ?? [];
+    } catch (error) {
+      const status = /HTTP (\d+)/.exec(String(error));
+      log.warn('TMDB cast unavailable', 'event=tmdb.cast.failed',
+        `reason=${status ? `http_${status[1]}` : 'network'}`);
+      return [];
+    }
+  },
+
   /** A movie's or series' synopsis in the app's language; empty without a
    *  key, when TMDB has none, or when it can't be reached. */
   async overview(kind: 'movie' | 'tv', tmdbId: string): Promise<string> {
@@ -443,7 +546,10 @@ export const Tmdb = {
 
   clearCache(): void {
     cache.clear();
+    castCache.clear();
     overviews.clear();
     resolvedIds.clear();
+    pendingDetails.clear();
+    pendingResolutions.clear();
   },
 };

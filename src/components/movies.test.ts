@@ -16,7 +16,9 @@ const { catalogMock, storageMock, watchlistState, toastMock, tmdbMock, mp4Mock }
     },
     mp4Mock: { vodMayStutter: vi.fn(async (_accountId: string, _itemId: string, _url: string): Promise<boolean | null> => null) },
     tmdbMock: {
+      isConfigured: vi.fn(() => false),
       similarMovies: vi.fn(async (_id: string, _lookup?: unknown) => [] as unknown[]),
+      movieCast: vi.fn(async (_id: string, _lookup?: unknown) => [] as unknown[]),
       overview: vi.fn(async (_kind: 'movie' | 'tv', _id: string) => ''),
     },
     watchlistState,
@@ -129,6 +131,8 @@ beforeEach(() => {
   storageMock.setCatalogSort.mockReturnValue(true);
   catalogMock.loadMovieNamesakes.mockImplementation(async () => null);
   mp4Mock.vodMayStutter.mockImplementation(async () => null);
+  tmdbMock.isConfigured.mockImplementation(() => false);
+  tmdbMock.movieCast.mockImplementation(async () => []);
   tmdbMock.overview.mockImplementation(async () => '');
   watchlistState.entries = [];
   watchlistState.marks = {};
@@ -2928,5 +2932,133 @@ describe('Movies copies as one movie', () => {
 
     internals.removeWatchlistEntry('x1', '31');
     expect(watchlistState.entries.map(entry => entry.itemId)).toEqual(['32']);
+  });
+});
+
+describe('Movie detail TMDB cast preview and overlay', () => {
+  const sampleCast = Array.from({ length: 8 }, (_, i) => ({
+    id: i + 1,
+    name: `Actor ${i + 1}`,
+    character: `Character ${i + 1}`,
+    photo: i === 2 ? '' : `https://image.tmdb.org/t/p/w185/a${i + 1}.jpg`,
+  }));
+
+  beforeEach(() => {
+    catalogMock.loadVodInfo.mockResolvedValue({
+      plot: 'A plot.', cast: 'Plain Actor A, Plain Actor B', director: 'Director One',
+      genre: 'Action', releaseDate: '2024', durationSecs: 7200,
+      poster: '', backdrop: '', rating: '8.0', subtitles: [], tmdbId: '555', imdbId: '', year: 2024,
+    });
+  });
+
+  afterEach(() => {
+    document.querySelectorAll('.cast-overlay').forEach((el) => el.remove());
+  });
+
+  it('shows cast preview beside Versions, hides duplicate plain-text cast, opens full cast overlay, and keeps cast on version switch', async () => {
+    tmdbMock.isConfigured.mockReturnValue(true);
+    tmdbMock.movieCast.mockResolvedValue(sampleCast);
+    catalogMock.loadMovieNamesakes.mockResolvedValue([vod('30', 'Echo'), vod('31', 'Echo 4K')]);
+
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], [vod('30', 'Echo'), vod('31', 'Echo 4K')]);
+    await view.openItem(account, vod('30', 'Echo'), vi.fn());
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('.detail-cast-trigger')).not.toBeNull();
+      expect(container.querySelectorAll('.detail-versions [data-version]')).toHaveLength(2);
+    });
+
+    // Both sit together inside .detail-strip.
+    expect(container.querySelector('.detail-strip .detail-versions')).not.toBeNull();
+    expect(container.querySelector('.detail-strip .detail-cast-group')).not.toBeNull();
+
+    // Plain-text Cast is hidden while Director stays.
+    const creditsText = container.querySelector('.detail-credits')?.textContent ?? '';
+    expect(creditsText).not.toContain('Plain Actor A');
+    expect(creditsText).toContain('Director One');
+
+    // Preview shows 5 avatars, top 2 names, and +3 overflow count.
+    const trigger = container.querySelector<HTMLElement>('.detail-cast-trigger')!;
+    expect(trigger.querySelectorAll('.detail-cast-avatar')).toHaveLength(5);
+    expect(trigger.querySelector('.detail-cast-names')?.textContent).toBe('Actor 1, Actor 2');
+    expect(trigger.querySelector('.detail-cast-more')?.textContent).toBe('+3');
+
+    // Selecting the cast preview opens the full cast overlay with all 8 actors.
+    view.focusScope.track(JSON.stringify(['detail', '', 'cast']));
+    view.handleAction('select');
+    const overlay = document.querySelector<HTMLElement>('.cast-overlay')!;
+    expect(overlay.classList.contains('hidden')).toBe(false);
+    expect(overlay.querySelectorAll('.cast-card')).toHaveLength(8);
+    expect(Focus.owner()?.id).toBe('overlay.movies.cast');
+
+    // Back closes the overlay and returns focus to the cast preview.
+    Focus.owner()?.handle('back');
+    Focus.flush();
+    expect(overlay.classList.contains('hidden')).toBe(true);
+    expect(Focus.owner()).toBe(view.focusScope);
+
+    // Switching versions keeps the loaded cast without calling TMDB again.
+    tmdbMock.movieCast.mockClear();
+    view.focusScope.track(JSON.stringify(['detail', '', 'version:31']));
+    view.handleAction('select');
+    await vi.waitFor(() => expect(container.querySelector('.detail-versions .active')?.getAttribute('data-version')).toBe('31'));
+    expect(tmdbMock.movieCast).not.toHaveBeenCalled();
+    expect(container.querySelector('.detail-cast-trigger')).not.toBeNull();
+  });
+
+  it('falls back to plain-text Cast when TMDB is not configured or returns no cast', async () => {
+    tmdbMock.isConfigured.mockReturnValue(true);
+    tmdbMock.movieCast.mockResolvedValue([]);
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], [vod('30', 'Echo')]);
+    await view.openItem(account, vod('30', 'Echo'), vi.fn());
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('.detail-cast-group')).toBeNull();
+    });
+    expect(container.querySelector('.detail-credits')?.textContent).toContain('Plain Actor A');
+  });
+
+  it('closes the cast overlay when leaving detail', async () => {
+    tmdbMock.isConfigured.mockReturnValue(true);
+    tmdbMock.movieCast.mockResolvedValue(sampleCast);
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], [vod('30', 'Echo')]);
+    await view.openItem(account, vod('30', 'Echo'), vi.fn());
+    await vi.waitFor(() => expect(container.querySelector('.detail-cast-trigger')).not.toBeNull());
+
+    view.focusScope.track(JSON.stringify(['detail', '', 'cast']));
+    view.handleAction('select');
+    expect(document.querySelector('.cast-overlay:not(.hidden)')).not.toBeNull();
+
+    view.deactivate();
+    expect(document.querySelector('.cast-overlay:not(.hidden)')).toBeNull();
+  });
+
+  it('dismisses the cast overlay via dismissPrompt() and restores focus on Back after pointer-open + hover', async () => {
+    tmdbMock.isConfigured.mockReturnValue(true);
+    tmdbMock.movieCast.mockResolvedValue(sampleCast);
+    const { view } = await openWith([{ id: '1', name: 'Cat A' }], [vod('30', 'Echo')]);
+    await view.openItem(account, vod('30', 'Echo'), vi.fn());
+    await vi.waitFor(() => expect(container.querySelector('.detail-cast-trigger')).not.toBeNull());
+
+    // Pointer-open -> unhover on trigger conceals Movies scope -> Back in keys mode restores ring.
+    const trigger = container.querySelector<HTMLElement>('.detail-cast-trigger')!;
+    trigger.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    view.handleAction('select');
+    trigger.dispatchEvent(new CustomEvent('nav:unhover', { bubbles: true }));
+    expect(view.focusScope.concealed).toBe(true);
+
+    document.documentElement.classList.add('keyboard-nav');
+    Focus.owner()?.handle('back');
+    Focus.flush();
+    expect(document.querySelector('.cast-overlay:not(.hidden)')).toBeNull();
+    expect(view.focusScope.concealed).toBe(false);
+    expect(container.querySelector('.detail-cast-trigger.focused')).not.toBeNull();
+
+    // dismissPrompt() closes the overlay on view transitions (e.g. reminder -> player).
+    view.handleAction('select');
+    expect(document.querySelector('.cast-overlay:not(.hidden)')).not.toBeNull();
+    view.dismissPrompt();
+    expect(document.querySelector('.cast-overlay:not(.hidden)')).toBeNull();
+    expect(Focus.owner()).toBe(view.focusScope);
   });
 });

@@ -1,11 +1,14 @@
-import type { PlaylistEntry, VodCategory, VodItem, VodInfo, ResumeEntry, ResumeKind, WatchlistEntry, VodQueueItem } from '../types';
+import type { Action, PlaylistEntry, VodCategory, VodItem, VodInfo, ResumeEntry, ResumeKind, WatchlistEntry, VodQueueItem } from '../types';
+import { Focus } from '../navigation/focus-scope';
+import { InputMode } from '../navigation/input-mode';
 import { html, raw, Safe } from '../utils/dom';
 import { morph } from '../utils/morph';
 import { StorageService } from '../services/storage-service';
 import {
   loadVodCategories, loadVodStreams, loadVodInfo, loadMovieNamesakes, loadRelatedMovies,
 } from '../services/xtream-catalog';
-import { Tmdb } from '../services/tmdb';
+import { Tmdb, type TmdbCastMember } from '../services/tmdb';
+import { firstLetter } from '../utils/avatar';
 import { lostAccents, repairGenres } from '../utils/lost-accents';
 import { relatedTitleKey } from '../utils/related-titles';
 import { CONFIG } from '../config';
@@ -23,7 +26,8 @@ import {
 import { vodMayStutter } from '../services/mp4-check';
 import { xtreamVodUrl } from '../utils/xtream-url';
 import { CatalogView, type CollectionKind, type CollectionEntry } from './catalog-view';
-import { CHECK_ICON, HIDE_ICON, PLAY_ICON, REMOVE_ICON, SHOW_ICON, WARNING_ICON, watchlistIcon } from './icons';
+import { CastOverlay } from './cast-overlay';
+import { CHECK_ICON, CHEVRON_RIGHT_ICON, HIDE_ICON, PLAY_ICON, REMOVE_ICON, SHOW_ICON, WARNING_ICON, watchlistIcon } from './icons';
 import { showToast } from './toast';
 import { t, tp } from '../i18n';
 import { createLogger } from '../utils/logger';
@@ -32,6 +36,8 @@ const log = createLogger('Movies');
 // Enough skeleton posters to fill the "More like this" rail while it loads.
 const RELATED_PLACEHOLDER_TILES = 8;
 const VERSION_PLACEHOLDER_WIDTHS = [116, 152, 132];
+const PREVIEW_CAST_AVATARS = 5;
+const PREVIEW_CAST_NAMES = 2;
 
 // The Movies section: browse (Continue rail + per-category rails + an "all
 // categories" drill-in) → per-category poster grid → a detail screen with
@@ -70,6 +76,12 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
   private relatedFor: string | null = null;
   private relatedLoading = false;
   private relatedController: AbortController | null = null;
+  // TMDB cast with photos: one list per movie, kept while its versions switch.
+  private cast: TmdbCastMember[] = [];
+  private castFor: string | null = null;
+  private castLoading = false;
+  private castController: AbortController | null = null;
+  private readonly castOverlay = new CastOverlay('overlay.movies.cast');
 
   protected loadCategories(
     account: PlaylistEntry,
@@ -108,11 +120,16 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
   protected itemPoster(v: VodItem): string { return v.poster; }
   protected itemCategoryId(v: VodItem): string { return v.categoryId; }
   protected itemGenre(v: VodItem): string { return v.genre ?? ''; }
+  override dismissPrompt(): void {
+    super.dismissPrompt();
+    this.castOverlay.hide();
+  }
   protected clearDetail(): void {
     this.detailController?.abort();
     this.detailController = null;
     this.resetVersions();
     this.resetRelated();
+    this.resetCast();
     this.currentVod = null;
     this.openedFromWatchlist = false;
   }
@@ -121,6 +138,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     this.detailController = null;
     this.resetVersions();
     this.resetRelated();
+    this.resetCast();
   }
 
   // Continue and Watchlist tiles may not be in a preloaded category, so
@@ -206,6 +224,15 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
       this.selectVersion(el.dataset.version);
       return true;
     }
+    if (el.dataset.action === 'cast' && this.cast.length) {
+      this.castOverlay.show(this.currentVod?.name ?? '', this.cast, () => {
+        if (InputMode.current === 'keys') {
+          this.focusScope.focus(this.focusScope.focusKey, 'back');
+          Focus.flush();
+        }
+      });
+      return true;
+    }
     if (el.dataset.relatedItem !== undefined) {
       const vod = this.related.find(item => item.streamId === el.dataset.relatedItem);
       if (vod) this.openRelated(vod);
@@ -236,6 +263,18 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
       return true;
     }
     return false;
+  }
+
+  // Left/Right on the Versions + Cast strip stays on the strip instead of
+  // jumping vertically into the actions above or More like this below.
+  protected override moveExtraFocus(action: Action): boolean {
+    if (this.mode !== 'detail' || (action !== 'left' && action !== 'right')) return false;
+    const strip = this.current()?.closest<HTMLElement>('.detail-strip');
+    if (!strip) return false;
+    this.nav.setRestrict(strip);
+    this.nav.move(action);
+    this.nav.setRestrict(this.layer('detail'));
+    return true;
   }
 
   // The movie is on the Watchlist when any copy is; the list shows it once.
@@ -292,6 +331,8 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     this.copyChecksHalted = false;
     this.resetRelated();
     this.relatedLoading = true;
+    this.resetCast();
+    this.castLoading = Tmdb.isConfigured();
     const token = ++this.stutterToken;
     this.enterDetail();
     void this.checkCopy(account, vod, token);
@@ -362,6 +403,9 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     }
     if (!signal.aborted && this.currentVod === vod && this.relatedFor !== relatedTitleKey(vod.name)) {
       void this.loadRelated(account, vod, this.currentInfo);
+    }
+    if (!signal.aborted && this.currentVod === vod && this.castFor !== relatedTitleKey(vod.name)) {
+      void this.loadCast(vod, this.currentInfo);
     }
   }
 
@@ -451,6 +495,56 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
           this.itemLockBadge(vod.categoryId, vod.streamId)}${this.watchedBadge(vod.streamId)}</div>
         <div class="catalog-tile-name">${vod.name}</div>
       </div>
+    `;
+  }
+
+  private resetCast(): void {
+    this.castController?.abort();
+    this.castController = null;
+    this.cast = [];
+    this.castFor = null;
+    this.castLoading = false;
+    this.castOverlay.hide();
+  }
+
+  private async loadCast(vod: VodItem, info: VodInfo | null): Promise<void> {
+    this.resetCast();
+    const key = relatedTitleKey(vod.name);
+    this.castFor = key;
+    if (!Tmdb.isConfigured()) return;
+    const controller = new AbortController();
+    this.castController = controller;
+    this.castLoading = true;
+    const tmdbId = this.validTmdbId(info?.tmdbId) || this.validTmdbId(vod.tmdbId);
+    const members = await Tmdb.movieCast(tmdbId, {
+      imdbId: info?.imdbId,
+      title: vod.name,
+      year: info?.year || vod.year,
+    });
+    if (controller.signal.aborted || this.castFor !== key) return;
+    this.castLoading = false;
+    this.cast = members;
+    if (this.mode === 'detail') this.renderDetail();
+  }
+
+  private castPreview(): Safe {
+    const avatars = this.cast.slice(0, PREVIEW_CAST_AVATARS);
+    const names = this.cast.slice(0, PREVIEW_CAST_NAMES).map(member => member.name).join(', ');
+    const more = this.cast.length - avatars.length;
+    return html`
+      <button class="detail-cast-trigger" data-focusable data-key="cast" data-action="cast">
+        <span class="detail-cast-avatars" aria-hidden="true">
+          ${avatars.map(member => html`
+            <span class="detail-cast-avatar" data-key="av:${member.id}">
+              <span class="detail-cast-avatar-fallback">${firstLetter(member.name)}</span>
+              ${member.photo ? html`<img class="detail-cast-avatar-img" src="${member.photo}" alt="" onerror="this.style.display='none'">` : ''}
+            </span>
+          `)}
+        </span>
+        <span class="detail-cast-names">${names}</span>
+        ${more > 0 ? html`<span class="detail-cast-more">+${more}</span>` : ''}
+        <span class="detail-cast-chevron" aria-hidden="true">${raw(CHEVRON_RIGHT_ICON)}</span>
+      </button>
     `;
   }
 
@@ -614,7 +708,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
           <h1 class="detail-title">${vod.name}</h1>
           ${meta.length ? html`<div class="detail-meta">${meta.join('  ·  ')}</div>` : ''}
           ${info?.plot ? html`<p class="detail-plot">${info.plot}</p>` : ''}
-          ${this.detailCredits(info?.cast ?? '', info?.director ?? '')}
+          ${this.detailCredits(this.cast.length || this.castLoading ? '' : (info?.cast ?? ''), info?.director ?? '')}
           <div class="detail-actions">
             ${saved ? html`
               <button class="detail-btn detail-btn-primary" data-focusable data-key="resume" data-action="resume">
@@ -642,17 +736,31 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
               </button>
             ` : ''}
           </div>
-          ${this.versions.length || this.versionsPending ? html`
-            <div class="series-seasons detail-versions" data-nav-container
-                 ${raw(this.versionsPending ? 'aria-busy="true"' : '')}>
-              <span class="detail-versions-label">${t('catalog.versions')}</span>
-              ${this.versions.length ? this.versions.map(({ item, label }) => html`
-                <button class="series-season-btn ${item.streamId === vod.streamId ? 'active' : ''}"
-                        data-focusable data-key="version:${item.streamId}"
-                        data-version="${item.streamId}">${this.versionText(label)}${
-                  this.stutters[item.streamId] ? html`<span class="detail-version-warning">${raw(WARNING_ICON)}</span>` : ''
-                }</button>
-              `) : this.versionPlaceholders()}
+          ${this.versions.length || this.versionsPending || this.cast.length || this.castLoading ? html`
+            <div class="detail-strip" data-nav-container>
+              ${this.versions.length || this.versionsPending ? html`
+                <div class="detail-strip-versions">
+                  <div class="series-seasons detail-versions"
+                       ${raw(this.versionsPending ? 'aria-busy="true"' : '')}>
+                    <span class="detail-versions-label">${t('catalog.versions')}</span>
+                    ${this.versions.length ? this.versions.map(({ item, label }) => html`
+                      <button class="series-season-btn ${item.streamId === vod.streamId ? 'active' : ''}"
+                              data-focusable data-key="version:${item.streamId}"
+                              data-version="${item.streamId}">${this.versionText(label)}${
+                        this.stutters[item.streamId] ? html`<span class="detail-version-warning">${raw(WARNING_ICON)}</span>` : ''
+                      }</button>
+                    `) : this.versionPlaceholders()}
+                  </div>
+                </div>
+              ` : ''}
+              ${this.cast.length || this.castLoading ? html`
+                <div class="detail-cast-group" ${raw(this.castLoading ? 'aria-busy="true"' : '')}>
+                  <span class="detail-cast-label">${t('catalog.cast')}</span>
+                  ${this.cast.length ? this.castPreview() : html`
+                    <span class="detail-cast-placeholder" data-key="pending:cast" aria-hidden="true"></span>
+                  `}
+                </div>
+              ` : ''}
             </div>
           ` : ''}
           ${this.stutterNote(vod)}

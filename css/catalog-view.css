@@ -357,12 +357,270 @@ html[data-animation="full"] .catalog-hero-prev--fade {
 /* "More like this" sits under the actions; its posters bleed to the screen
    edges like the browse rails, starting on the page's keyline. */
 .detail-related { margin-top: 48px; }
-.detail-related .catalog-rail-track { margin: -8px -80px 0; padding-left: 80px; padding-right: 80px; }
+.detail-related .catalog-rail-track { margin: -8px -80px 0; padding-left: 80px; padding-right: 80px; padding-bottom: 12px; }
+/* Padding lives on the tile so vertical scroll-reveal leaves room under the
+   focused caption (which shifts 4px down) instead of clipping its descenders. */
+.detail-related .catalog-tile { padding-bottom: 24px; }
 .detail-related .catalog-rail-track::-webkit-scrollbar-track { margin-left: 80px; }
 
-/* Movie detail: the copies of one movie, chosen like a season. */
-.detail-versions { margin-left: 0; }
-.detail-versions-label { font-size: 24px; font-weight: 600; color: var(--text-secondary); margin-right: 8px; }
+/* Movie detail: versions and TMDB cast preview share one row under actions. */
+.detail-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 48px;
+  margin-top: 32px;
+}
+.detail-versions { margin-top: 0; margin-left: 0; }
+.detail-versions-label,
+.detail-cast-label { font-size: 24px; font-weight: 600; color: var(--text-secondary); }
+.detail-versions-label { margin-right: 8px; }
+.detail-cast-group {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+.detail-cast-placeholder {
+  display: inline-block;
+  width: 260px;
+  height: 56px;
+  border-radius: var(--radius);
+  background: var(--catalog-surface);
+}
+.detail-cast-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 4px 16px 4px 10px;
+  border-radius: var(--radius);
+  border: 3px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 500;
+  cursor: pointer;
+  transform-origin: center;
+  transition:
+    transform 160ms ease,
+    border-color var(--transition),
+    box-shadow var(--transition),
+    background var(--transition),
+    color var(--transition);
+}
+.detail-cast-trigger.focused {
+  background: var(--catalog-control);
+  border-color: var(--text-primary);
+  color: var(--text-primary);
+  transform: scale(1.02);
+}
+.detail-cast-avatars {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.detail-cast-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--catalog-surface);
+  border: 2px solid var(--bg-primary);
+  box-sizing: border-box;
+  flex: 0 0 auto;
+}
+.detail-cast-avatar + .detail-cast-avatar { margin-left: -10px; }
+.detail-cast-trigger.focused .detail-cast-avatar { border-color: var(--catalog-control); }
+.detail-cast-avatar-fallback {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1;
+}
+.detail-cast-avatar-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+  background: var(--catalog-surface);
+}
+.detail-cast-names {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-size: 22px;
+  font-weight: 500;
+}
+.detail-cast-more {
+  flex: 0 0 auto;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.detail-cast-chevron {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  color: var(--text-secondary);
+}
+.detail-cast-trigger.focused .detail-cast-chevron { color: var(--text-primary); }
+.detail-cast-chevron svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Full cast modal opened from the movie detail cast preview. */
+.cast-overlay {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(var(--catalog-hero-scrim-rgb) / 0.72);
+  animation: catalog-fade-in 150ms ease-out;
+}
+.cast-overlay.hidden { display: none; }
+.cast-overlay-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 1480px;
+  max-height: 880px;
+  box-sizing: border-box;
+  padding: 36px 44px 28px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  animation: catalog-panel-in 170ms ease-out;
+}
+.cast-overlay-header {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  flex: 0 0 auto;
+  margin-bottom: 16px;
+}
+.cast-overlay-title {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 700;
+  color: var(--text-primary);
+  flex: 0 0 auto;
+}
+.cast-overlay-subtitle {
+  font-size: 24px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.cast-overlay-grid {
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px 16px 24px;
+  margin: 0 -16px;
+}
+.cast-overlay-cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 20px 22px;
+}
+.cast-card {
+  width: 208px;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+.cast-photo-wrap {
+  position: relative;
+  width: 208px;
+  height: 260px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--catalog-surface);
+  transform-origin: center center;
+  transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+}
+.cast-photo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 64px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.cast-photo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+  background: var(--catalog-surface);
+}
+.cast-card-name {
+  margin-top: 10px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: transform 160ms ease-out;
+}
+.cast-card-role {
+  margin-top: 2px;
+  font-size: 18px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: transform 160ms ease-out;
+}
+.cast-card.focused {
+  box-shadow: none;
+  border-color: transparent !important;
+}
+.cast-card.focused .cast-photo-wrap {
+  outline: 3px solid var(--catalog-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgb(var(--catalog-focus-rgb) / 0.25), 0 12px 28px rgba(0, 0, 0, 0.65);
+  transform: scale(1.04);
+}
+.cast-card.focused .cast-card-name,
+.cast-card.focused .cast-card-role {
+  transform: translateY(4px);
+}
 .detail-version-placeholder {
   display: inline-block;
   height: 56px;

@@ -1248,6 +1248,119 @@ test('a movie detail lists More like this and opens a title from it with the rem
   await expect(page.locator('#view-movies .detail-versions .series-season-btn.focused')).toHaveCount(1);
   await page.keyboard.press('ArrowDown');
   await expect(rail.locator('.catalog-tile.focused')).toHaveAttribute('data-related-item', '12');
+  // The focused caption (shifted 4px down) must stay cleanly inside the 1080px viewport.
+  const captionBottom = await rail.locator('.catalog-tile.focused .catalog-tile-name')
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(captionBottom).toBeLessThanOrEqual(1064);
   await page.keyboard.press('Enter');
   await expect(page.locator('#view-movies .detail-title')).toHaveText('Movie One 2');
+});
+
+test('shows TMDB cast preview beside Versions and opens full cast modal', async ({ page }) => {
+  const TINY_PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  await seedMovies(page, {
+    list: [
+      { stream_id: 10, name: 'Movie One', stream_icon: '', container_extension: 'mp4', category_id: '1', tmdb: '700' },
+      { stream_id: 11, name: 'Movie One 4K', stream_icon: '', container_extension: 'mp4', category_id: '1', tmdb: '700' },
+      { stream_id: 12, name: 'Movie Two', stream_icon: '', container_extension: 'mp4', category_id: '1' },
+    ],
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('iptv_tmdb_api_key', JSON.stringify('k1'));
+  });
+  await page.route('https://api.themoviedb.org/3/movie/700*', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      recommendations: { total_pages: 1, results: [] },
+      credits: {
+        cast: Array.from({ length: 10 }, (_, i) => ({
+          id: i + 1,
+          name: `Actor ${i + 1}`,
+          character: `Role ${i + 1}`,
+          profile_path: i === 2 ? null : `/p${i + 1}.jpg`,
+          order: i,
+        })),
+        crew: [],
+      },
+    }),
+  }));
+  await page.route('https://image.tmdb.org/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'image/png',
+    body: TINY_PNG,
+  }));
+  await routeLiveManifest(page);
+  await page.goto('/');
+  await liveLoaded(page);
+
+  await enterTab(page, 'movies');
+  await page.locator('#view-movies .catalog-tile[data-item-id="10"]').first().click();
+  await expect(page.locator('#view-movies .detail-plot')).toContainText('A plot.');
+
+  const versions = page.locator('#view-movies .detail-versions');
+  const castTrigger = page.locator('#view-movies .detail-cast-trigger');
+  await expect(versions).toBeVisible();
+  await expect(castTrigger).toBeVisible();
+  await expect(castTrigger.locator('.detail-cast-avatar')).toHaveCount(5);
+  await expect(castTrigger.locator('.detail-cast-names')).toHaveText('Actor 1, Actor 2');
+  await expect(castTrigger.locator('.detail-cast-more')).toHaveText('+5');
+
+  // Cast preview sits on the same row beside Versions.
+  const versionsBox = (await versions.boundingBox())!;
+  const castBox = (await castTrigger.boundingBox())!;
+  expect(Math.abs(versionsBox.y - castBox.y)).toBeLessThan(12);
+  expect(castBox.x).toBeGreaterThan(versionsBox.x + versionsBox.width);
+
+  // D-pad reaches Cast from Versions and opens the full cast modal.
+  await page.keyboard.press('ArrowDown');
+  await expect(versions.locator('.series-season-btn').nth(0)).toHaveClass(/focused/);
+  await page.keyboard.press('ArrowRight');
+  await expect(versions.locator('.series-season-btn').nth(1)).toHaveClass(/focused/);
+  await page.keyboard.press('ArrowRight');
+  await expect(castTrigger).toHaveClass(/focused/);
+  // Right at the strip's end stays on Cast instead of jumping to actions or More like this.
+  await page.keyboard.press('ArrowRight');
+  await expect(castTrigger).toHaveClass(/focused/);
+  await page.keyboard.press('Enter');
+
+  const overlay = page.locator('.cast-overlay');
+  await expect(overlay).toBeVisible();
+  await expect(overlay.locator('.cast-card')).toHaveCount(10);
+  await expect(overlay.locator('.cast-card').nth(0)).toHaveClass(/focused/);
+
+  // Navigate inside the cast grid (6 per row on both modern and Chromium 53).
+  await page.keyboard.press('ArrowRight');
+  await expect(overlay.locator('.cast-card').nth(1)).toHaveClass(/focused/);
+  await page.keyboard.press('ArrowDown');
+  await expect(overlay.locator('.cast-card').nth(7)).toHaveClass(/focused/);
+  // Right past the last card of a partial row stays on that card.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(overlay.locator('.cast-card').nth(9)).toHaveClass(/focused/);
+  await page.keyboard.press('ArrowRight');
+  await expect(overlay.locator('.cast-card').nth(9)).toHaveClass(/focused/);
+
+  // Back closes the modal and restores focus to the cast preview.
+  await page.keyboard.press('Escape');
+  await expect(overlay).toBeHidden();
+  await expect(castTrigger).toHaveClass(/focused/);
+
+  // Pointer-open -> hover inside overlay -> Back still restores the ring on Cast.
+  await castTrigger.click();
+  await expect(overlay).toBeVisible();
+  const cardBox = (await overlay.locator('.cast-card').nth(1).boundingBox())!;
+  await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2);
+  await page.keyboard.press('Escape');
+  await expect(overlay).toBeHidden();
+  await expect(castTrigger).toHaveClass(/focused/);
+
+  // Clicking the scrim closes it too.
+  await castTrigger.click();
+  await expect(overlay).toBeVisible();
+  await overlay.click({ position: { x: 20, y: 20 } });
+  await expect(overlay).toBeHidden();
 });

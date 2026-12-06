@@ -320,3 +320,81 @@ describe('Tmdb.overview', () => {
     expect(warn.mock.calls.flat().join(' ')).toMatch(/event=tmdb\.overview\.failed kind=movie reason=http_404/);
   });
 });
+
+describe('Tmdb.movieCast', () => {
+  const fetchMock = vi.fn();
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockReset();
+    Tmdb.clearCache();
+    storage.key = 'k1';
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    warn.mockRestore();
+  });
+
+  it('asks nothing without a key or a valid lookup', async () => {
+    storage.key = '';
+    expect(await Tmdb.movieCast('10')).toEqual([]);
+    storage.key = 'k1';
+    expect(await Tmdb.movieCast('tt10')).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('parses billed cast with w185 photos, deduplicates, filters unsafe paths, caps at 30, and shares /movie/{id} with similarMovies', async () => {
+    const rawCast = [
+      { id: 2, name: 'Actor Two', character: 'Role Two', profile_path: '/p2.jpg', order: 1 },
+      { id: 1, name: 'Actor One', character: 'Role One', profile_path: '/p1.jpg', order: 0 },
+      { id: 1, name: 'Actor One Duplicate', character: 'Dup', profile_path: '/dup.jpg', order: 2 },
+      { id: 3, name: 'No Photo', character: 'Role Three', profile_path: null, order: 2 },
+      { id: 4, name: 'Bad Path', character: 'Role Four', profile_path: '/../evil.jpg', order: 3 },
+      ...Array.from({ length: 35 }, (_, i) => ({
+        id: 100 + i,
+        name: `Extra ${i}`,
+        character: `Char ${i}`,
+        profile_path: `/e${i}.jpg`,
+        order: 10 + i,
+      })),
+    ];
+    fetchMock.mockImplementation(async (rawUrl: string) => {
+      const url = String(rawUrl);
+      if (url.includes('/movie/10?')) {
+        return json({
+          recommendations: { total_pages: 1, results: [movie(20, 'Alpha Rec', 'Alpha Rec', '2021-01-01')] },
+          credits: { cast: rawCast, crew: [] },
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const [picks, cast] = await Promise.all([
+      Tmdb.similarMovies('10'),
+      Tmdb.movieCast('10'),
+    ]);
+
+    expect(picks.map((p) => p.title)).toEqual(['Alpha Rec']);
+    // Both concurrent calls shared the single /movie/10 request.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(cast).toHaveLength(30);
+    expect(cast.slice(0, 4)).toEqual([
+      { id: 1, name: 'Actor One', character: 'Role One', photo: 'https://image.tmdb.org/t/p/w185/p1.jpg' },
+      { id: 2, name: 'Actor Two', character: 'Role Two', photo: 'https://image.tmdb.org/t/p/w185/p2.jpg' },
+      { id: 3, name: 'No Photo', character: 'Role Three', photo: '' },
+      { id: 4, name: 'Bad Path', character: 'Role Four', photo: '' },
+    ]);
+
+    // Subsequent call hits the cast cache with zero fetches.
+    expect(await Tmdb.movieCast('10')).toEqual(cast);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs the failure and returns empty when TMDB fails', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 500, statusText: 'Server Error' });
+    expect(await Tmdb.movieCast('99')).toEqual([]);
+    expect(warn.mock.calls.flat().join(' ')).toMatch(/event=tmdb\.cast\.failed reason=http_500/);
+  });
+});
