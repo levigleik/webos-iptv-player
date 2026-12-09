@@ -1012,3 +1012,37 @@ html[data-animation="full"] .catalog-hero-prev--fade {
   flex: none;
   width: calc(170px * var(--font-scale));
 }
+
+.catalog-rating-badge {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  padding: 3px 8px;
+  border-radius: var(--radius);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.catalog-rating-badge svg {
+  width: 18px;
+  height: 18px;
+  margin-right: 5px;
+  fill: var(--warning);
+}
+
+.catalog-poster-wrap > .catalog-rating-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+}
+
+.detail-meta > .catalog-rating-badge {
+  margin-left: 12px;
+}
+
+.detail-meta > .catalog-rating-badge:only-child {
+  margin-left: 0;
+}

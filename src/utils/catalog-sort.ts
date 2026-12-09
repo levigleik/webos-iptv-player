@@ -1,3 +1,14 @@
+export function ratingScore(value: unknown, max = 10): string {
+  if (typeof value !== 'number' && typeof value !== 'string') return '';
+  const number = Number(value);
+  return number > 0 && number <= max ? String(value).trim() : '';
+}
+
+export function providerScore(rating: unknown, rating5: unknown): string {
+  const half = ratingScore(rating5, 5);
+  return ratingScore(rating) || (half ? String(Number(half) * 2) : '');
+}
+
 export const CATALOG_SORT_OPTIONS = ['default', 'name', 'added', 'rating', 'year'] as const;
 export type CatalogSort = typeof CATALOG_SORT_OPTIONS[number];
 export type CatalogSortDirection = 'asc' | 'desc';

@@ -48,6 +48,20 @@ describe('KeyHandler', () => {
     vi.useRealTimers();
   });
 
+  it('routes the combined media key while a text area is focused', () => {
+    const input = document.createElement('textarea');
+    document.body.appendChild(input);
+    input.focus();
+    const event = new KeyboardEvent('keydown', {
+      key: 'MediaPlayPause', bubbles: true, cancelable: true,
+    });
+
+    input.dispatchEvent(event);
+
+    expect(handler).toHaveBeenCalledWith('play_pause');
+    expect(event.defaultPrevented).toBe(true);
+  });
+
   // Must run before any other test moves the pointer: module state persists.
   describe('keyboard-nav root class', () => {
     const root = document.documentElement;

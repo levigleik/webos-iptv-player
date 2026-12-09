@@ -719,7 +719,8 @@ describe('Series detail', () => {
     await openDetail(view);
 
     expect(container.querySelector('.detail-meta')?.textContent)
-      .toContain('2021  ·  45 min  ·  Drama  ·  8.4');
+      .toContain('2021  ·  45 min  ·  Drama');
+    expect(container.querySelector('.detail-meta .catalog-rating-badge')?.textContent?.trim()).toBe('8.4');
     expect(container.querySelector('.detail-plot')?.textContent).toBe('Series plot.');
     expect(container.querySelectorAll('.detail-cast')[0]?.textContent)
       .toContain('Cast Actor 1, Actor 2');
@@ -764,7 +765,8 @@ describe('Series detail', () => {
     await openDetail(view);
 
     expect(container.querySelector('.detail-meta')?.textContent)
-      .toContain('2022  ·  45 min  ·  Drama  ·  8.4');
+      .toContain('2022  ·  45 min  ·  Drama');
+    expect(container.querySelector('.detail-meta .catalog-rating-badge')?.textContent?.trim()).toBe('8.4');
   });
 
   it('repairs damaged genres and replaces a damaged plot from TMDB', async () => {

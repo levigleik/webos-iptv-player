@@ -25,7 +25,7 @@ import { parseAudioRenditions } from '../utils/audio-tracks';
 import { FetchTextError, fetchFailureReason, fetchLimitedText } from '../utils/fetch-helper';
 import { getLenientLoaders } from '../utils/hls-stable-loader';
 import { createLogger } from '../utils/logger';
-import { isWebOS } from '../utils/platform';
+import { platform } from '../platform';
 import {
   hasLunaHeaders,
   hasOnlyUserAgent,
@@ -501,7 +501,7 @@ export class PlayerPipeline {
     // webOS: the TV's hardware HLS/TS decoders beat MSE libraries, so play
     // natively. Explicit extensions and previously verified routes avoid a
     // probe; only a cold ambiguous route pays the bounded classification cost.
-    if (isWebOS()) {
+    if (platform.capabilities.nativeStreaming) {
       if (opts?.direct) {
         const mime = containerMime(url);
         log.info('Selected webOS native playback', 'event=playback.path.native',
@@ -617,21 +617,25 @@ export class PlayerPipeline {
       return;
     }
 
-    // Desktop preview: native HLS is unreliable across Chrome/Firefox/Linux, so
-    // always route through hls.js/mpegts.js. URL extensions lie — some providers
-    // serve HLS with no .m3u8 suffix — so classify by the server's Content-Type,
-    // falling back to the URL and defaulting to HLS.
-    if (opts?.direct) {
+    // Desktop preview and Tizen: native HLS is unreliable across
+    // Chrome/Firefox/Linux, so always route through hls.js/mpegts.js. URL
+    // extensions lie — some providers serve HLS with no .m3u8 suffix — so
+    // classify by the server's Content-Type, falling back to the URL and
+    // defaulting to HLS.
+    if (opts?.direct && !isHlsUrl && !isDashUrl) {
       log.info('Selected direct playback', 'event=playback.path.direct',
         this.callbacks.playbackLabel(token),
-        'reason=direct', '| desktop direct VOD');
+        'reason=direct', '| direct VOD');
       videoEl.src = url;
       videoEl.play().catch(e => log.warn('Direct play() rejected',
         'event=playback.play.rejected',
         this.callbacks.playbackLabel(token), 'path=direct', e));
       return;
     }
-    void this.detectContentType(url, token).then(ct => {
+    // A VOD URL that declares a manifest needs MSE without a MIME probe.
+    const contentType = opts?.direct ? Promise.resolve(urlMime) : this.detectContentType(url, token);
+    const reason = opts?.direct ? 'reason=url' : 'reason=probe';
+    void contentType.then(ct => {
       if (token !== this.loadToken || !this.videoEl) return;
       const isFlv = isFlvUrl || ct.includes('flv');
       const isTs = isTsUrl || ct.includes('mp2t');
@@ -650,7 +654,7 @@ export class PlayerPipeline {
       } else if (isDash) {
         log.info('Selected Shaka playback', 'event=playback.path.dash',
           this.callbacks.playbackLabel(token), ...this.viaProxy(token),
-          'reason=probe');
+          reason);
         const configured = parseDrmConfig(extras);
         if (configured?.type === 'unsupported') {
           log.warn('Unsupported DASH DRM', 'event=playback.dash.drm.unsupported',
@@ -674,7 +678,7 @@ export class PlayerPipeline {
       } else {
         log.info('Selected hls.js playback', 'event=playback.path.hls',
           this.callbacks.playbackLabel(token), ...this.viaProxy(token),
-          'reason=probe');
+          reason);
         this.loadWithHls(url, extras, token);
       }
     });
@@ -766,7 +770,7 @@ export class PlayerPipeline {
       && this.callbacks.headerPlayback() === 'proxy';
     const steps: ChainStep[] = [];
     // Luna mode logs its own skips when the step runs.
-    if (proxy && (needsHeaders || userAgentOnly) && isWebOS() && this.lunaWindowUnsupported()) {
+    if (proxy && (needsHeaders || userAgentOnly) && platform.capabilities.nativeMediaService && this.lunaWindowUnsupported()) {
       this.noteLunaSkip(token, headers, 'no_window_latched', userAgentOnly);
     }
     if (!needsHeaders && !(credentials && proxy)) steps.push('video');
@@ -792,7 +796,7 @@ export class PlayerPipeline {
 
   // Luna steps known to fail before they start; lunaHeaders logs the reason.
   private lunaPossible(url: string, extras: Record<string, string> | null): boolean {
-    if (!isWebOS() || this.lunaOff || this.lunaWindowUnsupported() || this.lunaFailed.has(url)
+    if (!platform.capabilities.nativeMediaService || this.lunaOff || this.lunaWindowUnsupported() || this.lunaFailed.has(url)
         || this.lunaFellBack.has(url)) return false;
     const mime = streamUrlMime(url);
     if (mime === 'video/mp2t' || mime === 'video/x-flv') return false;
@@ -1220,7 +1224,7 @@ export class PlayerPipeline {
     userAgentOnly = false,
     format: 'hls' | 'dash' = 'hls',
   ): Record<string, string> | null {
-    if (!isWebOS() || !(userAgentOnly ? hasOnlyUserAgent(headers) : hasLunaHeaders(headers))) return null;
+    if (!platform.capabilities.nativeMediaService || !(userAgentOnly ? hasOnlyUserAgent(headers) : hasLunaHeaders(headers))) return null;
     const chain = this.chainFor(token);
     const otherSkip = this.lunaWindowUnsupported() ? 'no_window_latched'
       : this.lunaOff ? 'latched_off'
@@ -1253,7 +1257,7 @@ export class PlayerPipeline {
 
   // Why a channel whose headers need Luna still plays without them.
   private noteLunaSkip(token: number, headers: Record<string, string>, reason: string, userAgentOnly = false): void {
-    if (token === this.lunaSkipToken || !isWebOS()
+    if (token === this.lunaSkipToken || !platform.capabilities.nativeMediaService
         || !(userAgentOnly ? hasOnlyUserAgent(headers) : hasLunaHeaders(headers))) return;
     this.lunaSkipToken = token;
     log.info('Luna header playback skipped', 'event=playback.luna.skipped',

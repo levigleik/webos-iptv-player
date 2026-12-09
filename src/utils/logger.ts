@@ -86,14 +86,13 @@ export function installGlobalErrorHandlers(): void {
 }
 
 /** Log a one-line snapshot of the runtime environment for diagnostic context. */
-export function logEnvironment(version: string): void {
+export function logEnvironment(version: string, env: { os: string; osVersion: string }): void {
   const log = createLogger('Env');
   const ua = navigator.userAgent;
   const chromeMatch = ua.match(/Chrom(?:e|ium)\/(\d+)/);
-  const webosMatch = ua.match(/Web0?S\/?([\d.]+)?/i);
   log.info('App', version, '|',
     'Chromium', chromeMatch ? chromeMatch[1] : '?', '|',
-    'webOS', webosMatch && webosMatch[1] ? webosMatch[1] : (webosMatch ? 'detected' : 'no'), '|',
+    env.os, env.osVersion, '|',
     'Viewport', `${window.innerWidth}x${window.innerHeight}`, '|',
     'UA', ua);
 }

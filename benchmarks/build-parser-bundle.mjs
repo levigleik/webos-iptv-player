@@ -12,8 +12,12 @@ const service = JSON.parse(await readFile('bundled-service/src/services.json', '
 const define = {
   __APP_ID__: JSON.stringify(appinfo.id),
   __APP_VERSION__: JSON.stringify('0.0.0-benchmark'),
+  __SUBDL_API_KEY__: JSON.stringify(''),
+  __ASSRT_API_KEY__: JSON.stringify(''),
+  __OPENSUBTITLES_API_KEY__: JSON.stringify(''),
   __SERVICE_ID__: JSON.stringify(service.id),
   __ENABLE_PSEUDO_LOCALE__: 'false',
+  __PLATFORM__: JSON.stringify('webos'),
 };
 await mkdir('test-output/benchmarks', { recursive: true });
 await esbuild.build({

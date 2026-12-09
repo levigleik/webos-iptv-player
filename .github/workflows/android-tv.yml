@@ -1,0 +1,43 @@
+name: Android TV CI
+
+on:
+  push:
+    paths:
+      - 'android-tv/**'
+      - 'src/i18n/**'
+      - '.github/workflows/android-tv.yml'
+  pull_request:
+    paths:
+      - 'android-tv/**'
+      - 'src/i18n/**'
+      - '.github/workflows/android-tv.yml'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-tv
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit & D-pad focus UI tests
+        run: ./gradlew :core:model:test :core:parsers:test :core:domain:test testDebugUnitTest
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug
+
+      - name: Build Minified Release APKs (ABI splits + universal)
+        run: ./gradlew :app:assembleRelease -PsplitAbis=true

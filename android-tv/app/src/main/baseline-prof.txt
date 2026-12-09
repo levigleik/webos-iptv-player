@@ -1,0 +1,21 @@
+# Baseline Profile for Android TV cold start, Compose TV rendering, Room/FTS, and Media3 ExoPlayer.
+HSPLcom/lennylxx/iptv/tv/IptvApplication;-><init>()V
+HSPLcom/lennylxx/iptv/tv/IptvApplication;->onCreate()V
+HSPLcom/lennylxx/iptv/tv/IptvApplication;->newImageLoader(Landroid/content/Context;)Lcoil3/ImageLoader;
+HSPLcom/lennylxx/iptv/tv/MainActivity;-><init>()V
+HSPLcom/lennylxx/iptv/tv/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/lennylxx/iptv/tv/AppViewModel;-><init>(**)**
+PLcom/lennylxx/iptv/tv/core/designsystem/theme/ThemeKt;->**(**)**
+PLcom/lennylxx/iptv/tv/core/designsystem/components/TvComponentsKt;->**(**)**
+PLcom/lennylxx/iptv/tv/feature/live/LiveScreenKt;->**(**)**
+PLcom/lennylxx/iptv/tv/feature/player/PlayerScreenKt;->**(**)**
+PLcom/lennylxx/iptv/tv/feature/home/HomeScreenKt;->**(**)**
+PLcom/lennylxx/iptv/tv/feature/epg/EpgScreenKt;->**(**)**
+PLcom/lennylxx/iptv/tv/feature/navigation/HiddenSideDrawerKt;->**(**)**
+PLcom/lennylxx/iptv/tv/core/player/SharedPlayerSession;->**(**)**
+PLcom/lennylxx/iptv/tv/core/database/IptvDataRepository;->**(**)**
+PLcom/lennylxx/iptv/tv/core/database/prefs/PreferencesStore;->**(**)**
+PLcom/lennylxx/iptv/tv/core/parsers/M3uParser;->**(**)**
+PLcom/lennylxx/iptv/tv/core/parsers/XmltvParser;->**(**)**
+PLandroidx/media3/exoplayer/ExoPlayerImpl;->**(**)**
+PLandroidx/room/RoomDatabase;->**(**)**

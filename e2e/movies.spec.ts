@@ -737,7 +737,7 @@ test('VOD Back hides a paused OSD, so Yellow reaches the menu, then leaves', asy
   await expect(page.locator('#view-movies')).toBeVisible();
 });
 
-test('a VOD sidecar subtitle creates its application track when selected', async ({ page }) => {
+test('a VOD sidecar subtitle loads and keeps its offset after confirming sync', async ({ page }) => {
   await seedMovies(page, { subtitles: true });
   await routeLiveManifest(page);
   // Keep VOD alive so the neutered <video> doesn't eject before we probe tracks.
@@ -781,6 +781,27 @@ test('a VOD sidecar subtitle creates its application track when selected', async
       ? { count: t.cues.length, label: t.label }
       : null;
   })).toEqual({ count: 2, label: 'Track 1' });
+
+  const openSync = async () => {
+    await menu.locator('[data-menu-action="__subs_open__"]').click();
+    await menu.locator('[data-menu-action="__subs_offset__"]').click();
+  };
+  await openSync();
+  const overlay = page.locator('#subtitle-offset');
+  const adjuster = overlay.locator('[data-offset-adjust]');
+  const value = overlay.locator('.subs-offset-value');
+  await page.keyboard.press('ArrowRight');
+  await expect(adjuster).toHaveClass(/focused/);
+  await expect(value).toHaveText('+0.25 s');
+  await page.keyboard.press('ArrowDown');
+  await expect(overlay.locator('[data-offset-ok]')).toHaveClass(/focused/);
+  await page.keyboard.press('Enter');
+  await expect(overlay).toBeHidden();
+
+  await page.mouse.move(1800, 540);
+  await page.mouse.move(1900, 540);
+  await openSync();
+  await expect(value).toHaveText('+0.25 s');
 });
 
 test('a VOD ASS sidecar renders through the assjs overlay when selected', async ({ page }) => {

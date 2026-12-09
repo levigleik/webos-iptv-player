@@ -799,6 +799,16 @@ async function remote(page, keyCode) {
     new KeyboardEvent('keydown', { keyCode: kc, bubbles: true })), keyCode);
 }
 
+// RED asks first when the menu hides the Guide; confirm that prompt if it shows.
+async function openGuide(page) {
+  await remote(page, KEY.RED);
+  await page.waitForTimeout(400);
+  if (!(await page.locator('#view-epg').isVisible())) {
+    await remote(page, 37); // LEFT → "Open Guide" (Cancel has the focus)
+    await remote(page, 13);
+  }
+}
+
 const clearToasts = (page) =>
   page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
 
@@ -873,10 +883,10 @@ async function shoot(page, name) {
 
 async function openPlayerMenuWhenReady(page, selector) {
   for (let attempt = 0; attempt < 20; attempt++) {
-    await page.keyboard.press('ArrowRight');
+    await remote(page, KEY.YELLOW); // Yellow toggles the player menu
     await page.locator('#player-menu.visible').waitFor({ state: 'visible' });
     if (await page.locator(selector).count()) return;
-    await page.keyboard.press('ArrowLeft');
+    await remote(page, KEY.YELLOW);
     await page.locator('#player-menu.visible').waitFor({ state: 'hidden' });
     await page.waitForTimeout(100);
   }
@@ -885,7 +895,9 @@ async function openPlayerMenuWhenReady(page, selector) {
 
 async function gotoChannels(page, base, { health = false } = {}) {
   await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
-  await page.locator('#view-channels').waitFor({ state: 'visible' });
+  // An Xtream account cold-starts on Home instead of Live.
+  await page.locator('#view-channels:not(.hidden), #view-home:not(.hidden)').first().waitFor({ state: 'visible' });
+  if (!(await page.locator('#view-channels').isVisible())) return;
   await page.locator('.channel-main .channel-now').first().waitFor({ state: 'visible', timeout: 20_000 });
   await page.locator('.group-icon .group-logo').first().waitFor({ state: 'visible' });
   if (health) {
@@ -988,7 +1000,7 @@ try {
   {
     const { context, page } = await newPage({ catchup: true });
     await gotoChannels(page, base);
-    await remote(page, KEY.RED); // open EPG
+    await openGuide(page); // open EPG
     await page.locator('#view-epg').waitFor({ state: 'visible' });
     await page.locator('.live-badge').first().waitFor({ state: 'visible', timeout: 10_000 });
     await page.locator('.epg-catchup-badge').first().waitFor({ state: 'visible', timeout: 10_000 });
@@ -1007,7 +1019,7 @@ try {
   {
     const { context, page } = await newPage({ catchup: true });
     await gotoChannels(page, base);
-    await remote(page, KEY.RED); // open EPG
+    await openGuide(page); // open EPG
     await page.locator('#view-epg').waitFor({ state: 'visible' });
     await page.locator('.epg-catchup-badge').first().waitFor({ state: 'visible', timeout: 10_000 });
     await remote(page, 39); // RIGHT → focus the programmes column
@@ -1368,15 +1380,15 @@ try {
     await gotoChannels(page, base);
     await enterTab(page, 'movies');
     // The first Continue-Watching tile — guaranteed visible; its detail has a Play button.
-    const movieTile = page.locator('#view-movies .catalog-tile[data-item-id="100"]').first();
+    const movieTile = page.locator('#view-home .catalog-tile[data-item-id="100"]').first();
     await movieTile.waitFor({ state: 'visible', timeout: 15_000 });
     await page.waitForTimeout(600);
     await movieTile.evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
     await page.keyboard.press('Enter'); // open detail
-    await page.locator('#view-movies .movies-detail .detail-plot').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.locator('.movies-detail .detail-plot').waitFor({ state: 'visible', timeout: 15_000 });
     await page.waitForTimeout(600); // let get_vod_info settle (populates searchMeta)
     // Play the movie → enter the VOD player.
-    const play = page.locator('#view-movies .movies-detail [data-action="play"]').first();
+    const play = page.locator('.movies-detail [data-action="play"]').first();
     await play.evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
     await page.keyboard.press('Enter');
     await page.locator('#view-player').waitFor({ state: 'visible' });
@@ -1400,7 +1412,7 @@ try {
     // Open the VOD menu (pointer to the right edge), then select Subtitles →
     // "Search online…" by dispatching real clicks (no mouse move, so the pointer
     // handler doesn't dismiss the menu).
-    await page.mouse.move(1900, 540);
+    await remote(page, KEY.YELLOW);
     await page.locator('#player-menu.visible').waitFor({ state: 'visible' });
     await page.locator('#player-menu .menu-item[data-menu-action="__subs_open__"]').dispatchEvent('click');
     await page.locator('#player-menu .menu-item[data-menu-action="__subs_search__"]').waitFor({ state: 'visible' });
@@ -1432,17 +1444,20 @@ try {
     });
     await gotoChannels(page, base);
     await enterTab(page, 'movies');
-    await page.locator('#view-movies .catalog-browse').waitFor({ state: 'visible' });
-    await page.locator('#view-movies .catalog-tile').first().waitFor({ state: 'visible', timeout: 15_000 });
+    await page.locator('.catalog-browse').waitFor({ state: 'visible' });
+    await page.locator('#view-home .catalog-tile').first().waitFor({ state: 'visible', timeout: 15_000 });
     await page.waitForTimeout(800); // let the poster SVGs paint
     // Open the account-switcher dropdown via a coordinate mouseup (Magic Remote OK
     // fires no click); its circular avatar sits at the right end of the tab bar.
+    // The avatar lives in the hidden section menu now, so skip it when it is off screen.
     const avatar = page.locator('.account-avatar');
-    const box = await avatar.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.up();
-    await page.locator('.account-menu').waitFor({ state: 'visible' });
+    if (await avatar.isVisible()) {
+      const box = await avatar.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      await page.locator('.account-menu').waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {});
+    }
     // Drop UA focus so no button focus ring shows in the shot.
     await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
     await clearToasts(page);
@@ -1457,12 +1472,12 @@ try {
     const { context, page } = await newPage({ xtream: true });
     await gotoChannels(page, base);
     await enterTab(page, 'movies');
-    const movieTile = page.locator('#view-movies .catalog-tile[data-item-id="100"]').first();
+    const movieTile = page.locator('#view-home .catalog-tile[data-item-id="100"]').first();
     await movieTile.waitFor({ state: 'visible', timeout: 15_000 });
     await page.waitForTimeout(600); // let the section's async catalog load settle before opening detail
     await movieTile.evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
     await page.keyboard.press('Enter'); // open the focused movie's detail
-    await page.locator('#view-movies .movies-detail .detail-plot').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.locator('.movies-detail .detail-plot').waitFor({ state: 'visible', timeout: 15_000 });
     await page.waitForTimeout(600);
     await clearToasts(page);
     await shoot(page, 'movie-detail.png');
@@ -1476,14 +1491,16 @@ try {
     const { context, page } = await newPage({ xtream: true });
     await gotoChannels(page, base);
     await enterTab(page, 'series');
+    // Home hosts Movies and Series as tabs; switch to the Series one.
+    await page.locator('[data-home-kind-tab="series"]').click();
     // The first focusable is a Continue-Watching tile (resumes an episode directly),
     // so target a real series poster to open its season/episode detail.
-    const seriesTile = page.locator('#view-series .catalog-tile[data-item-id]').first();
+    const seriesTile = page.locator('#view-home [data-rail-key^="series:"] .catalog-tile[data-item-id]').first();
     await seriesTile.waitFor({ state: 'visible', timeout: 15_000 });
     await page.waitForTimeout(600); // let the section's async catalog load settle
     await seriesTile.evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
     await page.keyboard.press('Enter'); // open the focused series' detail
-    await page.locator('#view-series .series-detail .episode-row').first().waitFor({ state: 'visible', timeout: 15_000 });
+    await page.locator('.series-detail .episode-row').first().waitFor({ state: 'visible', timeout: 15_000 });
     await page.waitForTimeout(600);
     await clearToasts(page);
     await shoot(page, 'series-detail.png');
@@ -1501,7 +1518,7 @@ try {
       localStorage.setItem('iptv_search_history', JSON.stringify(history));
     }, ['Golden Harbor', 'Skyline', 'Morning Brief']);
     await gotoChannels(page, base);
-    await enterTab(page, 'search');
+    await remote(page, KEY.GREEN); // Green opens Search from Home
     await page.locator('.tab-bar-search-input').waitFor({ state: 'visible' });
     await page.locator('.search-history-panel').waitFor({ state: 'visible', timeout: 10_000 });
     await page.keyboard.press('ArrowDown');

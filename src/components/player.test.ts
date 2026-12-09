@@ -69,6 +69,7 @@ import { t } from '../i18n';
 import { showToast } from './toast';
 import { probeMedia } from '../services/media-probe';
 import { CONFIG } from '../config';
+import { platform } from '../platform';
 import { KeyHandler } from '../navigation/key-handler';
 import { channelKey } from '../utils/channel';
 import { ParentalControlService } from '../services/parental-control';
@@ -236,9 +237,18 @@ let onHealthChanged: Mock<NonNullable<ConstructorParameters<typeof Player>[4]>>;
 // The desktop path probes the stream's Content-Type before routing; stub it so
 // tests stay offline and deterministic (HLS → hls.js fallback sets video.src).
 const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+const visibilityListeners: Array<[string, EventListenerOrEventListenerObject]> = [];
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // Each Player registers document listeners that would outlive its test.
+  const addDocumentListener = document.addEventListener.bind(document);
+  vi.spyOn(document, 'addEventListener').mockImplementation((type, listener, options) => {
+    if (type === 'visibilitychange' || type === 'webkitvisibilitychange') {
+      visibilityListeners.push([type, listener]);
+    }
+    addDocumentListener(type, listener, options);
+  });
   vi.stubGlobal('fetch', vi.fn(async () => ({
     headers: { get: () => 'application/vnd.apple.mpegurl' },
     body: { cancel: async () => {} },
@@ -270,6 +280,9 @@ beforeEach(() => {
   player.init(video);
 });
 afterEach(() => {
+  for (const [type, listener] of visibilityListeners) document.removeEventListener(type, listener);
+  visibilityListeners.length = 0;
+  vi.restoreAllMocks();
   Focus.uninstall();
   setInputMode('pointer');
   vi.useRealTimers();
@@ -642,6 +655,24 @@ describe('Player catch-up pause/play', () => {
     player.handleAction('pause');
     expect(video.paused).toBe(true);
     player.handleAction('play');
+    expect(video.paused).toBe(false);
+  });
+
+  it('keeps the screen saver off only while a video plays', () => {
+    const saver = vi.spyOn(platform.system, 'setScreenSaverAllowed');
+    video.dispatchEvent(new Event('playing'));
+    expect(saver).toHaveBeenLastCalledWith(false);
+    video.dispatchEvent(new Event('pause'));
+    expect(saver).toHaveBeenLastCalledWith(true);
+    video.dispatchEvent(new Event('playing'));
+    player.stop();
+    expect(saver).toHaveBeenLastCalledWith(true);
+  });
+
+  it('the play-pause remote key flips playback each press', () => {
+    player.handleAction('play_pause');
+    expect(video.paused).toBe(true);
+    player.handleAction('play_pause');
     expect(video.paused).toBe(false);
   });
 
@@ -2601,7 +2632,8 @@ describe('Player VOD mode', () => {
     warn.mockRestore();
   });
 
-  it('does not offer playback speed for HLS or DASH VOD', () => {
+  it('does not offer playback speed for HLS or DASH VOD on the native pipeline', () => {
+    vi.spyOn(platform.capabilities, 'nativeStreaming', 'get').mockReturnValue(true);
     player.init(fakeVideo(3600));
     player.playVod(req({ url: 'http://host:8080/movie/u/p/10.m3u8' }));
     expect(player.getPlaybackRateState().available).toBe(false);
@@ -2614,6 +2646,20 @@ describe('Player VOD mode', () => {
 
     player.playVod(req({ url: 'http://host:8080/movie/u/p/10?output_format=mpd' }));
     expect(player.getPlaybackRateState().available).toBe(false);
+  });
+
+  it.each([
+    'http://host:8080/movie/u/p/10.m3u8',
+    'http://host:8080/movie/u/p/10.mpd?t=1',
+  ])('offers and applies playback speed for VOD %s on the MSE path', async (url) => {
+    vi.spyOn(platform.capabilities, 'nativeStreaming', 'get').mockReturnValue(false);
+    const video = fakeVideo(3600);
+    player.init(video);
+    player.playVod(req({ url }));
+
+    expect(player.getPlaybackRateState()).toEqual({ available: true, rate: 1 });
+    await expect(player.setPlaybackRate(1.5)).resolves.toBe(true);
+    expect(video.playbackRate).toBe(1.5);
   });
 
   it('resets playback speed when starting another VOD item', async () => {

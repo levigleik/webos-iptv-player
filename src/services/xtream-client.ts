@@ -1,3 +1,4 @@
+import { providerScore } from '../utils/catalog-sort';
 import { FetchTextError, fetchLimitedText } from '../utils/fetch-helper';
 import { repairGenres } from '../utils/lost-accents';
 import { xtreamPlayerApi, type XtreamCredentials } from '../utils/xtream-url';
@@ -517,13 +518,23 @@ async function joinCatalogStream(
   return { response, stream: joined };
 }
 
+function originalTitleMetadata(item: Record<string, unknown>): { originalTitle?: string } {
+  const name = firstNonEmptyString(item.o_name, item.original_title, item.original_name);
+  return name ? { originalTitle: name } : {};
+}
+
+function ratingMetadata(item: Record<string, unknown>): { originalTitle?: string; rating?: string } {
+  const rating = providerScore(item.rating, item.rating_5based);
+  return { ...originalTitleMetadata(item), ...(rating ? { rating } : {}) };
+}
+
 export function vodItemFrom(s: Record<string, unknown>, accountId: string): VodItem {
   return {
     accountId,
     streamId: toStr(s.stream_id),
     name: toStr(s.name),
     poster: toStr(s.stream_icon),
-    rating: toStr(s.rating),
+    rating: providerScore(s.rating, s.rating_5based),
     categoryId: toStr(s.category_id),
     containerExtension: toStr(s.container_extension),
     ...catalogSortMetadata(s),
@@ -538,7 +549,7 @@ export function seriesItemFrom(s: Record<string, unknown>, accountId: string): S
     seriesId: toStr(s.series_id),
     name: toStr(s.name),
     poster: toStr(s.cover),
-    rating: toStr(s.rating),
+    rating: providerScore(s.rating, s.rating_5based),
     categoryId: toStr(s.category_id),
     ...catalogSortMetadata(s, true),
     ...listGenre(s),
@@ -829,6 +840,7 @@ export function createXtreamClient(creds: XtreamCredentials, accountId = '') {
       return {
         plot: toStr(i.plot),
         cast: toStr(i.cast),
+        ...ratingMetadata(i),
         director: toStr(i.director),
         genre: repairGenres(toStr(i.genre)),
         releaseDate: toStr(i.releasedate ?? i.release_date),
@@ -937,6 +949,7 @@ export function createXtreamClient(creds: XtreamCredentials, accountId = '') {
       return {
         plot: toStr(info.plot),
         cast: toStr(info.cast),
+        ...originalTitleMetadata(info),
         director: toStr(info.director),
         genre: repairGenres(toStr(info.genre)),
         releaseDate,
@@ -946,7 +959,7 @@ export function createXtreamClient(creds: XtreamCredentials, accountId = '') {
         ),
         poster: firstNonEmptyString(info.cover, info.movie_image, info.cover_big),
         backdrop: firstBackdrop(info.backdrop_path),
-        rating: firstNonEmptyString(info.rating, info.rating_5based),
+        rating: providerScore(info.rating, info.rating_5based),
         imdbId: firstNonEmptyString(info.imdb_id, info.imdb).replace(/^tt/i, ''),
         tmdbId: positiveTmdbId(info.tmdb_id, info.tmdb),
         year: yearMatch ? Number(yearMatch[0]) : 0,

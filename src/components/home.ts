@@ -1,3 +1,4 @@
+import { catalogRatingBadge } from './catalog-rating-badge';
 import { cssUrlValue } from '../utils/css-url';
 import { setHeroBackground } from '../utils/hero-transition';
 import type { Action, PlaylistEntry, ResumeEntry, SeriesItem, VodItem } from '../types';
@@ -36,6 +37,7 @@ type HomeKind = 'vod' | 'series';
 type RailState = 'pending' | 'loading' | 'loaded' | 'failed';
 
 interface HomeTile {
+  item: VodItem | SeriesItem;
   id: string;
   categoryId: string;
   name: string;
@@ -302,6 +304,7 @@ export class Home {
 
   private movieTile(account: PlaylistEntry, vod: VodItem): HomeTile {
     return {
+      item: vod,
       id: vod.streamId, categoryId: vod.categoryId, name: vod.name, poster: vod.poster,
       open: () => this.handlers.onOpenMovie(account, vod),
     };
@@ -309,6 +312,7 @@ export class Home {
 
   private seriesTile(account: PlaylistEntry, series: SeriesItem): HomeTile {
     return {
+      item: series,
       id: series.seriesId, categoryId: series.categoryId, name: series.name, poster: series.poster,
       open: () => this.handlers.onOpenSeries(account, series),
     };
@@ -484,7 +488,7 @@ export class Home {
       <div class="catalog-tile" data-focusable data-key="${rail.key}|${tile.id}" data-item-id="${tile.id}">
         <div class="catalog-poster-wrap">${tile.poster
           ? html`<img class="catalog-poster" src="${tile.poster}" alt="" loading="lazy" onerror="this.style.display='none'">`
-          : html`<div class="catalog-poster catalog-poster-empty">${tile.name.charAt(0)}</div>`}${raw(badge)}${progress
+          : html`<div class="catalog-poster catalog-poster-empty">${tile.name.charAt(0)}</div>`}${raw(badge)}${catalogRatingBadge(tile.item)}${progress
           ? html`<div class="catalog-progress"><div class="catalog-progress-fill" style="width:${progress}%"></div></div>`
           : ''}</div>
         <div class="catalog-tile-name">${tile.name}</div>

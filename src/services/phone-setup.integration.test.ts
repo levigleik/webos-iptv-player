@@ -98,6 +98,7 @@ describe('phone setup synchronization', () => {
     ]);
     expect(StorageService.getOnlineSubtitleConfig()).toEqual({
       preferredLanguage: '',
+      onlyPreferredLanguage: false,
       subdl: { apiKey: 'k1' },
       assrt: { apiKey: '' },
       opensubtitles: {

@@ -1,3 +1,5 @@
+import { loadCatalogRating } from '../services/catalog-ratings';
+import { catalogRatingBadge } from './catalog-rating-badge';
 import type { Action, PlaylistEntry, SeriesCategory, SeriesItem, SeriesInfo, Episode, ResumeEntry, ResumeKind, SearchMeta, VodPlayback, VodQueueItem, WatchlistEntry } from '../types';
 import { html, raw, Safe } from '../utils/dom';
 import { morph } from '../utils/morph';
@@ -348,6 +350,13 @@ export class Series extends CatalogView<SeriesCategory, SeriesItem> {
       this.selectedSeason = resumedSeason ?? this.currentInfo?.seasons[0] ?? 0;
       this.refreshMarks();
       this.renderDetail();
+      const ratingInfo = this.currentInfo;
+      void loadCatalogRating(series, ratingInfo).then(({ overview, rated }) => {
+        if (this.mode === 'detail' && this.currentSeries === series && !signal.aborted) {
+          if (overview && ratingInfo && this.currentInfo === ratingInfo) this.currentInfo = { ...ratingInfo, plot: overview };
+          if (overview || rated) this.renderDetail();
+        } else if (rated) this.refreshLocks();
+      });
       const info = this.currentInfo;
       if (info && lostAccents(info.plot) && info.tmdbId) {
         void this.repairPlot(series, info, signal);
@@ -535,7 +544,7 @@ export class Series extends CatalogView<SeriesCategory, SeriesItem> {
     return html`
       <div class="catalog-tile catalog-tile-stack" ${raw(managing ? '' : 'data-focusable')} data-key="${key}"
            data-item-id="${series.seriesId}" data-category-id="${series.categoryId}">
-        <div class="catalog-poster-wrap">${this.posterCell(series.name, series.poster)}${
+        <div class="catalog-poster-wrap">${this.posterCell(series.name, series.poster)}${catalogRatingBadge(series)}${
           this.itemLockBadge(series.categoryId, series.seriesId)}${
           this.progressBar(r.position, r.duration)}${this.removeMark(managing, key)}</div>
         <div class="catalog-tile-name">${series.name}</div>
@@ -588,7 +597,8 @@ export class Series extends CatalogView<SeriesCategory, SeriesItem> {
       ? t('catalog.minutes', { count: info.episodeRunTimeMins })
       : '';
     const genre = info?.genre ? repairGenres(info.genre) : '';
-    const meta = [year, mins, genre, info?.rating || series.rating]
+    const rating = catalogRatingBadge(series, info?.rating);
+    const meta = [year, mins, genre]
       .filter((value) => !!value);
     if (episodes !== this.episodeSource) {
       this.episodeSource = episodes;
@@ -624,7 +634,7 @@ export class Series extends CatalogView<SeriesCategory, SeriesItem> {
         <div class="series-detail-head">
           <div class="detail-body">
             <h1 class="detail-title">${series.name}</h1>
-            ${meta.length ? html`<div class="detail-meta">${meta.join('  ·  ')}</div>` : ''}
+            ${meta.length || rating ? html`<div class="detail-meta">${meta.join('  ·  ')}${rating}</div>` : ''}
             ${info?.plot ? html`<p class="detail-plot">${info.plot}</p>` : ''}
             ${this.detailCredits(info?.cast ?? '', info?.director ?? '')}
             <div class="detail-actions">

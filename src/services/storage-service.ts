@@ -1558,10 +1558,10 @@ export const StorageService = {
     return {
       preferredLanguage: s.preferredLanguage ?? '',
       onlyPreferredLanguage: s.onlyPreferredLanguage === true,
-      subdl: { apiKey: s.subdl?.apiKey ?? '' },
-      assrt: { apiKey: s.assrt?.apiKey ?? '' },
+      subdl: { apiKey: s.subdl?.apiKey ?? __SUBDL_API_KEY__ },
+      assrt: { apiKey: s.assrt?.apiKey ?? __ASSRT_API_KEY__ },
       opensubtitles: {
-        apiKey: s.opensubtitles?.apiKey ?? '',
+        apiKey: s.opensubtitles?.apiKey ?? __OPENSUBTITLES_API_KEY__,
         username: s.opensubtitles?.username ?? '',
         password: s.opensubtitles?.password ?? '',
         token: s.opensubtitles?.token ?? '',
@@ -1570,7 +1570,18 @@ export const StorageService = {
     };
   },
   setOnlineSubtitleConfig(cfg: OnlineSubtitleConfig): boolean {
-    return set('online_subtitles', cfg);
+    const saved = get<Partial<OnlineSubtitleConfig>>('online_subtitles', {});
+    const override = (key: string, previous: string | undefined, buildDefault: string): string | undefined =>
+      previous === undefined && key === buildDefault ? undefined : key;
+    return set('online_subtitles', {
+      ...cfg,
+      subdl: { apiKey: override(cfg.subdl.apiKey, saved.subdl?.apiKey, __SUBDL_API_KEY__) },
+      assrt: { apiKey: override(cfg.assrt.apiKey, saved.assrt?.apiKey, __ASSRT_API_KEY__) },
+      opensubtitles: {
+        ...cfg.opensubtitles,
+        apiKey: override(cfg.opensubtitles.apiKey, saved.opensubtitles?.apiKey, __OPENSUBTITLES_API_KEY__),
+      },
+    });
   },
 
   // A TMDB v3 API key or v4 read access token for "More like this".

@@ -5,6 +5,10 @@ with esbuild and packaged as a webOS `.ipk`. A separate bundled webOS JS
 service (`bundled-service/`) provides LAN M3U uploads over Luna + HTTP. App
 id `com.lennylxx.iptv`; targets webOS 4+ (Chromium 53).
 
+A Samsung Tizen port is planned, not yet implemented. Its plan, task
+board, and multi-agent protocol are in `docs/tizen/README.md`. Read it
+before taking any Tizen task.
+
 ## Skills
 
 Procedural workflows live in `.agents/skills/` (open Agent Skills format;
@@ -18,6 +22,7 @@ Procedural workflows live in `.agents/skills/` (open Agent Skills format;
 | `ui-copy` | Adding or changing any user-visible string, naming a feature, or translating. |
 | `legacy-engine` | Adding browser APIs/polyfills, editing CSS layout or `css/legacy-*.css`, writing or debugging E2E tests. |
 | `webos-device` | Installing on a TV, or debugging what only reproduces on device. |
+| `tizen-device` | Building, installing, or testing the Samsung Tizen port on the emulator or a Samsung TV. |
 | `user-choice` | Asking the user to pick, approve, or confirm anything. |
 
 ## Key rules
@@ -85,6 +90,8 @@ npm run screenshots            # regenerate README screenshots
 npm run service:smoke          # bundled service on real Node.js 0.12.2
 npm run service:smoke:matrix   # webOS 4-26 Node runtime matrix
 ./build.sh [--install [device]]  # package the IPK (see webos-device)
+npm run build:tizen            # typecheck + Tizen bundle into dist-tizen/
+./build-tizen.sh [--install [target]]  # sign and package the WGT (docs/tizen)
 ```
 
 Run a single test by file or name:
@@ -105,6 +112,8 @@ compat gate; `vitest run`) in parallel with Playwright E2E split across
 four `e2e` shards; once both pass, `package` runs the esbuild bundle,
 `service:smoke:matrix`, and packages the IPK. Pushes/PRs to `main`
 build; tagged `v*` pushes publish a GitHub release with the `.ipk`.
+A parallel `package-tizen` job bundles `dist-tizen/` and uploads it as an
+unsigned zip (CI has no Samsung certificate), attached to the release too.
 
 ## Versioning
 
@@ -182,9 +191,11 @@ build constant; `scripts/sync-version.mjs` runs on `npm version`.
 
 ## Conventions
 
-- **Build-time constants** `__APP_VERSION__`, `__APP_ID__`, `__SERVICE_ID__`
-  are injected via esbuild `define`. Keep all three in lockstep across
-  `esbuild.config.mjs`, `vitest.config.ts`, and `src/globals.d.ts`.
+- **Build-time constants** `__APP_VERSION__`, `__APP_ID__`, `__SERVICE_ID__`,
+  and `__PLATFORM__` (`webos` or `tizen`) are injected via esbuild
+  `define`. Keep them in lockstep across `esbuild.config.mjs`,
+  `vitest.config.ts`, `src/globals.d.ts`, and
+  `benchmarks/build-parser-bundle.mjs`.
 - **XSS safety.** Channel names, program titles, group titles, and logo URLs
   come from untrusted M3U/XMLTV. Always interpolate them through `html`
   (auto-escapes); wrap only genuinely trusted markup in `raw(...)`. E2E tests

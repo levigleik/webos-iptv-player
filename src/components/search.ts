@@ -1,3 +1,4 @@
+import { catalogRatingBadge } from './catalog-rating-badge';
 import type { Action, Channel, PlaylistEntry, SearchScope, VodItem, SeriesItem } from '../types';
 import { SpatialNav, isFocusMove } from '../navigation/spatial-nav';
 import { Focus, type FocusScope } from '../navigation/focus-scope';
@@ -1068,7 +1069,7 @@ export class Search {
     return html`
       <div class="catalog-tile" data-focusable data-key="v:${v.streamId}" data-stream-id="${v.streamId}">
         <div class="catalog-poster-wrap">${this.posterCell(v.name, v.poster)}${
-          raw(vodLockBadge(v))}</div>
+          raw(vodLockBadge(v))}${catalogRatingBadge(v)}</div>
         <div class="catalog-tile-name">${v.name}</div>
       </div>
     `;
@@ -1078,7 +1079,7 @@ export class Search {
     return html`
       <div class="catalog-tile" data-focusable data-key="s:${s.seriesId}" data-series-id="${s.seriesId}">
         <div class="catalog-poster-wrap">${this.posterCell(s.name, s.poster)}${
-          raw(seriesLockBadge(s))}</div>
+          raw(seriesLockBadge(s))}${catalogRatingBadge(s)}</div>
         <div class="catalog-tile-name">${s.name}</div>
       </div>
     `;

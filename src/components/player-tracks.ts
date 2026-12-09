@@ -47,7 +47,7 @@ import {
 } from '../utils/subtitle-tracks';
 import { legacyPlaybackPreferenceKey, playbackPreferenceKey } from '../utils/channel';
 import { createLogger } from '../utils/logger';
-import { isWebOS } from '../utils/platform';
+import { platform } from '../platform';
 import { $ } from '../utils/dom';
 import { t } from '../i18n';
 import { showToast } from './toast';
@@ -736,7 +736,7 @@ export class PlayerTracks {
   // In-band CC is offered only on webOS (setSubtitleEnable is a Luna verb),
   // native or Luna playback, and only when the master advertises CLOSED-CAPTIONS.
   private ccAvailable(): boolean {
-    return isWebOS() && this.manifestClosedCaptions.length > 0;
+    return platform.capabilities.nativeMediaService && this.manifestClosedCaptions.length > 0;
   }
 
   /** Switch the active subtitle (index -1 = off, -2 = in-band CC) and remember it
@@ -779,7 +779,7 @@ export class PlayerTracks {
   // (the element's is the placeholder's). selectTrack is deliberately avoided:
   // it decode-freezes the video, so this is enable/disable only.
   private setNativeCC(enable: boolean): void {
-    if (!isWebOS()) return;
+    if (!platform.capabilities.nativeMediaService) return;
     const luna = this.pipeline.isLunaActive();
     const mediaId = luna
       ? this.pipeline.lunaMediaId()

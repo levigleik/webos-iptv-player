@@ -1,3 +1,5 @@
+import { loadCatalogRating } from '../services/catalog-ratings';
+import { catalogRatingBadge } from './catalog-rating-badge';
 import type { Action, PlaylistEntry, VodCategory, VodItem, VodInfo, ResumeEntry, ResumeKind, WatchlistEntry, VodQueueItem } from '../types';
 import { Focus } from '../navigation/focus-scope';
 import { InputMode } from '../navigation/input-mode';
@@ -182,7 +184,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
       <div class="catalog-tile" ${raw(managing ? '' : 'data-focusable')} data-key="w:${vod.streamId}"
            data-item-id="${vod.streamId}" data-category-id="${vod.categoryId}"
            data-watchlist-item="${vod.streamId}">
-        <div class="catalog-poster-wrap">${this.posterCell(vod.name, vod.poster)}${
+        <div class="catalog-poster-wrap">${this.posterCell(vod.name, vod.poster)}${catalogRatingBadge(vod)}${
           this.itemLockBadge(vod.categoryId, vod.streamId)}${this.watchedBadge(vod.streamId)}${
           this.removeMark(managing, `w:${vod.streamId}`)}</div>
         <div class="catalog-tile-name">${vod.name}</div>
@@ -397,6 +399,12 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
     const tmdbId = this.validTmdbId(info?.tmdbId) || this.validTmdbId(vod.tmdbId);
     if (!signal.aborted && this.mode === 'detail' && this.currentVod === vod) {
       this.renderDetail();
+      void loadCatalogRating(vod, info).then(({ overview, rated }) => {
+        if (this.mode === 'detail' && this.currentVod === vod && !signal.aborted) {
+          if (overview && info && this.currentInfo === info) this.currentInfo = { ...info, plot: overview };
+          if (overview || rated) this.renderDetail();
+        } else if (rated) this.refreshLocks();
+      });
       if (info && lostAccents(info.plot) && tmdbId) {
         void this.repairPlot(vod, info, tmdbId, signal);
       }
@@ -491,7 +499,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
   private relatedTile(vod: VodItem): Safe {
     return html`
       <div class="catalog-tile" data-focusable data-key="rel:${vod.streamId}" data-related-item="${vod.streamId}">
-        <div class="catalog-poster-wrap">${this.posterCell(vod.name, vod.poster)}${
+        <div class="catalog-poster-wrap">${this.posterCell(vod.name, vod.poster)}${catalogRatingBadge(vod)}${
           this.itemLockBadge(vod.categoryId, vod.streamId)}${this.watchedBadge(vod.streamId)}</div>
         <div class="catalog-tile-name">${vod.name}</div>
       </div>
@@ -696,7 +704,8 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
       ? t('catalog.minutes', { count: Math.floor(info.durationSecs / 60) })
       : '';
     const genre = info?.genre ? repairGenres(info.genre) : '';
-    const meta = [year, mins, genre, vod.rating].filter((s) => !!s);
+    const rating = catalogRatingBadge(vod, info?.rating);
+    const meta = [year, mins, genre].filter((s) => !!s);
     const watchlisted = this.watchlistedCopies(a.id, vod.streamId).length > 0;
     const watched = this.isWatched(vod.streamId);
     const hidden = this.isHidden(vod.streamId);
@@ -706,7 +715,7 @@ export class Movies extends CatalogView<VodCategory, VodItem> {
         ${this.detailHero(info?.backdrop ?? '', poster)}
         <div class="detail-body">
           <h1 class="detail-title">${vod.name}</h1>
-          ${meta.length ? html`<div class="detail-meta">${meta.join('  ·  ')}</div>` : ''}
+          ${meta.length || rating ? html`<div class="detail-meta">${meta.join('  ·  ')}${rating}</div>` : ''}
           ${info?.plot ? html`<p class="detail-plot">${info.plot}</p>` : ''}
           ${this.detailCredits(this.cast.length || this.castLoading ? '' : (info?.cast ?? ''), info?.director ?? '')}
           <div class="detail-actions">

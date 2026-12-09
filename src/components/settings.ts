@@ -1,8 +1,10 @@
+import { getOmdbApiKey, setOmdbApiKey } from '../services/catalog-ratings';
 import type { Action, ChannelCycleMode, EpgSource, ManualEpgSource, NavDirection, PlaylistEntry, TzMode, XtreamLiveCategoryFilter, XtreamLiveCategorySnapshot } from '../types';
 import { $, $$, html, raw, type Safe } from '../utils/dom';
 import { morph } from '../utils/morph';
 import { SpatialNav, isFocusMove } from '../navigation/spatial-nav';
 import { Focus, type FocusScope, type Via } from '../navigation/focus-scope';
+import { isBackKey } from '../navigation/keys';
 import {
   NUMBER_ENTRY_OSD_TIMEOUT_MS_OPTIONS,
   LIVE_RECONNECT_ATTEMPT_OPTIONS,
@@ -35,6 +37,7 @@ import { genPlaylistId, isSourceEnabled } from '../utils/playlist';
 import { channelKey, legacyChannelKey } from '../utils/channel';
 import { formatEpgOffset } from '../utils/epg-offset';
 import { CONFIG } from '../config';
+import { platform } from '../platform';
 import { THEMES, OVERLAY_STYLES, TEXT_SIZES, DEFAULT_TEXT_SIZE, type ThemeMeta, type OverlayStyle, type TextSize } from '../config/themes';
 import { previewTheme, applyTextSize } from '../services/theme-service';
 import { showToast } from './toast';
@@ -610,7 +613,7 @@ export class Settings {
     this.container.addEventListener('keydown', (e: KeyboardEvent) => {
       const input = e.target as HTMLInputElement;
       if (input.tagName !== 'INPUT') return;
-      const back = e.key === 'Escape' || e.keyCode === CONFIG.KEYS.BACK;
+      const back = isBackKey(e);
       const up = e.key === 'ArrowUp' || e.keyCode === CONFIG.KEYS.UP;
       const down = e.key === 'ArrowDown' || e.keyCode === CONFIG.KEYS.DOWN;
       if (e.key !== 'Enter' && !up && !down && !back) return;
@@ -828,11 +831,12 @@ export class Settings {
                   </div>
                 </div>
 
+                ${platform.capabilities.bundledService ? html`
                 <div class="settings-section settings-general-device">
                   <h3 class="settings-section-title">${t('settings.deviceSetup')}</h3>
                   <div class="source-box setup-box-info device-setup-card"
                        id="setup-info">${t('settings.checkingSetup')}</div>
-                </div>
+                </div>` : ''}
               </div>
               <div class="settings-section">
                 <h3 class="settings-section-title parental-entry-title">${t('settings.parentalControls')}<span
@@ -901,6 +905,7 @@ export class Settings {
                 <button class="btn btn-primary" data-focusable id="add-playlist">${t('settings.addPlaylist')}</button>
               </div>
 
+              ${platform.capabilities.bundledService ? html`
               <div class="settings-section">
                 <h3 class="settings-section-title">${t('settings.uploadPlaylist')}</h3>
                 <div class="source-box upload-box-list">
@@ -910,7 +915,7 @@ export class Settings {
                       : html`<div class="empty-hint">${t('settings.noUploads')}</div>`}
                   </div>
                 </div>
-              </div>
+              </div>` : ''}
 
               <div class="settings-section" id="channel-customization-settings">
                 <h3 class="settings-section-title">${t('settings.channels')}</h3>
@@ -1128,6 +1133,7 @@ export class Settings {
                     )}
                     </div>
                   </div>
+                  ${platform.capabilities.nativeMediaService || platform.capabilities.bundledService ? html`
                   <div class="settings-advanced-row">
                     <div class="settings-advanced-group" aria-hidden="true"></div>
                     <div class="settings-advanced-description">
@@ -1141,7 +1147,7 @@ export class Settings {
                       { value: 'proxy', label: t('settings.httpHeadersLocalProxy') },
                     ], headerPlayback)}
                     </div>
-                  </div>
+                  </div>` : ''}
                   <div class="settings-advanced-row">
                     <div class="settings-advanced-group">
                       ${t('settings.advancedGroupOnScreenDisplay')}
@@ -1232,6 +1238,16 @@ export class Settings {
                       <div class="settings-advanced-control">
                         <input type="text" class="settings-input" data-focusable id="tmdb-key"
                                value="${StorageService.getTmdbApiKey()}" placeholder="api_key">
+                      </div>
+                    </div>
+                    <div class="settings-advanced-row">
+                      <div class="settings-advanced-group" aria-hidden="true"></div>
+                      <div class="settings-advanced-description">
+                        <div class="settings-item-title"><span class="settings-domain">OMDb</span> ${t('settings.apiKey')}</div>
+                      </div>
+                      <div class="settings-advanced-control">
+                        <input type="password" class="settings-input" data-focusable id="omdb-key"
+                               value="${getOmdbApiKey()}" aria-label="OMDb ${t('settings.apiKey')}">
                       </div>
                     </div>
                   ` : ''}
@@ -3001,7 +3017,11 @@ export class Settings {
       const toggle = this.container.querySelector<HTMLElement>(
         `#upload-entries [data-id="${playlist.id}"] .source-toggle`,
       );
-      return withEnabledState(playlist, toggle?.dataset.enabled !== 'false');
+      // Without the uploads block there is no toggle, so keep the saved state.
+      return withEnabledState(
+        playlist,
+        toggle ? toggle.dataset.enabled !== 'false' : isSourceEnabled(playlist),
+      );
     });
     const nextSources = [...nonUpload, ...uploads];
     const manualEpgSources = this.manualEpgSourcesFromEditor(
@@ -3157,6 +3177,9 @@ export class Settings {
     const tmdbKey = $('#tmdb-key', this.container) as HTMLInputElement | null;
     if (tmdbKey) StorageService.setTmdbApiKey(tmdbKey.value.trim());
 
+    const omdbKey = $('#omdb-key', this.container) as HTMLInputElement | null;
+    if (omdbKey) setOmdbApiKey(omdbKey.value);
+
     const prevOs = StorageService.getOnlineSubtitleConfig();
     const osVal = (id: string) => ($(`#${id}`, this.container) as HTMLInputElement | null)?.value.trim() ?? '';
     const sameCreds = osVal('os-key') === prevOs.opensubtitles.apiKey
@@ -3208,6 +3231,7 @@ export class Settings {
    * never touch innerHTML directly with an interpolated string.
    */
   async refreshSetupInfo(): Promise<void> {
+    if (!platform.capabilities.bundledService) return;
     const el = $('#setup-info', this.container);
     if (!el) return;
     const info = await SetupClient.getInfo();
@@ -3256,6 +3280,7 @@ export class Settings {
    * there's no visible side effect.
    */
   async refreshUploads(): Promise<void> {
+    if (!platform.capabilities.bundledService) return;
     const pending = new Map<string, boolean>();
     $$('#upload-entries [data-source-entry]', this.container).forEach((row) => {
       const key = row.dataset.id || row.getAttribute('data-key');

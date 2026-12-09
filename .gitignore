@@ -1,14 +1,23 @@
 node_modules/
 dist/
+dist-tizen/
+dist-preview/
 *.ipk
+*.wgt
 *.manifest.json
 .DS_Store
 
-# Test artifacts
+# Editor & test artifacts
+.vscode/
+.vitest/
 test-output/
+screenshots/
 
 # Built JS service for the IPK
 build/
 
 # Local environment notes
 LOCAL.md
+
+# Local build credentials
+/.env.local

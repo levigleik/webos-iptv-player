@@ -655,10 +655,11 @@ describe('Settings.render', () => {
       '#playlist-refresh-interval [data-dropdown-value]',
     )).map(option => option.textContent))
       .toEqual(['Off', '1 hour', '3 hours', '6 hours', '12 hours', '24 hours']);
+    expect(container.querySelector('#omdb-key')).toBeNull();
     expect(container.querySelector('#xtream-catalog-refresh-interval')).toBeNull();
   });
 
-  it('shows the Xtream catalog refresh interval and TMDB key only for an enabled account', () => {
+  it('shows the Xtream catalog refresh interval and TMDB key with masked rating credentials for an enabled account', () => {
     state.playlists = [{
       id: 'x1',
       name: 'Account',
@@ -669,8 +670,9 @@ describe('Settings.render', () => {
 
     settings.render();
 
+    expect(container.querySelector('#omdb-key')?.getAttribute('type')).toBe('password');
     expect(container.querySelectorAll('#settings-advanced .settings-advanced-row'))
-      .toHaveLength(9);
+      .toHaveLength(10);
     expect(container.querySelector('#tmdb-key')).not.toBeNull();
     expect(container.querySelector('#xtream-catalog-refresh-interval')
       ?.getAttribute('data-value')).toBe('6');

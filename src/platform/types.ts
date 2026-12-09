@@ -1,0 +1,91 @@
+export interface PlatformCapabilities {
+  /** Luna `com.webos.media` (UMS) is available. */
+  nativeMediaService: boolean;
+  /** The bundled Node.js service (LAN setup, uploads, proxy, aspect, mp4 check). */
+  bundledService: boolean;
+  /** Native `<video>` HLS/DASH with element audioTracks/textTracks. */
+  nativeStreaming: boolean;
+  /** Samsung AVPlay is available. */
+  avplay: boolean;
+  /** The TV sets the per-app aspect ratio instead of CSS. */
+  systemAspectRatio: boolean;
+  /** A Magic Remote style pointer can appear. */
+  pointerRemote: boolean;
+}
+
+import type { Action } from '../types';
+
+export interface PlatformKeys {
+  /** Register the keys the app uses with the OS, where it requires that. */
+  register(): void;
+  isBack(e: KeyboardEvent): boolean;
+  /** Keys only this platform's remote has; the shared codes live in CONFIG. */
+  actionFor(e: KeyboardEvent): Action | undefined;
+  isCursorShow(e: KeyboardEvent): boolean;
+  isCursorHide(e: KeyboardEvent): boolean;
+}
+
+export interface PlatformLifecycle {
+  /** Launch data at cold start. */
+  coldLaunchParams(): unknown;
+  /** Launch data delivered while the app is already running. */
+  onRelaunch(cb: (params: unknown) => void): void;
+  exit(): void;
+}
+
+export type ServiceEvent = 'setup-changed' | 'uploads-changed';
+
+/** The bundled LAN service. Every method is inert without the capability. */
+export interface PlatformService {
+  /** Starts it and resolves true once it answers (false after 3s). */
+  start(onLateStart: () => void): Promise<boolean>;
+  /** Cancels the event subscription, stops the service, forgets its port. */
+  stop(): void;
+  /** Resolves true once the service answered, with the dev-mode flag. */
+  queryDevMode(onAnswer: (devMode: boolean, late: boolean) => void): Promise<boolean>;
+  subscribeEvents(onEvent: (event: ServiceEvent) => void): void;
+  readonly starting: boolean;
+}
+
+export interface ReminderSchedule {
+  /** Stable per reminder; the same name cancels or replaces it. */
+  name: string;
+  startMs: number;
+  channelKey: string;
+  /** Parental lock hides the real title and channel. */
+  concealed: boolean;
+  /** Developer Mode: an interactive alert instead of a passive toast. */
+  devMode: boolean;
+  /** Already truncated, and empty when concealed. */
+  title: string;
+  channelName: string;
+}
+
+/** System-level reminder delivery. The in-app scan always runs on top. */
+export interface PlatformReminders {
+  schedule(entry: ReminderSchedule): void;
+  cancel(name: string): void;
+}
+
+export interface PlatformEnvironment {
+  os: string;
+  osVersion: string;
+}
+
+export interface PlatformSystem {
+  /** Keep the TV screen saver off while video plays. A no-op where the OS does it. */
+  setScreenSaverAllowed(allowed: boolean): void;
+  /** For the startup log. Never a DUID, serial number, or account. */
+  describe(): PlatformEnvironment;
+}
+
+
+export interface Platform {
+  id: 'webos' | 'tizen';
+  capabilities: PlatformCapabilities;
+  keys: PlatformKeys;
+  lifecycle: PlatformLifecycle;
+  service: PlatformService;
+  reminders: PlatformReminders;
+  system: PlatformSystem;
+}

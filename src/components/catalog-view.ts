@@ -1,3 +1,5 @@
+import type { SeriesItem, VodItem } from '../types';
+import { catalogRatingBadge } from './catalog-rating-badge';
 import { cssUrlValue } from '../utils/css-url';
 import { setHeroBackground } from '../utils/hero-transition';
 import type {
@@ -13,6 +15,7 @@ import { SpatialNav, isFocusMove } from '../navigation/spatial-nav';
 import { Focus, type FocusScope, type Via } from '../navigation/focus-scope';
 import { FocusRing, ringShown } from '../navigation/focus-ring';
 import { InputMode } from '../navigation/input-mode';
+import { isBackKey } from '../navigation/keys';
 import { html, raw, Safe, withInstantScroll } from '../utils/dom';
 import { categoryLockBadge, lockBadge } from './parental-badge';
 import { SORT_ASCENDING_ICON, SORT_DESCENDING_ICON, SEE_ALL_ICON, REMOVE_ICON, CHECK_ICON, TRASH_ICON, PENCIL_ICON, SEARCH_ICON, FILTER_ICON } from './icons';
@@ -177,7 +180,7 @@ function isScroller(overflow: string): boolean {
 // positions, and focused tile exactly as they were.
 // Subclasses supply the catalog loaders, item accessors, and the detail
 // rendering / playback specifics.
-export abstract class CatalogView<C extends { id: string; name: string }, I extends CatalogSortItem> {
+export abstract class CatalogView<C extends { id: string; name: string }, I extends CatalogSortItem & (SeriesItem | VodItem)> {
   protected nav: SpatialNav;
   protected account: PlaylistEntry | null = null;
   protected mode: Mode = 'browse';
@@ -307,7 +310,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
     this.container.addEventListener('keydown', (e: KeyboardEvent) => {
       const input = e.target as HTMLInputElement;
       if (!input.classList.contains('catalog-filter-input')) return;
-      const back = e.key === 'Escape' || e.keyCode === CONFIG.KEYS.BACK;
+      const back = isBackKey(e);
       const up = e.key === 'ArrowUp' || e.keyCode === CONFIG.KEYS.UP;
       const down = e.key === 'ArrowDown' || e.keyCode === CONFIG.KEYS.DOWN;
       const enter = e.key === 'Enter' || e.keyCode === CONFIG.KEYS.ENTER;
@@ -1932,7 +1935,7 @@ export abstract class CatalogView<C extends { id: string; name: string }, I exte
       <div class="catalog-tile" ${raw(managing ? '' : 'data-focusable')} data-key="i:${cat}:${id}"
            data-item-id="${id}" data-category-id="${cat}">
         <div class="catalog-poster-wrap">${this.posterCell(this.itemName(item), this.itemPoster(item))}${
-          this.itemLockBadge(cat, id)}${this.watchedBadge(id)}${overlay}</div>
+          this.itemLockBadge(cat, id)}${this.watchedBadge(id)}${catalogRatingBadge(item)}${overlay}</div>
         <div class="catalog-tile-name">${this.itemName(item)}</div>
       </div>
     `;

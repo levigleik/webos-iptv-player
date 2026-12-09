@@ -282,6 +282,40 @@ and detect updates from later GitHub releases.
    ares-install --device tv ./com.lennylxx.iptv_<version>_all.ipk
    ```
 
+## Install on a Samsung TV (preview)
+
+The Samsung Tizen port is a work in progress (see [docs/tizen/](docs/tizen/README.md)).
+It targets **Tizen 7.0 and newer** (2023 and later TVs), plays through the
+page's own engines (hls.js, mpegts.js, and Shaka), and has no LAN setup or
+upload page yet: add playlists and Xtream accounts on the TV.
+
+Samsung TVs only install apps signed with a certificate that lists the TV,
+so the release ships an **unsigned** zip (`iptv-tizen-unsigned-<version>.zip`)
+and you sign it with your own certificate:
+
+1. Put the TV in Developer Mode: open Apps, type `12345` on the remote, turn
+   Developer Mode on, enter your computer's IP address, and restart the TV.
+2. Install the Tizen tools (the VS Code Tizen extension, or Tizen Studio),
+   connect with `sdb connect <tv-ip>`, and create a **Samsung** certificate
+   profile for TV in the Certificate Manager. It lists your TV's DUID and
+   needs a Samsung account.
+3. Unzip the release into a folder named `iptv-tizen`, make that profile the
+   active one, and package and install it:
+
+   ```bash
+   cd iptv-tizen
+   tz pack                        # signs with the active profile
+   tz install -p Debug/iptv-tizen.wgt
+   tz run -p LennyIptv1
+   ```
+
+   (`tz` is the Tizen CLI. Older Tizen Studio installs use `tizen package`,
+   `tizen install`, and `tizen run` instead.)
+
+From a checkout, `./build-tizen.sh --install` does the same from source.
+Known limits for now: no LAN setup, no uploads, no HTTP header playback
+modes, and reminders fire only while the app is open.
+
 ## Development
 
 ### Setup

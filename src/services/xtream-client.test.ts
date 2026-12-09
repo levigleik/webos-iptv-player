@@ -890,7 +890,7 @@ describe('XtreamClient Series', () => {
     expect(info).toMatchObject({
       releaseDate: '',
       poster: 'http://host/series-big.png',
-      rating: '4.2',
+      rating: '8.4',
       imdbId: '1234567',
       tmdbId: '7654',
       year: 2022,

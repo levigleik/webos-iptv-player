@@ -260,6 +260,31 @@ describe('PlayerPipeline desktop routing', () => {
     expect(pipeline.isMseActive()).toBe(false);
   });
 
+  it.each([
+    ['http://host/movie/ch1.m3u8', 'hls'],
+    ['http://host/movie/ch1?output_format=mpd', 'dash'],
+  ])('routes explicit VOD %s through %s even when requested as direct', async (url, engine) => {
+    installPreviewGlobals();
+    const fetch = vi.fn().mockResolvedValue(contentTypeResponse('video/mp4'));
+    vi.stubGlobal('fetch', fetch);
+    const pipeline = new PlayerPipeline(callbacks());
+    const video = videoElement();
+    pipeline.setVideoElement(video);
+
+    pipeline.load(url, null, { direct: true });
+    await settle();
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(pipeline.isMseActive()).toBe(true);
+    if (engine === 'hls') {
+      expect(FakeHls.instances[0].loadSource).toHaveBeenCalledWith(url);
+      expect(FakeHls.instances[0].attachMedia).toHaveBeenCalledWith(video);
+    } else {
+      expect(FakeShakaPlayer.instances[0].load).toHaveBeenCalledWith(url);
+      expect(FakeShakaPlayer.instances[0].attach).toHaveBeenCalledWith(video);
+    }
+  });
+
   it('routes detected HLS through hls.js', async () => {
     installPreviewGlobals();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(

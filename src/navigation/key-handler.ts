@@ -4,6 +4,8 @@ import { createLogger } from '../utils/logger';
 import { Focus, type FocusScope } from './focus-scope';
 import { InputMode, notifyPointerGone, setCursorHidden, setInputMode } from './input-mode';
 import { edgeScrollTrackAt, installEdgeScroll } from './edge-scroll';
+import { platform } from '../platform';
+import { isBackKey } from './keys';
 import type { Action, NumberEvent } from '../types';
 
 type ActionHandler = (action: Action, event?: NumberEvent) => void;
@@ -19,8 +21,6 @@ const ACTION_MAP: Record<number, Action> = {
   [K.LEFT]: 'left',
   [K.RIGHT]: 'right',
   [K.ENTER]: 'select',
-  [K.BACK]: 'back',
-  [K.ESC]: 'back', // Escape key for desktop
   [K.RED]: 'red',
   [K.GREEN]: 'green',
   [K.YELLOW]: 'yellow',
@@ -42,9 +42,18 @@ const ACTION_MAP: Record<number, Action> = {
 // (its blinking caret) did nothing — Back couldn't exit, Red/Blue couldn't open
 // EPG/Settings, etc.
 const INPUT_PASSTHROUGH_KEYS = new Set<number>([
-  K.BACK, K.RED, K.GREEN, K.YELLOW, K.BLUE,
+  K.RED, K.GREEN, K.YELLOW, K.BLUE,
   K.CH_UP, K.CH_DOWN, K.PLAY, K.PAUSE, K.STOP, K.REWIND, K.FORWARD,
 ]);
+
+function actionFor(e: KeyboardEvent): Action | undefined {
+  return isBackKey(e) ? 'back' : platform.keys.actionFor(e) ?? ACTION_MAP[e.keyCode];
+}
+
+function isPassthroughKey(e: KeyboardEvent): boolean {
+  return INPUT_PASSTHROUGH_KEYS.has(e.keyCode) || platform.keys.isBack(e)
+    || platform.keys.actionFor(e) !== undefined;
+}
 
 let activeHandler: ActionHandler | null = null;
 let numberBuffer = '';
@@ -114,6 +123,7 @@ function handleNumber(digit: number): void {
 
 export const KeyHandler = {
   init(): void {
+    platform.keys.register();
     // Capture phase, and logging only: components with their own keydown
     // listeners stop propagation, so a bubble-phase log never sees those
     // presses — and a button that "does nothing" must still leave a trace.
@@ -121,9 +131,9 @@ export const KeyHandler = {
       const code = e.keyCode;
       const tag = (e.target as HTMLElement).tagName;
       const inText = tag === 'INPUT' || tag === 'TEXTAREA';
-      const mapped = ACTION_MAP[code];
+      const mapped = actionFor(e);
       const isDigit = code >= K.NUM_0 && code <= K.NUM_9;
-      const remoteButton = mapped !== undefined || INPUT_PASSTHROUGH_KEYS.has(code);
+      const remoteButton = mapped !== undefined || isPassthroughKey(e);
       // Character keys typed into a text field keep their code out of the log:
       // it would spell out the search query into a shareable diag report.
       const codeField = inText && !remoteButton ? 'code=hidden' : `code=${code}`;
@@ -137,7 +147,7 @@ export const KeyHandler = {
       // remote-control buttons (Back, colored, channel, media) must still reach
       // the app — see INPUT_PASSTHROUGH_KEYS.
       const tag = (e.target as HTMLElement).tagName;
-      if ((tag === 'INPUT' || tag === 'TEXTAREA') && !INPUT_PASSTHROUGH_KEYS.has(e.keyCode)) {
+      if ((tag === 'INPUT' || tag === 'TEXTAREA') && !isPassthroughKey(e)) {
         // No code here on purpose: it would spell out what is being typed.
         log.debug('Key ignored', 'event=key.ignored', 'reason=text_input');
         return;
@@ -151,7 +161,7 @@ export const KeyHandler = {
         return;
       }
 
-      const action = ACTION_MAP[keyCode];
+      const action = actionFor(e);
       cancelNumber();
       if (action) {
         e.preventDefault();
@@ -264,13 +274,13 @@ export const KeyHandler = {
     document.addEventListener('keydown', (e: KeyboardEvent) => {
       // webOS reports its cursor appearing or hiding as a key press; neither
       // is the D-pad taking over.
-      if (e.keyCode === K.CURSOR_HIDE) {
+      if (platform.keys.isCursorHide(e)) {
         settleEdgeFocus();
         Focus.pointerGone();
         notifyPointerGone();
       }
-      if (e.keyCode === K.CURSOR_SHOW || e.keyCode === K.CURSOR_HIDE) {
-        setCursorHidden(e.keyCode === K.CURSOR_HIDE);
+      if (platform.keys.isCursorShow(e) || platform.keys.isCursorHide(e)) {
+        setCursorHidden(platform.keys.isCursorHide(e));
         return;
       }
       settleEdgeFocus();

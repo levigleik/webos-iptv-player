@@ -1,4 +1,5 @@
 import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
 import { defineConfig } from 'vitest/config';
 
 const appinfo = JSON.parse(readFileSync('appinfo.json', 'utf8'));
@@ -11,8 +12,18 @@ export default defineConfig({
   define: {
     __APP_ID__: JSON.stringify(appinfo.id),
     __APP_VERSION__: JSON.stringify('0.0.0-test'),
+    __SUBDL_API_KEY__: JSON.stringify(''),
+    __ASSRT_API_KEY__: JSON.stringify(''),
+    __OPENSUBTITLES_API_KEY__: JSON.stringify(''),
     __SERVICE_ID__: JSON.stringify(serviceId),
     __ENABLE_PSEUDO_LOCALE__: JSON.stringify(true),
+    __PLATFORM__: JSON.stringify('webos'),
+  },
+  resolve: {
+    alias: {
+      // Tizen unit tests import src/platform/tizen/* directly.
+      '@platform/impl': fileURLToPath(new URL('./src/platform/webos/index.ts', import.meta.url)),
+    },
   },
   test: {
     // Default to Node. DOM-dependent tests opt in per-file with:
