@@ -67,6 +67,10 @@ html.q-no-flex-gap .player-menu .menu-items > * + * { margin-top: 6px; }
 html.q-no-flex-gap .player-menu .menu-item > * + * { margin-left: 14px; }
 html.q-no-flex-gap .subs-row > * + * { margin-left: 12px; }
 html.q-no-flex-gap .subs-count > * + * { margin-left: 5px; }
+html.q-no-flex-gap .subs-offset-adjuster > * + * { margin-left: 20px; }
+html.q-no-flex-gap .subs-offset-tips > * + * { margin-top: 8px; }
+html.q-no-flex-gap .subs-offset-tip > * + * { margin-left: 12px; }
+html.q-no-flex-gap .subs-offset-actions > * + * { margin-left: 16px; }
 html.q-no-flex-gap .epg-legend > * + * { margin-left: 22px; }
 html.q-no-flex-gap .epg-legend-item > * + * { margin-left: 8px; }
 html.q-no-flex-gap .playlist-tabs.epg-playlist-tabs > * + * { margin-left: 2px; }
