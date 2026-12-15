@@ -112,6 +112,12 @@ marker over a black area while libmpv's child window was behind WebView2.
 Raising the child showed the decoded test pattern and hid the marker.
 This was reproduced with the page background cleared. Compositing both
 surfaces is a separate D3 requirement from successful decoding.
+`src-tauri/src/native_playback/separate_surface.rs` is now wired behind
+the opt-in `IPTV_TAURI_SEPARATE_SURFACE=1` environment variable (enabling
+a transparent main window, `Moved`/`Focused`/`Resized`/`ScaleFactorChanged`
+alignment, and main-thread teardown after worker join). Visual
+confirmation on Windows with `--inspect` and M1–M4 / N1–N3 qualification
+remain open.
 
 An unsigned debug NSIS installer was generated locally at
 `%LOCALAPPDATA%/iptv-tauri-nsis/debug/bundle/nsis/IPTV Player_1.18.0_x64-setup.exe`.

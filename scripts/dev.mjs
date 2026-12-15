@@ -13,6 +13,7 @@ const desktop = process.argv.includes('--platform=tauri');
 const HOST = desktop ? '127.0.0.1' : undefined;
 const PORT = desktop ? 1420 : Number(process.env.PREVIEW_PORT) || 3000;
 const DIR = resolve(desktop ? 'dist-tauri' : 'dist');
+const ENV_FILE = resolve('.env');
 const desktopCsp = desktop
   ? JSON.parse(await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')).app.security.devCsp
   : undefined;
@@ -108,8 +109,52 @@ for (const { path, recursive } of WATCHED) {
   });
 }
 
+async function readDevXtreamSeed() {
+  let raw;
+  try {
+    raw = await readFile(ENV_FILE, 'utf8');
+  } catch {
+    return null;
+  }
+  const values = {};
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let val = trimmed.slice(eq + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"') && val.length >= 2)
+      || (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+    ) {
+      val = val.slice(1, -1);
+    }
+    values[key] = val.trim();
+  }
+  const url = values.IPTV_XTREAM_URL || '';
+  const username = values.IPTV_XTREAM_USERNAME || '';
+  const password = values.IPTV_XTREAM_PASSWORD || '';
+  if (!url || !username || !password) return null;
+  return { url, username, password };
+}
+
 createServer(async (req, res) => {
   const pathname = new URL(req.url || '/', 'http://localhost').pathname;
+  if (desktop && req.method === 'GET' && pathname === '/__dev/xtream-seed') {
+    const seed = await readDevXtreamSeed();
+    if (!seed) {
+      res.writeHead(204, { 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': MIME['.json'],
+      'Cache-Control': 'no-store',
+    });
+    res.end(JSON.stringify(seed));
+    return;
+  }
   if (pathname === '/__dev/reload.js') {
     res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' });
     res.end(RELOAD_CLIENT);

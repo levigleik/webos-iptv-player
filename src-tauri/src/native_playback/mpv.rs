@@ -1,6 +1,9 @@
+#[cfg(windows)]
 use libloading::os::windows::{
     Library, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
 };
+#[cfg(target_os = "linux")]
+use libloading::Library;
 use std::{
     ffi::{c_char, c_int, c_void, CStr, CString},
     path::Path,
@@ -44,19 +47,39 @@ pub(super) struct Api {
     wait_event: unsafe extern "C" fn(Handle, f64) -> *const RawEvent,
 }
 
+#[cfg(windows)]
+fn load_library(path: &Path) -> Result<Library, &'static str> {
+    if !path.is_absolute() {
+        return Err("library-path");
+    }
+    // The path is the app's resource path. Dependency lookup excludes the working directory.
+    unsafe {
+        Library::load_with_flags(
+            path,
+            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
+        )
+    }
+    .map_err(|_| "library-load")
+}
+
+#[cfg(target_os = "linux")]
+fn load_library(_path: &Path) -> Result<Library, &'static str> {
+    if let Some(custom) = std::env::var_os("IPTV_TAURI_LIBMPV_PATH").filter(|v| !v.is_empty()) {
+        return unsafe { Library::new(custom) }.map_err(|_| {
+            "failed to load libmpv from IPTV_TAURI_LIBMPV_PATH (install mpv-libs or check path)"
+        });
+    }
+    for candidate in ["libmpv.so.2", "libmpv.so"] {
+        if let Ok(library) = unsafe { Library::new(candidate) } {
+            return Ok(library);
+        }
+    }
+    Err("libmpv not found (install mpv-libs or set IPTV_TAURI_LIBMPV_PATH)")
+}
+
 impl Api {
     pub(super) fn load(path: &Path) -> Result<Self, &'static str> {
-        if !path.is_absolute() {
-            return Err("library-path");
-        }
-        // The path is the app's resource path. Dependency lookup excludes the working directory.
-        let library = unsafe {
-            Library::load_with_flags(
-                path,
-                LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
-            )
-        }
-        .map_err(|_| "library-load")?;
+        let library = load_library(path)?;
         macro_rules! symbol {
             ($name:literal) => {{
                 // Names and signatures match mpv/client.h from the pinned build.
@@ -66,7 +89,11 @@ impl Api {
         }
         let version: unsafe extern "C" fn() -> std::ffi::c_ulong =
             symbol!("mpv_client_api_version");
-        if unsafe { version() } != ((2 << 16) | 6) {
+        #[cfg(windows)]
+        let version_ok = unsafe { version() } == ((2 << 16) | 6);
+        #[cfg(target_os = "linux")]
+        let version_ok = (unsafe { version() } >> 16) == 2;
+        if !version_ok {
             return Err("library-version");
         }
         Ok(Self {
@@ -96,8 +123,16 @@ impl<'a> Player<'a> {
             return Err("player-create");
         }
         let player = Self { api, handle };
-        let window = window.to_string();
-        for (name, value) in [
+        let window_str = window.to_string();
+        #[cfg(windows)]
+        let gpu_context = "d3d11";
+        #[cfg(target_os = "linux")]
+        let gpu_context = "auto";
+        #[cfg(windows)]
+        let hwdec = if hardware { "d3d11va" } else { "no" };
+        #[cfg(target_os = "linux")]
+        let hwdec = if hardware { "auto-safe" } else { "no" };
+        let mut options = vec![
             ("config", "no"),
             ("load-scripts", "no"),
             ("osc", "no"),
@@ -110,10 +145,13 @@ impl<'a> Player<'a> {
             ("audio-file-auto", "no"),
             ("network-timeout", "8"),
             ("vo", "gpu"),
-            ("gpu-context", "d3d11"),
-            ("hwdec", if hardware { "d3d11va" } else { "no" }),
-            ("wid", window.as_str()),
-        ] {
+            ("gpu-context", gpu_context),
+            ("hwdec", hwdec),
+        ];
+        if cfg!(windows) || window != 0 {
+            options.push(("wid", window_str.as_str()));
+        }
+        for (name, value) in options {
             let name = CString::new(name).map_err(|_| "player-option")?;
             let value = CString::new(value).map_err(|_| "player-option")?;
             let result = unsafe { (api.option)(handle, name.as_ptr(), value.as_ptr()) };

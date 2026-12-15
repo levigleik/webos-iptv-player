@@ -1,4 +1,7 @@
 mod mpv;
+#[cfg(windows)]
+mod separate_surface;
+#[cfg(windows)]
 mod surface;
 
 use serde::{Deserialize, Serialize};
@@ -13,8 +16,18 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{App, AppHandle, Emitter, Manager, WindowEvent};
+#[cfg(windows)]
+use windows_sys::Win32::Foundation::HWND;
 
 use self::mpv::{Api, Event, Player};
+
+#[cfg(windows)]
+pub(crate) fn use_separate_surface() -> bool {
+    matches!(
+        std::env::var("IPTV_TAURI_SEPARATE_SURFACE").as_deref(),
+        Ok("1" | "true")
+    )
+}
 
 const TICK: Duration = Duration::from_millis(20);
 const POSITION_INTERVAL: Duration = Duration::from_millis(250);
@@ -228,6 +241,8 @@ pub(crate) struct Prototype {
     closing: Arc<AtomicBool>,
     worker: Arc<Mutex<Option<JoinHandle<()>>>>,
     last_load_id: Mutex<u32>,
+    #[cfg(windows)]
+    separate: Option<Arc<separate_surface::SeparateSurface>>,
 }
 
 impl Prototype {
@@ -268,44 +283,78 @@ pub(crate) fn install(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let window = app
         .get_webview_window("main")
         .ok_or("missing main window")?;
+    #[cfg(windows)]
     let parent = window.hwnd()?.0;
-    let surface = surface::create(parent)?;
+    #[cfg(windows)]
+    let (wid, separate) = if use_separate_surface() {
+        let separate = Arc::new(separate_surface::SeparateSurface::create()?);
+        separate.align(parent);
+        let wid = separate.handle();
+        (wid, Some(separate))
+    } else {
+        (surface::create(parent)?, None)
+    };
+    #[cfg(target_os = "linux")]
+    let wid: usize = 0;
     let (sender, receiver) = mpsc::sync_channel(16);
     let closing = Arc::new(AtomicBool::new(false));
     let worker_closing = closing.clone();
     let app_handle = app.handle().clone();
-    let mut library = app.path().resource_dir()?.join("mpv").join("libmpv-2.dll");
-    if cfg!(debug_assertions) && !library.is_file() {
-        library = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/mpv/libmpv-2.dll");
-    }
+    #[cfg(windows)]
+    let library = {
+        let mut library = app.path().resource_dir()?.join("mpv").join("libmpv-2.dll");
+        if cfg!(debug_assertions) && !library.is_file() {
+            library = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/mpv/libmpv-2.dll");
+        }
+        library
+    };
+    #[cfg(target_os = "linux")]
+    let library = PathBuf::new();
     let worker = thread::Builder::new()
         .name("libmpv-prototype".into())
         .spawn(move || {
-            run(
-                &app_handle,
-                receiver,
-                &worker_closing,
-                surface,
-                &library,
-                &root,
-            );
+            run(&app_handle, receiver, &worker_closing, wid, &library, &root);
         })?;
-    let parent = parent as usize;
-    let event_closing = closing.clone();
-    window.on_window_event(move |event| match event {
-        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
-            surface::resize(parent, surface)
-        }
-        WindowEvent::Destroyed => {
-            event_closing.store(true, Ordering::Release);
-        }
-        _ => {}
-    });
+    #[cfg(windows)]
+    {
+        let parent = parent as usize;
+        let event_closing = closing.clone();
+        let event_separate = separate.clone();
+        window.on_window_event(move |event| match event {
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                if let Some(surface) = event_separate.as_ref() {
+                    surface.align(parent as HWND);
+                } else {
+                    surface::resize(parent, wid);
+                }
+            }
+            WindowEvent::Moved(_) | WindowEvent::Focused(_) => {
+                if let Some(surface) = event_separate.as_ref() {
+                    surface.align(parent as HWND);
+                }
+            }
+            WindowEvent::Destroyed => {
+                event_closing.store(true, Ordering::Release);
+            }
+            _ => {}
+        });
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let event_closing = closing.clone();
+        window.on_window_event(move |event| {
+            if matches!(event, WindowEvent::Destroyed) {
+                event_closing.store(true, Ordering::Release);
+            }
+        });
+    }
     app.manage(Prototype {
         sender,
         closing,
         worker: Arc::new(Mutex::new(Some(worker))),
         last_load_id: Mutex::new(0),
+        #[cfg(windows)]
+        separate,
     });
     Ok(())
 }
@@ -347,10 +396,15 @@ pub(crate) async fn prototype_shutdown(app: AppHandle) -> Result<(), &'static st
         if let Some(thread) = worker.take() {
             thread.join().map_err(|_| "prototype-unavailable")?;
         }
-        Ok(())
+        Ok::<(), &'static str>(())
     })
     .await
-    .map_err(|_| "prototype-unavailable")?
+    .map_err(|_| "prototype-unavailable")??;
+    #[cfg(windows)]
+    if let Some(surface) = prototype.separate.clone() {
+        let _ = app.run_on_main_thread(move || surface.destroy());
+    }
+    Ok(())
 }
 
 fn run(
@@ -457,6 +511,8 @@ mod tests {
             closing: Arc::new(AtomicBool::new(false)),
             worker: Arc::new(Mutex::new(None)),
             last_load_id: Mutex::new(0),
+            #[cfg(windows)]
+            separate: None,
         };
         assert_eq!(prototype.open(Fixture::Mp4, true), Ok(1));
         assert_eq!(prototype.open(Fixture::Hls, true), Err("prototype-busy"));

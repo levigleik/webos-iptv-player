@@ -6,10 +6,9 @@ use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
     Graphics::Gdi::ClientToScreen,
     UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, GetClientRect, GetForegroundWindow, IsIconic,
-        IsWindowVisible, SetWindowPos, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_NOZORDER, SWP_SHOWWINDOW, WS_CLIPCHILDREN, WS_DISABLED, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_POPUP,
+        CreateWindowExW, DestroyWindow, GetClientRect, IsIconic, IsWindowVisible, SetWindowPos,
+        SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
+        WS_CLIPCHILDREN, WS_DISABLED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
     },
 };
 
@@ -59,8 +58,7 @@ impl SeparateSurface {
         let mut rect = RECT::default();
         let mut origin = POINT::default();
         unsafe {
-            if GetForegroundWindow() != overlay
-                || IsIconic(overlay) != 0
+            if IsIconic(overlay) != 0
                 || IsWindowVisible(overlay) == 0
                 || GetClientRect(overlay, &mut rect) == 0
                 || rect.right <= 0
