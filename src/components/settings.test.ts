@@ -659,7 +659,7 @@ describe('Settings.render', () => {
     expect(container.querySelector('#xtream-catalog-refresh-interval')).toBeNull();
   });
 
-  it('shows the Xtream catalog refresh interval and TMDB key with masked rating credentials for an enabled account', () => {
+  it('shows the Xtream catalog refresh interval, TMDB key, and plain-text OMDb key for an enabled account', () => {
     state.playlists = [{
       id: 'x1',
       name: 'Account',
@@ -670,7 +670,7 @@ describe('Settings.render', () => {
 
     settings.render();
 
-    expect(container.querySelector('#omdb-key')?.getAttribute('type')).toBe('password');
+    expect(container.querySelector('#omdb-key')?.getAttribute('type')).toBe('text');
     expect(container.querySelectorAll('#settings-advanced .settings-advanced-row'))
       .toHaveLength(10);
     expect(container.querySelector('#tmdb-key')).not.toBeNull();

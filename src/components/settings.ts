@@ -1246,7 +1246,7 @@ export class Settings {
                         <div class="settings-item-title"><span class="settings-domain">OMDb</span> ${t('settings.apiKey')}</div>
                       </div>
                       <div class="settings-advanced-control">
-                        <input type="password" class="settings-input" data-focusable id="omdb-key"
+                        <input type="text" class="settings-input" data-focusable id="omdb-key"
                                value="${getOmdbApiKey()}" aria-label="OMDb ${t('settings.apiKey')}">
                       </div>
                     </div>
