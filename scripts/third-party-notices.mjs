@@ -14,6 +14,7 @@ const PACKAGES = [
   ['esbuild', 'MIT', 'LICENSE.md'],
   ['typescript', 'Apache-2.0', 'LICENSE.txt'],
 ];
+const TAURI_PACKAGE = ['@tauri-apps/api', 'Apache-2.0 OR MIT', null];
 
 const VENDORED_FILES = [
   ['licenses/SOURCES.txt', 'licenses/SOURCES.txt'],
@@ -49,10 +50,11 @@ export function writeThirdPartyNotices({
   rootDir = ROOT,
   metafiles = [],
 }) {
-  validateGraph(metafiles, PACKAGES);
+  const reviewedPackages = [...PACKAGES, TAURI_PACKAGE];
+  validateGraph(metafiles, reviewedPackages);
 
   const manifest = JSON.parse(readRequired(rootDir, 'package.json'));
-  const reviewed = new Set(PACKAGES.map(([name]) => name));
+  const reviewed = new Set(reviewedPackages.map(([name]) => name));
   for (const name of Object.keys(manifest.dependencies)) {
     if (!reviewed.has(name)) {
       throw new Error(`Package ${name} needs a reviewed third-party license entry.`);
@@ -63,7 +65,10 @@ export function writeThirdPartyNotices({
     ['LICENSE', readRequired(rootDir, 'LICENSE')],
   ]);
   const versions = [];
-  for (const [name, license, licenseFile] of PACKAGES) {
+  const usesTauri = metafiles.some(({ inputs }) => Object.keys(inputs)
+    .some((input) => input.replaceAll('\\', '/').includes('node_modules/@tauri-apps/api/')));
+  const distributedPackages = usesTauri ? reviewedPackages : PACKAGES;
+  for (const [name, license, licenseFile] of distributedPackages) {
     const directory = `node_modules/${name}`;
     const installed = JSON.parse(readRequired(rootDir, `${directory}/package.json`));
     if (installed.license !== license) {
@@ -86,6 +91,15 @@ export function writeThirdPartyNotices({
     files.set(output, readRequired(rootDir, source));
   }
   let notices = readRequired(rootDir, 'THIRD_PARTY_NOTICES.txt');
+  if (usesTauri) {
+    for (const license of ['APACHE-2.0', 'MIT']) {
+      const copyright = readRequired(rootDir, `node_modules/@tauri-apps/api/LICENSE-${license}`);
+      files.set(`licenses/tauri-api-${license}.txt`, copyright);
+    }
+    notices += '\nTauri JavaScript API\n--------------------\n';
+    notices += 'https://github.com/tauri-apps/tauri (Apache-2.0 OR MIT)\n';
+    notices += '  licenses/tauri-api-APACHE-2.0.txt\n  licenses/tauri-api-MIT.txt\n';
+  }
   notices += `\nInstalled package versions\n--------------------------\n${versions.join('\n')}\n`;
   files.set('THIRD_PARTY_NOTICES.txt', notices);
 

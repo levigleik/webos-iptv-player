@@ -22,6 +22,7 @@ describe('webOS platform', () => {
       avplay: false,
       systemAspectRatio: true,
       pointerRemote: true,
+      desktopPlayback: false,
     });
   });
 
@@ -31,6 +32,7 @@ describe('webOS platform', () => {
       nativeStreaming: false,
       systemAspectRatio: false,
       bundledService: true,
+      desktopPlayback: false,
     });
   });
 

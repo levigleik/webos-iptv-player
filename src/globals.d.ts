@@ -5,7 +5,7 @@ declare const __ASSRT_API_KEY__: string;
 declare const __OPENSUBTITLES_API_KEY__: string;
 declare const __SERVICE_ID__: string;
 declare const __ENABLE_PSEUDO_LOCALE__: boolean;
-declare const __PLATFORM__: 'webos' | 'tizen';
+declare const __PLATFORM__: 'webos' | 'tizen' | 'tauri';
 
 // TypeScript's DOM lib dropped the multi-track interfaces (they're disabled by
 // default in most browsers), but LG's webOS WebView populates them from the

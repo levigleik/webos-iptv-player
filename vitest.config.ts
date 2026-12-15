@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 const appinfo = JSON.parse(readFileSync('appinfo.json', 'utf8'));
 const serviceId = JSON.parse(readFileSync('bundled-service/src/services.json', 'utf8')).id;
@@ -31,6 +31,7 @@ export default defineConfig({
     environment: 'node',
     setupFiles: ['src/test/setup.ts'],
     include: ['src/**/*.test.ts', 'bundled-service/src/**/*.test.ts', 'scripts/**/*.test.mjs', 'benchmarks/**/*.test.mjs'],
+    exclude: [...configDefaults.exclude, 'src/**/*.desktop.test.ts'],
     // Keep coverage output under the shared test-output/ folder.
     coverage: {
       reportsDirectory: 'test-output/coverage',

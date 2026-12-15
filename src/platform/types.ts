@@ -11,6 +11,8 @@ export interface PlatformCapabilities {
   systemAspectRatio: boolean;
   /** A Magic Remote style pointer can appear. */
   pointerRemote: boolean;
+  /** The desktop host owns the native playback session. */
+  desktopPlayback: boolean;
 }
 
 import type { Action } from '../types';
@@ -30,7 +32,8 @@ export interface PlatformLifecycle {
   coldLaunchParams(): unknown;
   /** Launch data delivered while the app is already running. */
   onRelaunch(cb: (params: unknown) => void): void;
-  exit(): void;
+  onCloseRequested?(close: () => Promise<void>): Promise<void>;
+  exit(): void | Promise<void>;
 }
 
 export type ServiceEvent = 'setup-changed' | 'uploads-changed';
@@ -81,7 +84,7 @@ export interface PlatformSystem {
 
 
 export interface Platform {
-  id: 'webos' | 'tizen';
+  id: 'webos' | 'tizen' | 'tauri';
   capabilities: PlatformCapabilities;
   keys: PlatformKeys;
   lifecycle: PlatformLifecycle;

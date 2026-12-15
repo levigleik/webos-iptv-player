@@ -14,6 +14,12 @@
     "typecheck:all": "npm run typecheck && npm run typecheck:tests && npm run service:typecheck && npm run benchmark:typecheck",
     "build": "npm run typecheck && node esbuild.config.mjs",
     "build:tizen": "npm run typecheck && node esbuild.config.mjs --platform=tizen",
+    "build:desktop": "npm run typecheck && node esbuild.config.mjs --platform=tauri",
+    "build:desktop:prototype": "pwsh -NoProfile -File scripts/stage-tauri-mpv.ps1 && npm run build:desktop",
+    "dev:desktop": "node scripts/dev.mjs --platform=tauri",
+    "test:desktop": "vitest run --config vitest.desktop.config.ts",
+    "test:e2e:desktop": "playwright test --config playwright.desktop.config.ts",
+    "tauri": "tauri",
     "package:tizen": "./build-tizen.sh",
     "service:typecheck": "tsc -p bundled-service/tsconfig.json --noEmit",
     "service:build": "rm -rf build/bundled-service && tsc -p bundled-service/tsconfig.json && node scripts/service-compat-gate.mjs build/bundled-service && cp bundled-service/package.json bundled-service/src/services.json build/bundled-service/ && cp bundled-service/src/setup/setup-page.html build/bundled-service/setup/",
@@ -47,6 +53,7 @@
   "devDependencies": {
     "@mdn/browser-compat-data": "8.1.7",
     "@playwright/test": "^1.64.1",
+    "@tauri-apps/cli": "2.13.1",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.6",
     "@typescript-eslint/parser": "^8.72.1",
@@ -66,6 +73,7 @@
     "vitest": "^5.0.5"
   },
   "dependencies": {
+    "@tauri-apps/api": "2.13.0",
     "assjs": "^0.1.10",
     "fflate": "^0.8.3",
     "iso-639-1": "^3.1.6",
