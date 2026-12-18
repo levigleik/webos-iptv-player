@@ -18,7 +18,7 @@ import {
 const isPreview = process.argv.includes('--preview');
 const platformArg = process.argv.find((arg) => arg.startsWith('--platform='));
 const PLATFORM = platformArg ? platformArg.slice('--platform='.length) : 'webos';
-const TARGETS = { webos: ['dist', 'chrome53'], tizen: ['dist-tizen', 'chrome94'], tauri: ['dist-tauri', 'chrome94'] };
+const TARGETS = { webos: ['dist', 'chrome53'], tizen: ['dist-tizen', 'chrome85'], tauri: ['dist-tauri', 'chrome94'] };
 if (!Object.hasOwn(TARGETS, PLATFORM)) {
   throw new Error(`Unknown --platform=${PLATFORM}; expected webos, tizen or tauri.`);
 }
@@ -133,7 +133,7 @@ const alias = { '@platform/impl': `./src/platform/${PLATFORM}/index.ts` };
 // Target Chromium 53 — the engine on webOS 4. This down-levels newer
 // syntax (`?.`, `??`, etc.) which would otherwise fail to parse on
 // older TVs and leave the app on a blank screen.
-// Tizen 7+ ships Chromium 94 (docs/tizen/decisions.md D-004).
+// Tizen 6.5+ ships Chromium 85 (docs/tizen/decisions.md D-004).
 const TARGET = [target];
 const banner = IS_TAURI ? undefined : { js: LEGACY_JS_BANNER };
 
@@ -180,9 +180,9 @@ if (!IS_TAURI) {
 // through the eslint source gate. Scan a NON-minified build of the same entry
 // (same tree-shaken graph, readable identifiers) for banned APIs.
 if (IS_TIZEN) {
-  // The gate lists Chromium-53 gaps; a chrome94 bundle is meant to use newer
+  // The gate lists Chromium-53 gaps; a chrome85 bundle is meant to use newer
   // APIs. The per-target gate is TZ-204.
-  console.log('Compat gate: skipped for the Tizen bundle (Chromium 94, see TZ-204).');
+  console.log('Compat gate: skipped for the Tizen bundle (Chromium 85, see TZ-204).');
 } else if (IS_WEBOS) {
   for (const { name, config } of shippedBuilds) {
     const scan = await esbuild.build({ ...config, minify: false, write: false });
