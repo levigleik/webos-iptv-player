@@ -113,6 +113,8 @@ export class PlayerTracks {
   private vodAssSidecars: SidecarSubtitle[] = []; // the ASS/SSA sidecars of the current VOD item
   private activeAssIndex = -1; // index into vodAssSidecars currently shown (-1 = none)
   private subsOverlay: SubtitleSearchOverlay | null = null; // online subtitle search overlay
+  private desktopAudioApplied = false;
+  private desktopSubtitleApplied = false;
   private subtitleOffsetS = 0; // per-stream subtitle timing offset (seconds; + = later)
   private offsetOverlay: SubtitleOffsetOverlay | null = null;
 
@@ -139,6 +141,8 @@ export class PlayerTracks {
     this.lunaAudioPicked = false;
     this.lunaAudioSeq++;
     this.unavailableSubs.clear();
+    this.desktopAudioApplied = false;
+    this.desktopSubtitleApplied = false;
     this.subs.stop();
     this.dashSubs.stop();
     this.clearVodSubtitles();
@@ -239,9 +243,14 @@ export class PlayerTracks {
     this.offsetOverlay?.close();
   }
 
+  private isDesktopActive(): boolean {
+    return typeof this.pipeline.isDesktopActive === 'function' && this.pipeline.isDesktopActive();
+  }
+
   // Whether an offset-capable subtitle is currently active (a subtitle is on and it's a
   // path whose cues we can shift — not the native-compositor CC).
   private subtitleOffsetAvailable(): boolean {
+    if (this.isDesktopActive()) return this.pipeline.desktopSubtitleOptions().some(o => o.active);
     if (this.pipeline.isMseActive()) return this.pipeline.mseSubtitleOptions().some(o => o.active);
     if (this.ccEnabled) return false;
     if (this.options.getVod()) {
@@ -281,6 +290,10 @@ export class PlayerTracks {
   // shifter. Safe to call anytime — inactive engines no-op.
   private applySubtitleOffset(): void {
     const seconds = this.subtitleOffsetS;
+    if (this.isDesktopActive()) {
+      this.pipeline.setDesktopSubtitleOffset(seconds);
+      return;
+    }
     this.subs.setOffset(seconds);
     this.dashSubs.setOffset(seconds);
     this.vodSubs.setOffset(seconds);
@@ -393,7 +406,10 @@ export class PlayerTracks {
         url: '',
         text: download.text,
       };
-      if (download.format === 'ass' || download.format === 'ssa') {
+      if (this.isDesktopActive()) {
+        this.desktopSubtitleApplied = true;
+        this.pipeline.addDesktopSubtitleText(download.text, download.format);
+      } else if (download.format === 'ass' || download.format === 'ssa') {
         this.vodAssSidecars.push(subtitle);
         this.applySubtitleChoice(ASS_SUBTITLE_BASE + this.vodAssSidecars.length - 1);
       } else {
@@ -452,6 +468,11 @@ export class PlayerTracks {
       url: '',
       text,
     };
+    if (this.isDesktopActive()) {
+      this.desktopSubtitleApplied = true;
+      this.pipeline.addDesktopSubtitleText(text, pick.format);
+      return;
+    }
     if (pick.format === 'ass' || pick.format === 'ssa') {
       this.vodAssSidecars.push(subtitle);
     } else {
@@ -471,6 +492,7 @@ export class PlayerTracks {
    * manifest — see the manifest handling in PlayerPipeline).
    */
   private audioOptions(): AudioOption[] {
+    if (this.isDesktopActive()) return this.pipeline.desktopAudioOptions();
     if (this.pipeline.isMseActive()) return this.pipeline.mseAudioOptions();
     if (this.pipeline.isLunaActive()) return this.lunaAudioOptions().options;
     const list = this.options.getVideoElement()?.audioTracks;
@@ -521,7 +543,9 @@ export class PlayerTracks {
       this.switchLunaAudio(option);
       return;
     }
-    if (this.pipeline.isMseActive()) {
+    if (this.isDesktopActive()) {
+      if (!this.pipeline.setDesktopAudioTrack(index)) return;
+    } else if (this.pipeline.isMseActive()) {
       if (!this.pipeline.setMseAudioTrack(index)) return;
     } else {
       const list = this.options.getVideoElement()?.audioTracks;
@@ -626,6 +650,35 @@ export class PlayerTracks {
 
   // Re-apply the remembered choice on tune-in; with no saved pick the stream
   // default stands. hls.js drives its own rendition, so the two paths are split.
+  applyDesktopAudioSelection(): void {
+    if (!this.isDesktopActive() || this.desktopAudioApplied) return;
+    const options = this.audioOptions();
+    if (options.length < 2) return;
+    this.desktopAudioApplied = true;
+    const pref = StorageService.getAudioPref(
+      this.preferenceKey(),
+      this.legacyPreferenceKey(),
+    );
+    const index = chooseAudioIndex(options, pref);
+    this.logAudioChoice('desktop', options, pref, index);
+    if (index >= 0) this.pipeline.setDesktopAudioTrack(index);
+  }
+
+  applyDesktopSubtitleSelection(): void {
+    if (!this.isDesktopActive() || this.desktopSubtitleApplied) return;
+    const options = this.subtitleOptions();
+    if (!options.length) return;
+    this.desktopSubtitleApplied = true;
+    const pref = StorageService.getSubtitlePref(
+      this.preferenceKey(),
+      this.legacyPreferenceKey(),
+    );
+    const index = chooseSubtitleIndex(options, pref);
+    this.logSubtitleChoice('desktop', options, pref, index);
+    this.pipeline.setDesktopSubtitleTrack(index);
+    this.loadSubtitleOffset();
+  }
+
   applyHlsAudioSelection(): void {
     if (!this.pipeline.isMseActive()) return;
     const options = this.audioOptions();
@@ -662,6 +715,7 @@ export class PlayerTracks {
    * manifest — see the manifest handling in PlayerPipeline).
    */
   private subtitleOptions(): SubtitleOption[] {
+    if (this.isDesktopActive()) return this.pipeline.desktopSubtitleOptions();
     if (this.pipeline.isMseActive()) return this.pipeline.mseSubtitleOptions();
     // VOD: keep in-container tracks native. Sidecars are synthetic picker
     // options because their reusable addTextTrack renderer must stay hidden.
@@ -840,6 +894,10 @@ export class PlayerTracks {
   }
 
   private applySubtitleChoiceRaw(index: number): void {
+    if (this.isDesktopActive()) {
+      this.pipeline.setDesktopSubtitleTrack(index);
+      return;
+    }
     if (this.pipeline.isMseActive()) {
       this.pipeline.setMseSubtitleTrack(index);
       return;

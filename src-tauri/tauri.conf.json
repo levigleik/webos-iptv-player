@@ -20,7 +20,8 @@
         "minWidth": 800,
         "minHeight": 450,
         "useHttpsScheme": true,
-        "dragDropEnabled": false
+        "dragDropEnabled": false,
+        "transparent": true
       }
     ],
     "security": {

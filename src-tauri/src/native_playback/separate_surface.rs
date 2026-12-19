@@ -1,6 +1,10 @@
+use serde::Deserialize;
 use std::{
     io, ptr,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Mutex,
+    },
 };
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
@@ -14,8 +18,25 @@ use windows_sys::Win32::{
 
 use super::surface::STATIC_CLASS;
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SurfaceRect {
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+    pub(crate) width: i32,
+    pub(crate) height: i32,
+}
+
+impl SurfaceRect {
+    pub(crate) fn valid(self) -> bool {
+        self.width > 0 && self.height > 0 && self.width <= 16_384 && self.height <= 16_384
+    }
+}
+
 pub(super) struct SeparateSurface {
     handle: AtomicUsize,
+    active: AtomicBool,
+    rect: Mutex<Option<SurfaceRect>>,
 }
 
 impl SeparateSurface {
@@ -43,6 +64,8 @@ impl SeparateSurface {
         }
         Ok(Self {
             handle: AtomicUsize::new(window as usize),
+            active: AtomicBool::new(false),
+            rect: Mutex::new(None),
         })
     }
 
@@ -50,31 +73,58 @@ impl SeparateSurface {
         self.handle.load(Ordering::Relaxed)
     }
 
+    pub(super) fn set_active(&self, active: bool) {
+        self.active.store(active, Ordering::Release);
+        if !active {
+            self.hide();
+        }
+    }
+
+    pub(super) fn set_rect(&self, rect: Option<SurfaceRect>) {
+        if let Ok(mut guard) = self.rect.lock() {
+            *guard = rect;
+        }
+    }
+
     pub(super) fn align(&self, overlay: HWND) {
         let window = self.handle() as HWND;
         if window.is_null() {
             return;
         }
-        let mut rect = RECT::default();
+        if !self.active.load(Ordering::Acquire) {
+            self.hide();
+            return;
+        }
+        let mut client = RECT::default();
         let mut origin = POINT::default();
         unsafe {
             if IsIconic(overlay) != 0
                 || IsWindowVisible(overlay) == 0
-                || GetClientRect(overlay, &mut rect) == 0
-                || rect.right <= 0
-                || rect.bottom <= 0
+                || GetClientRect(overlay, &mut client) == 0
+                || client.right <= 0
+                || client.bottom <= 0
                 || ClientToScreen(overlay, &mut origin) == 0
             {
                 self.hide();
                 return;
             }
+            let target = self.rect.lock().ok().and_then(|guard| *guard);
+            let (x, y, width, height) = match target {
+                Some(r) if r.valid() => (
+                    origin.x.saturating_add(r.x),
+                    origin.y.saturating_add(r.y),
+                    r.width,
+                    r.height,
+                ),
+                _ => (origin.x, origin.y, client.right, client.bottom),
+            };
             SetWindowPos(
                 window,
                 overlay,
-                origin.x,
-                origin.y,
-                rect.right,
-                rect.bottom,
+                x,
+                y,
+                width,
+                height,
                 SWP_NOACTIVATE | SWP_SHOWWINDOW,
             );
         }
@@ -98,6 +148,7 @@ impl SeparateSurface {
     }
 
     pub(super) fn destroy(&self) {
+        self.active.store(false, Ordering::Release);
         let window = self.handle.swap(0, Ordering::Relaxed) as HWND;
         if !window.is_null() {
             unsafe { DestroyWindow(window) };
@@ -119,6 +170,14 @@ mod tests {
         let style = unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32;
         let owner = unsafe { GetWindow(window, GW_OWNER) };
         let visible = unsafe { IsWindowVisible(window) };
+        host.set_rect(Some(SurfaceRect {
+            x: 10,
+            y: 20,
+            width: 640,
+            height: 360,
+        }));
+        host.set_active(true);
+        host.set_active(false);
         host.destroy();
         host.destroy();
         assert_eq!(
@@ -129,5 +188,30 @@ mod tests {
         assert_eq!(visible, 0);
         assert_eq!(host.handle(), 0);
         assert_eq!(unsafe { IsWindow(window) }, 0);
+    }
+
+    #[test]
+    fn validates_surface_rect_bounds() {
+        assert!(SurfaceRect {
+            x: 0,
+            y: 0,
+            width: 640,
+            height: 360
+        }
+        .valid());
+        assert!(!SurfaceRect {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 360
+        }
+        .valid());
+        assert!(!SurfaceRect {
+            x: 0,
+            y: 0,
+            width: 20_000,
+            height: 360
+        }
+        .valid());
     }
 }

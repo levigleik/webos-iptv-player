@@ -1,5 +1,9 @@
+import { isTauri } from '@tauri-apps/api/core';
 import { reminders, service } from '../inert';
 import type { Platform } from '../types';
+import { createDesktopMediaElement } from './desktop-media-element';
+import { deleteRemovedLocalPlaylists, pickLocalPlaylist } from './local-playlists';
+import { initDesktopTransport, syncDesktopTransportOrigins } from './transport';
 import { lifecycle, registerWindowKeys } from './window';
 
 export const platform: Platform = {
@@ -26,5 +30,13 @@ export const platform: Platform = {
   system: {
     setScreenSaverAllowed() {},
     describe: () => ({ os: 'Windows', osVersion: 'unknown' }),
+  },
+  desktop: {
+    isAvailable: () => isTauri(),
+    initTransport: async () => { await initDesktopTransport(); },
+    syncTransportOrigins: (extraOrigins) => syncDesktopTransportOrigins(extraOrigins),
+    pickLocalPlaylist,
+    deleteRemovedLocalPlaylists,
+    createMediaElement: createDesktopMediaElement,
   },
 };

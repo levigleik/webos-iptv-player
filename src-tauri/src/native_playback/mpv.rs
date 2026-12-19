@@ -34,6 +34,28 @@ pub(super) enum Event {
     None,
 }
 
+pub(super) struct OpenConfig {
+    pub(super) hardware: bool,
+    pub(super) start_seconds: Option<f64>,
+    pub(super) volume: Option<f64>,
+    pub(super) mute: Option<bool>,
+    pub(super) rate: Option<f64>,
+    pub(super) headers: Vec<(String, String)>,
+}
+
+impl Default for OpenConfig {
+    fn default() -> Self {
+        Self {
+            hardware: true,
+            start_seconds: None,
+            volume: None,
+            mute: None,
+            rate: None,
+            headers: Vec::new(),
+        }
+    }
+}
+
 pub(super) struct Api {
     _library: Library,
     create: unsafe extern "C" fn() -> Handle,
@@ -117,39 +139,79 @@ pub(super) struct Player<'a> {
 }
 
 impl<'a> Player<'a> {
-    pub(super) fn new(api: &'a Api, window: usize, hardware: bool) -> Result<Self, &'static str> {
+    pub(super) fn new(
+        api: &'a Api,
+        window: usize,
+        config: &OpenConfig,
+    ) -> Result<Self, &'static str> {
         let handle = unsafe { (api.create)() };
         if handle.is_null() {
             return Err("player-create");
         }
         let player = Self { api, handle };
-        let window_str = window.to_string();
         #[cfg(windows)]
         let gpu_context = "d3d11";
         #[cfg(target_os = "linux")]
         let gpu_context = "auto";
         #[cfg(windows)]
-        let hwdec = if hardware { "d3d11va" } else { "no" };
+        let hwdec = if config.hardware { "d3d11va" } else { "no" };
         #[cfg(target_os = "linux")]
-        let hwdec = if hardware { "auto-safe" } else { "no" };
-        let mut options = vec![
-            ("config", "no"),
-            ("load-scripts", "no"),
-            ("osc", "no"),
-            ("ytdl", "no"),
-            ("input-default-bindings", "no"),
-            ("input-vo-keyboard", "no"),
-            ("input-cursor", "no"),
-            ("autoload-files", "no"),
-            ("sub-auto", "no"),
-            ("audio-file-auto", "no"),
-            ("network-timeout", "8"),
-            ("vo", "gpu"),
-            ("gpu-context", gpu_context),
-            ("hwdec", hwdec),
+        let hwdec = if config.hardware { "auto-safe" } else { "no" };
+        let mut options: Vec<(&str, String)> = vec![
+            ("config", "no".into()),
+            ("load-scripts", "no".into()),
+            ("osc", "no".into()),
+            ("ytdl", "no".into()),
+            ("input-default-bindings", "no".into()),
+            ("input-vo-keyboard", "no".into()),
+            ("input-cursor", "no".into()),
+            ("autoload-files", "no".into()),
+            ("sub-auto", "no".into()),
+            ("audio-file-auto", "no".into()),
+            ("network-timeout", "8".into()),
+            ("cache", "yes".into()),
+            ("vo", "gpu".into()),
+            ("gpu-context", gpu_context.into()),
+            ("hwdec", hwdec.into()),
         ];
         if cfg!(windows) || window != 0 {
-            options.push(("wid", window_str.as_str()));
+            options.push(("wid", window.to_string()));
+        }
+
+        if let Some(start) = config.start_seconds.filter(|v| v.is_finite() && *v > 0.0) {
+            options.push(("start", format!("{start:.3}")));
+        }
+        if let Some(volume) = config
+            .volume
+            .filter(|v| v.is_finite() && (0.0..=100.0).contains(v))
+        {
+            options.push(("volume", format!("{volume:.2}")));
+        }
+        if let Some(mute) = config.mute {
+            options.push(("mute", if mute { "yes" } else { "no" }.into()));
+        }
+        if let Some(rate) = config
+            .rate
+            .filter(|v| v.is_finite() && (0.25..=4.0).contains(v))
+        {
+            options.push(("speed", format!("{rate:.3}")));
+        }
+
+        let mut extra_headers = Vec::new();
+        for (name, value) in &config.headers {
+            if name.eq_ignore_ascii_case("user-agent") {
+                options.push(("user-agent", value.clone()));
+            } else if name.eq_ignore_ascii_case("referer") || name.eq_ignore_ascii_case("referrer")
+            {
+                options.push(("referrer", value.clone()));
+            } else {
+                // Frame each header using mpv's %<byte_len>%<value> list syntax so commas are preserved.
+                let line = format!("{name}: {value}");
+                extra_headers.push(format!("%{}%{line}", line.len()));
+            }
+        }
+        if !extra_headers.is_empty() {
+            options.push(("http-header-fields", extra_headers.join("")));
         }
         for (name, value) in options {
             let name = CString::new(name).map_err(|_| "player-option")?;

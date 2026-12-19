@@ -2,6 +2,7 @@ import { JsonArrayStream, JsonArrayStreamError } from '../parsers/json-array-str
 import { holdValue } from '../workers/held-values';
 import { sameCatalogItems } from '../utils/catalog-items';
 import { serializedBytes } from '../utils/serialized-bytes';
+import { resolveFetchUrl } from '../utils/fetch-helper';
 import { packCatalog } from './catalog-cache-codec';
 import type { SeriesItem, VodItem } from '../types';
 import {
@@ -142,7 +143,7 @@ export async function streamXtreamCatalogInWorker(
     ({ failure, items, inputBytes, elapsedMs: Date.now() - started });
   let complete = false;
   try {
-    const response = await fetch(request.url, { signal: controller.signal });
+    const response = await fetch(resolveFetchUrl(request.url), { signal: controller.signal });
     touch();
     // Chromium 53's polyfilled abort can't stop a body nobody reads.
     const discard = (failure: XtreamRequestErrorCode): XtreamCatalogStreamResponse => {

@@ -17,6 +17,7 @@ import type {
 } from '../workers/tasks';
 import type { EpgChannel, ParsedEpg, Programme } from '../types';
 import { CONFIG } from '../config';
+import { resolveFetchUrl } from '../utils/fetch-helper';
 import { createLogger } from '../utils/logger';
 import { yieldToEventLoop } from '../utils/yield';
 
@@ -332,7 +333,7 @@ async function parsePass(
   let nextProgressBytes = PROGRESS_INTERVAL_BYTES;
   const started = Date.now();
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(resolveFetchUrl(url), { signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     stage = 'read';
     reader = typeof response.body?.getReader === 'function'

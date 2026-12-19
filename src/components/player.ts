@@ -241,6 +241,7 @@ export class Player {
       headerPlayback: () => StorageService.getHeaderPlayback(),
       onError: reason => this.onError(reason),
       onAudioTracksUpdated: () => {
+        this.tracks.applyDesktopAudioSelection();
         this.tracks.applyHlsAudioSelection();
         this.tracks.applyLunaAudioSelection();
         if (this.osd.isVisible()) this.osd.render();
@@ -248,6 +249,7 @@ export class Player {
         this.onPlaybackStateChanged();
       },
       onSubtitleTracksUpdated: () => {
+        this.tracks.applyDesktopSubtitleSelection();
         this.tracks.applyHlsSubtitleSelection();
         if (this.osd.isVisible()) this.osd.render();
       },
@@ -1794,6 +1796,9 @@ export class Player {
 
   /** Where the picture belongs: a preview slot rect, or null for full screen. */
   setVideoDisplay(rect: Rectangle | null): void {
+    if (platform.capabilities.desktopPlayback) {
+      this.pipeline.setDesktopDisplay(rect);
+    }
     if (!rect) {
       this.pipeline.setLunaDisplay('full');
       return;
@@ -2552,6 +2557,9 @@ export class Player {
     const key = aspectPreferenceKey(this.currentChannel, this.vod);
     if (key) StorageService.setAspectRatio(key, mode);
     this.showAspectRatio(mode);
+    if (platform.capabilities.desktopPlayback) {
+      this.pipeline.setDesktopAspectRatio(mode);
+    }
     const session = this.aspectSession;
     void this.tvAspect?.pick(mode).then(result => {
       // A failure that settles after a zap or exit belongs to what was left.
@@ -2569,6 +2577,9 @@ export class Player {
   private loadAspectRatio(): void {
     const mode = StorageService.getAspectRatio(aspectPreferenceKey(this.currentChannel, this.vod));
     this.showAspectRatio(mode);
+    if (platform.capabilities.desktopPlayback) {
+      this.pipeline.setDesktopAspectRatio(mode);
+    }
     this.tvAspect?.enter(mode);
   }
 

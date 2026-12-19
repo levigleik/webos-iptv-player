@@ -20,7 +20,11 @@ export const lifecycle: PlatformLifecycle = {
       window.close();
       return;
     }
-    await invoke('prototype_shutdown');
+    try {
+      await invoke('media_shutdown');
+    } catch {
+      log.warn('Desktop media shutdown failed during exit');
+    }
     await getCurrentWindow().destroy();
   },
 };

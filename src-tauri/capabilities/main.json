@@ -9,6 +9,14 @@
     "core:window:allow-destroy",
     "allow-prototype-open",
     "allow-prototype-control",
-    "allow-prototype-shutdown"
+    "allow-prototype-shutdown",
+    "allow-media-open",
+    "allow-media-control",
+    "allow-media-set-layout",
+    "allow-media-shutdown",
+    "allow-transport-config",
+    "allow-transport-allow-origins",
+    "allow-local-playlist-pick",
+    "allow-local-playlist-delete"
   ]
 }

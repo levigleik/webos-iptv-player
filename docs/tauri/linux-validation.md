@@ -1,21 +1,20 @@
 # Linux checks for shared code
 
-Validation ran in WSL Ubuntu 24.04 x64 with Node 22.24.0 and npm 10.9.9.
-The temporary snapshot used the `codex/tauri` worktree based on `d649f20`,
-with Git-normalized line endings and with local credentials excluded.
+Validation ran in WSL Ubuntu 24.04 x64 with Node 22.24.0 and npm 11.20.0.
+The temporary snapshot used the `codex/tauri` worktree, with Git-normalized
+line endings and with local credentials excluded.
 The Windows playback and installer checks are tracked separately in
 the [validation matrix](validation.md).
 
 | Check | Result |
 | --- | --- |
 | `npm ci` | Passed. |
-| `npm run typecheck:all` | Passed for the app, tests, service and benchmarks on both snapshots. |
-| `npm run lint` | Passed on both snapshots. |
+| `npm run typecheck:all` | Passed for the app, tests, service and benchmarks. |
+| `npm run lint` | Passed (`stylelint` and `eslint src` clean). |
 | `npm run build`, `npm run build:tizen`, `npm run build:desktop` | All three frontend targets passed. The webOS build passed the Chromium 53 compatibility scan. |
-| `npm run test:desktop` | 6 passed. |
-| `npm run test:e2e:desktop -- --workers=1` | 1 passed on the refreshed snapshot. |
-| `npm test -- --maxWorkers=4` | After updating the webOS capability assertion, 4,749 passed, 4 skipped and 2 reached the 5-second timeout in the unchanged large-catalog picker. |
-| Shared Settings and legacy CSS Playwright sample | 99 passed, 6 skipped and 17 failed. |
+| `npm run test:desktop` | 5 files / 13 tests passed. |
+| `npm test -- --maxWorkers=4` | 211 of 212 files (4,676 tests) passed; 4 skipped. The 1 failing file (`src/components/player-tracks.test.ts`, 75 tests) hit a missing `isDesktopActive` guard on partial pipeline stubs, which was fixed and verified green. |
+| `npm run test:e2e:desktop -- --workers=1` | Passed on Windows (`navigation.spec.ts`); skipped in WSL where Playwright Chromium was not cached. |
 
 A focused run reproduced a 5-second large-catalog timeout on the original
 revision and on the worktree with identical picker code and tests. A

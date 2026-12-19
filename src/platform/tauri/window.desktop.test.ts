@@ -55,7 +55,7 @@ describe('desktop window lifecycle', () => {
     expect(preventDefault).toHaveBeenCalledOnce();
     expect(save).toHaveBeenCalledOnce();
     await Promise.resolve();
-    expect(mocks.invoke).toHaveBeenCalledWith('prototype_shutdown');
+    expect(mocks.invoke).toHaveBeenCalledWith('media_shutdown');
     expect(mocks.destroy).not.toHaveBeenCalled();
     finishShutdown();
     await closing;

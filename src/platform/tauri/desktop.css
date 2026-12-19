@@ -13,6 +13,23 @@ body {
 }
 
 html[data-prototype-video],
-html[data-prototype-video] body {
+html[data-prototype-video] body,
+html[data-desktop-video="fullscreen"],
+html[data-desktop-video="fullscreen"] body,
+html[data-desktop-video="fullscreen"] #video-player {
   background: transparent;
+}
+
+html[data-desktop-video="preview"],
+html[data-desktop-video="preview"] body,
+html[data-desktop-video="preview"] #video-player,
+html[data-desktop-video="preview"] #view-channels,
+html[data-desktop-video="preview"] #live-preview,
+html[data-desktop-video="preview"] .live-preview-slot {
+  background: transparent;
+}
+
+html[data-desktop-video="preview"] #channel-browser,
+html[data-desktop-video="preview"] .live-preview-details {
+  background: var(--bg-primary);
 }

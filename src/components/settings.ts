@@ -903,6 +903,9 @@ export class Settings {
                     : html`<div class="empty-hint">${t('settings.noPlaylists')}</div>`}
                 </div>
                 <button class="btn btn-primary" data-focusable id="add-playlist">${t('settings.addPlaylist')}</button>
+                ${platform.capabilities.desktopPlayback && platform.desktop?.isAvailable()
+                  ? html`<button class="btn btn-secondary" data-focusable id="add-local-playlist">M3U</button>`
+                  : ''}
               </div>
 
               ${platform.capabilities.bundledService ? html`
@@ -1621,6 +1624,8 @@ export class Settings {
       this.scrollToCategory(el.dataset.settingsTarget as SettingsCategory);
     } else if (el.id === 'add-playlist') {
       this.addPlaylistEntry();
+    } else if (el.id === 'add-local-playlist') {
+      void this.addLocalPlaylistEntry();
     } else if (el.classList.contains('remove-playlist')) {
       this.authorizeSourceRemoval(this.sourceId(el), () => this.removePlaylistEntry(el));
     } else if (el.id === 'add-epg-source') {
@@ -2411,7 +2416,19 @@ export class Settings {
     if (trigger) this.nav.focus(trigger);
   }
 
-  private addPlaylistEntry(): void {
+  private async addLocalPlaylistEntry(): Promise<void> {
+    if (!platform.desktop) return;
+    try {
+      const picked = await platform.desktop.pickLocalPlaylist();
+      if (!picked) return;
+      this.addPlaylistEntry(picked.name, picked.url);
+    } catch (err) {
+      log.warn('Local playlist import failed:', err);
+      showToast(t('app.loadFailed'));
+    }
+  }
+
+  private addPlaylistEntry(initialName?: string, initialUrl?: string): void {
     const entries = $('#playlist-entries', this.container);
     if (!entries) return;
 
@@ -2457,6 +2474,14 @@ export class Settings {
       <button class="btn btn-danger remove-playlist" data-focusable>${t('common.remove')}</button>
     `;
     entries.appendChild(row);
+    if (initialName !== undefined) {
+      const nameInput = row.querySelector<HTMLInputElement>('.playlist-name');
+      if (nameInput) nameInput.value = initialName;
+    }
+    if (initialUrl !== undefined) {
+      const urlInput = row.querySelector<HTMLInputElement>('.playlist-url');
+      if (urlInput) urlInput.value = initialUrl;
+    }
     this.refreshManualEpgScopes();
 
     const newInput = row.querySelector<HTMLElement>('input');
@@ -2803,6 +2828,7 @@ export class Settings {
     const id = card.dataset.id || '';
     const url = card.querySelector<HTMLInputElement>('.xtream-url')!.value.trim();
     const username = card.querySelector<HTMLInputElement>('.xtream-username')!.value.trim();
+    if (url) await platform.desktop?.syncTransportOrigins([url]);
     const password = card.querySelector<HTMLInputElement>('.xtream-password')!.value;
     if (!url || !username || !password) {
       this.setXtreamStatus(id, html`${t('settings.enterCredentials')}`, 'err');
@@ -2898,7 +2924,10 @@ export class Settings {
       },
       filter: this.cardLiveCategories(id, account.key),
       snapshot,
-      loadCategories: signal => client.getLiveCategories(signal),
+      loadCategories: async (signal) => {
+        if (account.url) await platform.desktop?.syncTransportOrigins([account.url]);
+        return client.getLiveCategories(signal);
+      },
       onDone: (filter, categories) => {
         const catalogIds = categories.map(category => category.id);
         const counts: Record<string, number> = {};
@@ -3055,6 +3084,7 @@ export class Settings {
 
     const previousManualEpgSources = StorageService.getManualEpgSources();
     StorageService.setManualEpgSources(manualEpgSources);
+    void platform.desktop?.syncTransportOrigins();
     const previousGuideOff = StorageService.getGuideOffSources();
     StorageService.setGuideOffSources(guideOff);
 

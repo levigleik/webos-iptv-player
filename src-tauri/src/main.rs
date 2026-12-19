@@ -2,8 +2,10 @@
 
 use tauri::{webview::NewWindowResponse, Url, WebviewWindowBuilder};
 
+mod local_playlists;
 #[cfg(any(windows, target_os = "linux"))]
 mod native_playback;
+mod transport;
 
 fn allowed_origin(url: &Url, allowed: &Url) -> bool {
     url.scheme() == allowed.scheme()
@@ -13,6 +15,14 @@ fn allowed_origin(url: &Url, allowed: &Url) -> bool {
         && url.password().is_none()
 }
 
+fn origin_header(url: &Url) -> String {
+    match (url.scheme(), url.host_str(), url.port()) {
+        (scheme, Some(host), Some(port)) => format!("{scheme}://{host}:{port}"),
+        (scheme, Some(host), None) => format!("{scheme}://{host}"),
+        _ => "https://tauri.localhost".into(),
+    }
+}
+
 fn main() {
     let builder = tauri::Builder::default();
     #[cfg(any(windows, target_os = "linux"))]
@@ -20,12 +30,27 @@ fn main() {
         native_playback::prototype_open,
         native_playback::prototype_control,
         native_playback::prototype_shutdown,
+        native_playback::media_open,
+        native_playback::media_control,
+        native_playback::media_set_layout,
+        native_playback::media_shutdown,
+        transport::transport_config,
+        transport::transport_allow_origins,
+        local_playlists::local_playlist_pick,
+        local_playlists::local_playlist_delete,
+    ]);
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        transport::transport_config,
+        transport::transport_allow_origins,
+        local_playlists::local_playlist_pick,
+        local_playlists::local_playlist_delete,
     ]);
     builder
         .setup(|app| {
             let config = app.config();
             let window = &config.app.windows[0];
-            let allowed = if cfg!(feature = "custom-protocol") {
+            let allowed = if !cfg!(dev) {
                 Url::parse("https://tauri.localhost")?
             } else {
                 config
@@ -34,16 +59,12 @@ fn main() {
                     .clone()
                     .ok_or("missing desktop dev URL")?
             };
-            let window_builder = WebviewWindowBuilder::from_config(app, window)?
+            let app_origin = origin_header(&allowed);
+            WebviewWindowBuilder::from_config(app, window)?
                 .on_navigation(move |url| allowed_origin(url, &allowed))
-                .on_new_window(|_, _| NewWindowResponse::Deny);
-            #[cfg(windows)]
-            let window_builder = if native_playback::use_separate_surface() {
-                window_builder.transparent(true)
-            } else {
-                window_builder
-            };
-            window_builder.build()?;
+                .on_new_window(|_, _| NewWindowResponse::Deny)
+                .build()?;
+            transport::install(app, app_origin)?;
             #[cfg(any(windows, target_os = "linux"))]
             native_playback::install(app)?;
             Ok(())

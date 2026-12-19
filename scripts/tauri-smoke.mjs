@@ -13,6 +13,7 @@ const { values } = parseArgs({
     extended: { type: 'boolean' },
     fullscreen: { type: 'boolean' },
     inspect: { type: 'boolean' },
+    transport: { type: 'boolean' },
   },
 });
 const port = Number(values.port);
@@ -35,6 +36,7 @@ try {
   console.log(`Desktop UI and local navigation policy passed (${values.mode}).`);
 
   if (values.fullscreen) await smokeFullscreen(page);
+  if (values.transport) await smokeTransport(page);
   if (values.media || values.extended || values.inspect) await smokeMedia(page, values);
 } finally {
   await browser.close();
@@ -80,6 +82,60 @@ async function smokeCsp(page) {
     script.remove();
   }));
   assert.equal(blocked, true, 'WebView CSP allowed an injected inline script');
+}
+
+async function smokeTransport(page) {
+  const result = await page.evaluate(async () => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    const cfg = await invoke('transport_config');
+    const proxy = (url) => `${cfg.baseUrl}/proxy/${cfg.token}?url=${encodeURIComponent(url)}`;
+
+    // 1. No-CORS M3U succeeds through scoped Rust transport.
+    const noCorsRes = await fetch(proxy('http://127.0.0.1:38380/transport/no-cors.m3u'));
+    const noCorsText = await noCorsRes.text();
+
+    // 2. Cross-origin redirect strips X-Fixture-Token so receiver returns 200 instead of 400.
+    const crossRes = await fetch(proxy('http://127.0.0.1:38380/transport/cross-origin.mp4'), {
+      method: 'HEAD',
+      headers: { 'X-Fixture-Token': 'test-token' },
+    });
+
+    // 3. Oversized declared response is rejected with 413 when X-Max-Bytes is set.
+    const overRes = await fetch(proxy('http://127.0.0.1:38380/transport/oversized.m3u'), {
+      headers: { 'X-Max-Bytes': '1048576' },
+    });
+
+    // 4. Slow response aborts cleanly via AbortController.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 400);
+    let aborted = false;
+    try {
+      await fetch(proxy('http://127.0.0.1:38380/transport/slow.m3u'), { signal: controller.signal });
+    } catch {
+      aborted = true;
+    } finally {
+      clearTimeout(timer);
+    }
+
+    // 5. Disallowed origin is rejected with 403.
+    const blockedRes = await fetch(proxy('http://127.0.0.1:1/forbidden'));
+
+    return {
+      noCorsStatus: noCorsRes.status,
+      noCorsValid: noCorsText.includes('#EXTM3U'),
+      crossOriginStatus: crossRes.status,
+      oversizedStatus: overRes.status,
+      aborted,
+      blockedStatus: blockedRes.status,
+    };
+  });
+  assert.equal(result.noCorsStatus, 200);
+  assert.equal(result.noCorsValid, true);
+  assert.equal(result.crossOriginStatus, 200);
+  assert.equal(result.oversizedStatus, 413);
+  assert.equal(result.aborted, true);
+  assert.equal(result.blockedStatus, 403);
+  console.log('Desktop Rust transport (no-CORS, cross-origin redirect header strip, oversize 413, abort, origin block) passed.');
 }
 
 async function smokeFullscreen(page) {

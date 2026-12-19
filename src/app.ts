@@ -131,9 +131,13 @@ class App {
     log.info('Initializing app');
     await StorageService.init();
     if (platform.id === 'tauri') await seedDevXtreamAccount();
+    await platform.desktop?.initTransport();
     ParentalControlService.reload();
-    StorageService.setPlaylistsReplacedHandler((previous, next) =>
-      ParentalControlService.reviewChangedSources(previous, next));
+    StorageService.setPlaylistsReplacedHandler((previous, next) => {
+      ParentalControlService.reviewChangedSources(previous, next);
+      platform.desktop?.deleteRemovedLocalPlaylists(previous, next);
+      void platform.desktop?.syncTransportOrigins();
+    });
     ParentalControlService.setChallengeHandler(request =>
       this.parentalPinPrompt.showChallenge(request));
     StorageService.setWriteFailureHandler(() => showToast(t('app.saveFailed')));

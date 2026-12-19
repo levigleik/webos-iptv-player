@@ -82,53 +82,63 @@ according to the acceptance matrix.
 
 ## Observations on the Windows build host
 
-The development build on Windows 11 Pro build 26300 and WebView2
-158.0.4370.61 loaded the shared frontend, blocked external navigation
-and blocked an injected inline script. F11 entered Windows fullscreen,
-and Escape restored the previous window size. The Chromium desktop
-smoke also verified single-ring navigation, text editing, and clickable
-Settings controls at 1280 × 720 and 800 × 450.
+The packaged build (`--features custom-protocol`, port `1420` stopped) on
+Windows 11 Pro build 26300 and WebView2 158.0.4370.61 loaded the shared
+frontend from `https://tauri.localhost`, blocked external navigation and
+blocked an injected inline script. Fixing `src-tauri/src/main.rs` to gate the
+allowed origin on `!cfg!(dev)` (rather than `cfg!(feature = "custom-protocol")`)
+resolved a bug where debug-bundled NSIS installers stayed on `about:blank`.
+F11 entered Windows fullscreen, and Escape restored the previous window size.
+The Chromium desktop smoke also verified single-ring navigation, text editing,
+and clickable Settings controls at 1280 × 720 and 800 × 450.
 
-On the RTX 4060 Ti, all four 360p fixtures advanced playback with
-`hwdec-current=d3d11va`. Times below measure the first positive playback
-position reported through IPC during one development run. They include
-session startup and event sampling, so visible first-frame timing is
-still pending.
+The scoped Rust WinHTTP loopback transport (`--transport`) passed on the
+packaged build: no-CORS M3U returned HTTP 200, cross-origin redirect stripped
+`X-Fixture-Token` and returned HTTP 200 from the redirect receiver, declared
+oversized responses returned HTTP 413 under `X-Max-Bytes`, slow responses
+aborted cleanly via `AbortController`, and disallowed origins returned HTTP 403.
+
+On the RTX 4060 Ti with `SeparateSurface` enabled, all four 360p fixtures
+advanced playback with `hwdec-current=d3d11va` and zero presentation/decoder
+drops in packaged mode (`--mode installed --fullscreen --transport --media --extended`).
+Times below measure the first positive playback position reported through IPC:
 
 | Fixture | First positive position | Additional observations |
 | --- | --- | --- |
-| MP4 | 3807 ms | Paused and sought to 18 s. |
-| HLS | 1174 ms | Switched between audio tracks, enabled the WebVTT track, then disabled subtitles. |
-| MPEG-TS | 2416 ms | The disconnected variant ended and a new source played afterward. |
-| DASH | 1317 ms | The 24 s VOD advanced and reported an audio track. |
+| MP4 | 921 ms | Paused and sought to 18 s; `d3d11va`, 0 drops. |
+| HLS | 652 ms | Switched between audio tracks (`Track 1`/`Track 2`), enabled WebVTT `Track 3`, then disabled subtitles; `d3d11va`, 0 drops. |
+| MPEG-TS | 1291 ms | The disconnected variant ended cleanly and a new source played afterward; `d3d11va`, 0 drops. |
+| DASH | 670 ms | The 24 s VOD advanced and reported an AAC audio track; `d3d11va`, 0 drops. |
 
 Software decoding played the MP4 and the next load restored D3D11VA.
 50 rapid opens ended on the latest load ID and Stop returned a stopped
-event. Audio overlap, resource use, sustained 4K60, and reference-iGPU
-performance still need measurement.
+event. Synchronous `SeparateSurface` activation before `libmpv` swapchain
+creation was verified visually via unobstructed Windows DWM capture
+(`--mode installed --inspect`): decoded HLS test-pattern video, native
+WebVTT captions (`Caption 5`), and the translucent HTML overlay box
+composited together simultaneously. End-to-end interactive smoke in packaged
+mode also verified live playback (`d3d11va`), channel switching, Movies and
+Series catalogs, VOD playback with seek and pause (`d3d11va`), desktop
+Settings layout (local M3U button present, TV LAN setup hidden), and online
+subtitle provider transport. Audio overlap, resource use, sustained 4K60,
+and reference-iGPU performance still need measurement.
 
-The same-window composition experiment showed the translucent HTML
-marker over a black area while libmpv's child window was behind WebView2.
-Raising the child showed the decoded test pattern and hid the marker.
-This was reproduced with the page background cleared. Compositing both
-surfaces is a separate D3 requirement from successful decoding.
-`src-tauri/src/native_playback/separate_surface.rs` is now wired behind
-the opt-in `IPTV_TAURI_SEPARATE_SURFACE=1` environment variable (enabling
-a transparent main window, `Moved`/`Focused`/`Resized`/`ScaleFactorChanged`
-alignment, and main-thread teardown after worker join). Visual
-confirmation on Windows with `--inspect` and M1–M4 / N1–N3 qualification
-remain open.
+In Rust (`cargo test --locked --manifest-path src-tauri/Cargo.toml -- --include-ignored`),
+all 14 unit tests passed (including libmpv v0.42.0 init, `SeparateSurface`,
+URL/header/control validation, transport token/origin/redirect/`Accept-Encoding`
+stripping, and local M3U copy/delete/path-traversal checks). Desktop Vitest
+passed (`npm run test:desktop`), desktop Playwright E2E passed
+(`npm run test:e2e:desktop -- --workers=1`), and all three frontend builds
+(`build`, `build:tizen`, `build:desktop`) passed including the webOS Chromium 53
+compatibility gate.
 
-An unsigned debug NSIS installer was generated locally at
-`%LOCALAPPDATA%/iptv-tauri-nsis/debug/bundle/nsis/IPTV Player_1.18.0_x64-setup.exe`.
-Its SHA-256 is
-`4CF87758B334848F89192EEBB81243268AC929457C7057FEF1EE723C503F19F0`.
-Test that installer with the development server stopped and with an
-isolated WebView2 profile. Same-host success closes only the installed
-smoke checks. Clean-machine and upgrade qualification come later.
-Release attempts stopped when Windows refused access to the generated
-`tauri-runtime` build-script executable, with OS errors 5 and 32. The
-cause remains unverified.
+An earlier unsigned debug NSIS installer was generated locally at
+`%LOCALAPPDATA%/iptv-tauri-nsis/debug/bundle/nsis/IPTV Player_1.18.0_x64-setup.exe`
+with SHA-256 `4CF87758B334848F89192EEBB81243268AC929457C7057FEF1EE723C503F19F0`
+(predating the `!cfg!(dev)` fix). Release build OS errors 5 and 32 on the
+`tauri-runtime` build-script executable were resolved without altering Windows
+security settings by setting `CARGO_BUILD_JOBS=1` (`cargo build --release --locked`
+finished cleanly in 3m 18s). Clean-machine and upgrade qualification come later.
 
 ## Release and recovery
 

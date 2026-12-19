@@ -15,7 +15,8 @@ export interface PlatformCapabilities {
   desktopPlayback: boolean;
 }
 
-import type { Action } from '../types';
+import type { Action, AudioOption, PlaylistEntry, SubtitleOption } from '../types';
+import type { AspectRatio } from '../services/aspect-ratio';
 
 export interface PlatformKeys {
   /** Register the keys the app uses with the OS, where it requires that. */
@@ -83,6 +84,47 @@ export interface PlatformSystem {
 }
 
 
+export interface DesktopDisplayRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface DesktopMediaOptions {
+  url: string;
+  headers?: Record<string, string>;
+  startSeconds?: number;
+  volume?: number;
+  muted?: boolean;
+  rate?: number;
+  onAudioTracksUpdated?: () => void;
+  onSubtitleTracksUpdated?: () => void;
+  onError?: () => void;
+}
+
+export interface DesktopMediaSession {
+  audioOptions(): AudioOption[];
+  setAudioTrack(index: number): boolean;
+  subtitleOptions(): SubtitleOption[];
+  setSubtitleTrack(index: number): boolean;
+  setSubtitleOffset(seconds: number): void;
+  addSubtitleUrl(url: string): void;
+  addSubtitleText(content: string, format: string): void;
+  setAspectRatio(mode: AspectRatio): void;
+  setDisplayRect(rect: DesktopDisplayRect | null): void;
+  destroy(): void;
+}
+
+export interface PlatformDesktop {
+  isAvailable(): boolean;
+  initTransport(): Promise<void>;
+  syncTransportOrigins(extraOrigins?: readonly string[]): Promise<void>;
+  pickLocalPlaylist(): Promise<{ id: string; name: string; url: string } | null>;
+  deleteRemovedLocalPlaylists(previous: readonly PlaylistEntry[], next: readonly PlaylistEntry[]): void;
+  createMediaElement(videoEl: HTMLVideoElement, options: DesktopMediaOptions): DesktopMediaSession | null;
+}
+
 export interface Platform {
   id: 'webos' | 'tizen' | 'tauri';
   capabilities: PlatformCapabilities;
@@ -91,4 +133,5 @@ export interface Platform {
   service: PlatformService;
   reminders: PlatformReminders;
   system: PlatformSystem;
+  desktop?: PlatformDesktop;
 }

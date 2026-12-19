@@ -31,6 +31,34 @@ export type FetchPrefixValidator = (
   complete: boolean,
 ) => FetchPrefixVerdict;
 
+export interface DesktopTransportConfig {
+  baseUrl: string;
+  token: string;
+}
+
+let desktopTransport: DesktopTransportConfig | null = null;
+
+export function setDesktopTransport(config: DesktopTransportConfig | null): void {
+  desktopTransport = config;
+}
+
+export function getDesktopTransport(): DesktopTransportConfig | null {
+  return desktopTransport;
+}
+
+export function resolveFetchUrl(url: string): string {
+  if (!desktopTransport) return url;
+  if (url.indexOf('local-playlist://') === 0) {
+    const id = url.slice('local-playlist://'.length);
+    return `${desktopTransport.baseUrl}/local-playlist/${desktopTransport.token}/${encodeURIComponent(id)}`;
+  }
+  if (/^https?:\/\//i.test(url)) {
+    if (url.indexOf(`${desktopTransport.baseUrl}/`) === 0) return url;
+    return `${desktopTransport.baseUrl}/proxy/${desktopTransport.token}?url=${encodeURIComponent(url)}`;
+  }
+  return url;
+}
+
 export async function fetchWithTimeout(
   url: string,
   options: RequestInit = {},
@@ -40,7 +68,7 @@ export async function fetchWithTimeout(
   const timer = setTimeout(() => controller.abort(), timeout);
 
   try {
-    const response = await fetch(url, { ...options, signal: controller.signal });
+    const response = await fetch(resolveFetchUrl(url), { ...options, signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     return response;
   } finally {
@@ -53,7 +81,7 @@ export async function fetchText(url: string, timeout = 30000): Promise<string> {
   const timer = setTimeout(() => controller.abort(), timeout);
 
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(resolveFetchUrl(url), { signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     return await response.text();
   } finally {
@@ -132,7 +160,7 @@ export async function fetchLimitedText(
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let complete = false;
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(resolveFetchUrl(url), { signal: controller.signal });
     if (!response.ok) {
       throw new FetchTextError(
         'http', `HTTP ${response.status}: ${response.statusText}`, response.status);

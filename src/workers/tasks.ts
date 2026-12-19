@@ -480,4 +480,8 @@ export interface AppWorkerTasks {
     request: ScopedSearchReleaseRequest;
     response: SearchIndexResponse;
   };
+  'transport.configure': {
+    request: { baseUrl: string; token: string } | null;
+    response: void;
+  };
 }
