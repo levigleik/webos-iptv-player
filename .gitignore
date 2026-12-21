@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-tizen/
 dist-tauri/
+dist-tauri-env/
 dist-preview/
 *.ipk
 *.wgt

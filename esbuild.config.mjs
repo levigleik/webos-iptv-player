@@ -1,5 +1,7 @@
 import * as esbuild from 'esbuild';
 import { cpSync, existsSync, readFileSync, writeFileSync, readdirSync, rmSync, mkdirSync } from 'fs';
+import { randomUUID } from 'node:crypto';
+import { parseEnv } from 'node:util';
 import {
   LEGACY_JS_BANNER,
   scanBundle,
@@ -25,8 +27,20 @@ if (!Object.hasOwn(TARGETS, PLATFORM)) {
 const IS_WEBOS = PLATFORM === 'webos';
 const IS_TIZEN = PLATFORM === 'tizen';
 const IS_TAURI = PLATFORM === 'tauri';
+const tauriWithEnv = IS_TAURI && process.env.IPTV_TAURI_BUILD_WITH_ENV === '1';
 if (!IS_TAURI && existsSync('.env.local')) process.loadEnvFile('.env.local');
-const [OUT, target] = TARGETS[PLATFORM];
+const [defaultOut, target] = TARGETS[PLATFORM];
+const OUT = tauriWithEnv ? 'dist-tauri-env' : defaultOut;
+const desktopEnv = tauriWithEnv ? parseEnv(readFileSync('.env', 'utf8')) : {};
+const desktopValue = (name) => desktopEnv[name]?.trim() ?? '';
+const xtreamSeed = tauriWithEnv ? {
+  url: desktopValue('IPTV_XTREAM_URL'),
+  username: desktopValue('IPTV_XTREAM_USERNAME'),
+  password: desktopValue('IPTV_XTREAM_PASSWORD'),
+} : null;
+if (xtreamSeed && (!xtreamSeed.url || !xtreamSeed.username || !xtreamSeed.password)) {
+  throw new Error('Set IPTV_XTREAM_URL, IPTV_XTREAM_USERNAME and IPTV_XTREAM_PASSWORD in .env.');
+}
 // Checked-in but regenerated on every build; never a source input.
 const GENERATED_STYLESHEET = 'legacy-webos-base.css';
 // Read version from package.json (single source of truth)
@@ -117,12 +131,16 @@ cpSync('assets/icons', `${OUT}/assets/icons`, { recursive: true });
 // lazy TV bundle for Widevine and is also used by the desktop preview.
 const serviceId = IS_WEBOS ? JSON.parse(readFileSync('bundled-service/src/services.json', 'utf8')).id : '';
 const appId = appinfo?.id ?? tizenIds?.appId ?? 'com.lennylxx.iptv.desktop';
-const subtitleKey = (name) => IS_TAURI ? '' : (process.env[name]?.trim() ?? '');
+const subtitleKey = (name) => IS_TAURI ? desktopValue(name) : (process.env[name]?.trim() ?? '');
 const define = {
   '__APP_VERSION__': JSON.stringify(version),
   '__SUBDL_API_KEY__': JSON.stringify(subtitleKey('IPTV_SUBDL_API_KEY')),
   '__ASSRT_API_KEY__': JSON.stringify(subtitleKey('IPTV_ASSRT_API_KEY')),
   '__OPENSUBTITLES_API_KEY__': JSON.stringify(subtitleKey('IPTV_OPENSUBTITLES_API_KEY')),
+  '__TAURI_XTREAM_SEED__': JSON.stringify(xtreamSeed),
+  '__TAURI_ENV_BUILD_ID__': JSON.stringify(tauriWithEnv ? randomUUID() : ''),
+  '__OPENSUBTITLES_USERNAME__': JSON.stringify(desktopValue('IPTV_OPENSUBTITLES_USERNAME')),
+  '__OPENSUBTITLES_PASSWORD__': JSON.stringify(desktopValue('IPTV_OPENSUBTITLES_PASSWORD')),
   '__APP_ID__': JSON.stringify(appId),
   '__SERVICE_ID__': JSON.stringify(serviceId),
   '__ENABLE_PSEUDO_LOCALE__': JSON.stringify(IS_WEBOS && isPreview),

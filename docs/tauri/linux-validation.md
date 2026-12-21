@@ -66,8 +66,8 @@ Node `24.19.0`, npm `11.17.0`, Rust `1.99.0`, `webkit2gtk-4.1` `2.54.3`,
   installed; install `mpv-libs` to exercise live native playback.
 - `scripts/dev.mjs` (`--platform=tauri`) exposes a dev-only loopback route
   `GET /__dev/xtream-seed` that reads `IPTV_XTREAM_*` from `.env` at request
-  time, and `src/platform/tauri/dev-seed.ts` seeds the account on first boot
-  when `127.0.0.1:1420` has no saved playlists (never bundled in production).
+  time, and `src/platform/tauri/xtream-seed.ts` seeds the account on first boot
+  when `127.0.0.1:1420` has no saved playlists.
 - Windows-specific D2, D3, and D5 items (NSIS installer smoke, WebView2
   isolated profile, Windows release build errors 5/32, D3D11VA/RTX/iGPU
   qualification, and visual verification of `IPTV_TAURI_SEPARATE_SURFACE=1`)

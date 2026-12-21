@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StorageService } from '../../services/storage-service';
-import { seedDevXtreamAccount } from './dev-seed';
+import { seedDesktopXtreamAccount } from './xtream-seed';
 
 function setLocation(url: string): void {
   Object.defineProperty(window, 'location', {
@@ -10,7 +10,7 @@ function setLocation(url: string): void {
   });
 }
 
-describe('seedDevXtreamAccount', () => {
+describe('seedDesktopXtreamAccount', () => {
   const originalLocation = window.location;
 
   beforeEach(() => {
@@ -32,7 +32,7 @@ describe('seedDevXtreamAccount', () => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetchMock);
 
-    expect(await seedDevXtreamAccount()).toBe(false);
+    expect(await seedDesktopXtreamAccount()).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(StorageService.getPlaylists()).toEqual([]);
   });
@@ -46,7 +46,7 @@ describe('seedDevXtreamAccount', () => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetchMock);
 
-    expect(await seedDevXtreamAccount()).toBe(false);
+    expect(await seedDesktopXtreamAccount()).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(StorageService.getPlaylists()).toHaveLength(1);
   });
@@ -64,7 +64,7 @@ describe('seedDevXtreamAccount', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    expect(await seedDevXtreamAccount()).toBe(true);
+    expect(await seedDesktopXtreamAccount()).toBe(true);
     expect(fetchMock).toHaveBeenCalledWith('/__dev/xtream-seed', { cache: 'no-store' });
 
     const saved = StorageService.getPlaylists();
@@ -80,5 +80,31 @@ describe('seedDevXtreamAccount', () => {
       },
     });
     expect(saved[0]!.id).toBeTruthy();
+  });
+
+  it('imports the packaged account once without calling the dev server', async () => {
+    setLocation('https://tauri.localhost/');
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    const seed = { url: 'http://host/a', username: 'u1', password: 'p1' };
+
+    expect(await seedDesktopXtreamAccount(seed)).toBe(true);
+    expect(StorageService.getPlaylists()[0]?.xtream).toMatchObject({ username: 'u1', password: 'p1' });
+    expect(await seedDesktopXtreamAccount({ ...seed, username: 'u2' })).toBe(false);
+    expect(StorageService.getPlaylists()[0]?.xtream?.username).toBe('u1');
+    expect(StorageService.setPlaylists([])).toBe(true);
+    expect(await seedDesktopXtreamAccount(seed)).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the private account out of a profile that already had playlists', async () => {
+    setLocation('https://tauri.localhost/');
+    StorageService.setPlaylists([{ id: 'existing-1', name: 'Existing', url: 'http://host/a.m3u' }]);
+    const seed = { url: 'http://host/a', username: 'u1', password: 'p1' };
+
+    expect(await seedDesktopXtreamAccount(seed)).toBe(false);
+    expect(StorageService.getPlaylists()[0]?.id).toBe('existing-1');
+    expect(StorageService.setPlaylists([])).toBe(true);
+    expect(await seedDesktopXtreamAccount(seed)).toBe(false);
   });
 });

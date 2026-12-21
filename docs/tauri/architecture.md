@@ -13,6 +13,12 @@ The names below are proposed interfaces for implementation.
 | `npm run dev:desktop` | Watch that target and serve only its output on a fixed loopback port. Fail if the port is occupied. |
 | `npm run tauri dev` | Use `beforeDevCommand` to start the desktop watcher and `devUrl` to reach it. |
 | `npm run tauri build` | Use `beforeBuildCommand` to build the frontend and embed `frontendDist` from `../dist-tauri`. No dev server at runtime. |
+| `npm run build:desktop:with-env` | Build a private installer on Windows x64 (NSIS) or Linux (Debian and AppImage). Read Xtream credentials and optional subtitle provider settings from the root `.env`. Write packages to `src-tauri/target/with-env/release/bundle/`. |
+
+The private package embeds those settings in the app bundle, where anyone with
+the package can extract them. It imports the Xtream account into an empty profile
+once. On Linux, the Debian package declares a dependency on `libmpv2`. The
+AppImage uses the system libmpv installation.
 
 In [esbuild.config.mjs](../../esbuild.config.mjs), audit every binary
 Tizen/webOS branch, including cleanup of hard-coded `dist/` paths. Emit

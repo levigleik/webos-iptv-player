@@ -18,7 +18,7 @@ import { SearchIndexPrewarmer } from './services/search-index-store';
 import { CATALOG_STORE } from './services/idb-schema';
 import type { SearchPrewarmSource } from './workers/tasks';
 import { platform } from './platform';
-import { seedDevXtreamAccount } from './platform/tauri/dev-seed';
+import { seedDesktopXtreamAccount } from './platform/tauri/xtream-seed';
 import { ChannelList } from './components/channel-list';
 import { Player } from './components/player';
 import { LivePreview } from './components/live-preview';
@@ -130,7 +130,7 @@ class App {
     const done = log.time('init');
     log.info('Initializing app');
     await StorageService.init();
-    if (platform.id === 'tauri') await seedDevXtreamAccount();
+    if (platform.id === 'tauri') await seedDesktopXtreamAccount();
     await platform.desktop?.initTransport();
     ParentalControlService.reload();
     StorageService.setPlaylistsReplacedHandler((previous, next) => {
