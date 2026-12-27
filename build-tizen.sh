@@ -92,18 +92,14 @@ if [ -n "$INSTALL" ]; then
   # `tz install` derives an app ID from the file name and uninstalls it first,
   # which fails when the name differs from the previous install. The same
   # "iptv-tizen.wgt" name each time updates the app in place and keeps its data;
-  # after a different name, the fallback below removes the old install first.
+  # after a different name, tizen-install.sh removes the old install first.
   APP_ID=$(sed -n 's/.*<tizen:application id="\([^"]*\)".*/\1/p' tizen/config.xml)
   info "Closing a running instance..."
   "$SDB" ${INSTALL_TARGET:+-s "$INSTALL_TARGET"} shell 0 was_kill "$APP_ID" >/dev/null 2>&1 || true
   INSTALL_WGT="$STAGE/Debug/iptv-tizen.wgt"
   info "Installing on ${INSTALL_TARGET:-the connected device}..."
-  if ! "$TZ" install -p "$INSTALL_WGT" "${TARGET_ARGS[@]}"; then
-    warn "Install failed; removing the old install and retrying (app data is lost)."
-    "$TZ" uninstall -p "$APP_PACKAGE.iptv-tizen" "${TARGET_ARGS[@]}" || true
-    "$TZ" install -p "$INSTALL_WGT" "${TARGET_ARGS[@]}" \
-      || error "Install failed. Is a device connected and the signing profile a Samsung one?"
-  fi
+  scripts/tizen-install.sh "$TZ" "$INSTALL_WGT" "$APP_PACKAGE" "${TARGET_ARGS[@]}" \
+    || error "Install failed. Is a device connected and the signing profile a Samsung one?"
   info "Launching $APP_PACKAGE..."
   "$TZ" run -p "$APP_PACKAGE" "${TARGET_ARGS[@]}"
   info "Done! App is running."

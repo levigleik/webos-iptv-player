@@ -25,7 +25,7 @@ npm run build:tizen                  # typecheck + dist-tizen/ (chrome94)
 - `tz run -p` takes the **package ID** (`LennyIptv1`), not the app ID.
 - `tz install` derives an app ID from the `.wgt` file name and uninstalls
   it first, which fails when the name changed. The script keeps one name
-  (`iptv-tizen.wgt`) and falls back to `tz uninstall` (app data is lost).
+  (`iptv-tizen.wgt`) and falls back to `tz uninstall` (app data is lost), except when the TV refuses the signature.
 - `sdb shell` is denied on the TV image; `sdb shell 0 was_kill <app id>`
   closes an app and `sdb shell 0 applist` lists them.
 
