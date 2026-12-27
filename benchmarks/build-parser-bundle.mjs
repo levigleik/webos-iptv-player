@@ -18,6 +18,7 @@ const define = {
   __OPENSUBTITLES_USERNAME__: JSON.stringify(''),
   __OPENSUBTITLES_PASSWORD__: JSON.stringify(''),
   __TAURI_XTREAM_SEED__: 'null',
+  __TAURI_METADATA_KEYS__: 'null',
   __TAURI_ENV_BUILD_ID__: JSON.stringify(''),
   __SERVICE_ID__: JSON.stringify(service.id),
   __ENABLE_PSEUDO_LOCALE__: 'false',

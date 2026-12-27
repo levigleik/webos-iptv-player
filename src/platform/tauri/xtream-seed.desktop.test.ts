@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StorageService } from '../../services/storage-service';
-import { seedDesktopXtreamAccount } from './xtream-seed';
+import { getOmdbApiKey, setOmdbApiKey } from '../../services/catalog-ratings';
+import { seedDesktopMetadataKeys, seedDesktopXtreamAccount } from './xtream-seed';
 
 function setLocation(url: string): void {
   Object.defineProperty(window, 'location', {
@@ -106,5 +107,29 @@ describe('seedDesktopXtreamAccount', () => {
     expect(StorageService.getPlaylists()[0]?.id).toBe('existing-1');
     expect(StorageService.setPlaylists([])).toBe(true);
     expect(await seedDesktopXtreamAccount(seed)).toBe(false);
+  });
+});
+
+describe('seedDesktopMetadataKeys', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('stores the packaged OMDb and TMDB keys when none are set', () => {
+    seedDesktopMetadataKeys({ omdb: ' k1 ', tmdb: 'k2' });
+    expect(getOmdbApiKey()).toBe('k1');
+    expect(StorageService.getTmdbApiKey()).toBe('k2');
+  });
+
+  it('keeps keys the user already entered', () => {
+    setOmdbApiKey('mine1');
+    StorageService.setTmdbApiKey('mine2');
+    seedDesktopMetadataKeys({ omdb: 'k1', tmdb: 'k2' });
+    expect(getOmdbApiKey()).toBe('mine1');
+    expect(StorageService.getTmdbApiKey()).toBe('mine2');
+  });
+
+  it('does nothing without packaged keys', () => {
+    seedDesktopMetadataKeys(null);
+    expect(getOmdbApiKey()).toBe('');
+    expect(StorageService.getTmdbApiKey()).toBe('');
   });
 });

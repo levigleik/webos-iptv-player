@@ -138,6 +138,10 @@ const define = {
   '__ASSRT_API_KEY__': JSON.stringify(subtitleKey('IPTV_ASSRT_API_KEY')),
   '__OPENSUBTITLES_API_KEY__': JSON.stringify(subtitleKey('IPTV_OPENSUBTITLES_API_KEY')),
   '__TAURI_XTREAM_SEED__': JSON.stringify(xtreamSeed),
+  '__TAURI_METADATA_KEYS__': JSON.stringify(tauriWithEnv ? {
+    omdb: desktopValue('IPTV_OMDB_API_KEY'),
+    tmdb: desktopValue('IPTV_TMDB_API_KEY'),
+  } : null),
   '__TAURI_ENV_BUILD_ID__': JSON.stringify(tauriWithEnv ? randomUUID() : ''),
   '__OPENSUBTITLES_USERNAME__': JSON.stringify(desktopValue('IPTV_OPENSUBTITLES_USERNAME')),
   '__OPENSUBTITLES_PASSWORD__': JSON.stringify(desktopValue('IPTV_OPENSUBTITLES_PASSWORD')),

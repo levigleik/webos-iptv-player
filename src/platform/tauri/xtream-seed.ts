@@ -1,3 +1,4 @@
+import { getOmdbApiKey, setOmdbApiKey } from '../../services/catalog-ratings';
 import { StorageService } from '../../services/storage-service';
 import type { PlaylistEntry } from '../../types';
 import { genPlaylistId } from '../../utils/playlist';
@@ -7,6 +8,21 @@ interface XtreamSeed {
   url?: unknown;
   username?: unknown;
   password?: unknown;
+}
+
+interface MetadataKeys {
+  omdb?: unknown;
+  tmdb?: unknown;
+}
+
+// Fills only empty keys, so a key typed in Settings survives a newer build.
+export function seedDesktopMetadataKeys(
+  keys: MetadataKeys | null = __TAURI_METADATA_KEYS__,
+): void {
+  const omdb = typeof keys?.omdb === 'string' ? keys.omdb.trim() : '';
+  const tmdb = typeof keys?.tmdb === 'string' ? keys.tmdb.trim() : '';
+  if (omdb && !getOmdbApiKey()) setOmdbApiKey(omdb);
+  if (tmdb && !StorageService.getTmdbApiKey().trim()) StorageService.setTmdbApiKey(tmdb);
 }
 
 export async function seedDesktopXtreamAccount(
