@@ -119,14 +119,14 @@ export default [
     },
   },
   {
-    // Platform code for Tizen 7+ (Chromium 94, docs/tizen/decisions.md D-004)
+    // Platform code for Tizen 6.5+ (Chromium 85, docs/tizen/decisions.md D-004)
     // may use APIs the Chromium-53 denylist bans. Shared code keeps the
     // floor gate above.
     files: ['src/platform/tizen/**/*.ts', 'src/components/avplay/**/*.ts'],
     ignores: ['src/**/*.test.ts'],
     // eslint-plugin-compat unions these targets with package.json's, so the
     // explicit config file is what lets the floor rise to Chromium 94 here.
-    settings: { browsers: ['chrome 94'], browserslistOpts: { config: './browserslist.tizen' } },
+    settings: { browsers: ['chrome 85'], browserslistOpts: { config: './browserslist.tizen' } },
     rules: {
       'no-restricted-syntax': [
         'error',

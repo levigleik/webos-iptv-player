@@ -285,7 +285,7 @@ and detect updates from later GitHub releases.
 ## Install on a Samsung TV (preview)
 
 The Samsung Tizen port is a work in progress (see [docs/tizen/](docs/tizen/README.md)).
-It targets **Tizen 7.0 and newer** (2023 and later TVs), plays through the
+It targets **Tizen 6.5 and newer** (2022 and later TVs), plays through the
 page's own engines (hls.js, mpegts.js, and Shaka), and has no LAN setup or
 upload page yet: add playlists and Xtream accounts on the TV.
 

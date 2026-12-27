@@ -18,7 +18,7 @@ Ship the same app (UI, navigation, M3U/XMLTV/Xtream, EPG, Movies/Series,
 search, parental controls, i18n) as a signed `.wgt` for Samsung TVs from
 the repository the webOS app already lives in.
 
-- **Minimum target:** Tizen 7.0 (2023 TVs, Chromium 94). Older Tizen
+- **Minimum target:** Tizen 6.5 (2022 TVs, Chromium 85). Older Tizen
   versions are out of scope; see [decisions.md](decisions.md#d-003).
 - **Distribution:** sideload with a Samsung certificate, plus a
   TizenBrew package. No Samsung Store submission.

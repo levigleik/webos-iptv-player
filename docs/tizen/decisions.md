@@ -39,7 +39,10 @@ live streams. See [playback-mse.md](playback-mse.md) and
 
 ## D-003
 
-**Minimum target is Tizen 7.0 (2023, Chromium 94).** · 2026-11-28 · C
+**Minimum target is Tizen 6.5 (2022, Chromium 85).** · 2026-12-18 · C
+
+Lowered from Tizen 7.0 (Chromium 94, 2026-11-28): a 2022 TV on Tizen 6.5
+refused the package for its `required_version`.
 
 The user's TV is a 2023 or 2024 model. Supporting Tizen 4–6 would add
 another legacy-engine matrix for no current user. The floor can be lowered
@@ -47,14 +50,15 @@ later with a new entry, once a TV is available to test on.
 
 ## D-004
 
-**The Tizen bundle targets `chrome94`. Shared code stays gated at Chromium 53.**
+**The Tizen bundle targets `chrome85`. Shared code stays gated at Chromium 53.**
 · 2026-11-28 · C
 
 The shared `src/` code also ships to webOS 4 (Chromium 53), so its lint
 and compat gates don't change. Only files under `src/platform/tizen/`
 (and the AVPlay engine) may use APIs newer than Chromium 53, through an
-ESLint override with a `chrome 94` browserslist. The Tizen bundle itself
-is emitted with the esbuild target `chrome94`.
+ESLint override with a `chrome 85` browserslist. The Tizen bundle itself
+is emitted with the esbuild target `chrome85` (`chrome94` until
+2026-12-18, see D-003).
 
 ## D-005
 

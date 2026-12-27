@@ -26,6 +26,8 @@ import { FetchTextError, fetchFailureReason, fetchLimitedText } from '../utils/f
 import { getLenientLoaders } from '../utils/hls-stable-loader';
 import { createLogger } from '../utils/logger';
 import { platform } from '../platform';
+import type { DesktopDisplayRect, DesktopMediaSession } from '../platform/types';
+import type { AspectRatio } from '../services/aspect-ratio';
 import {
   hasLunaHeaders,
   hasOnlyUserAgent,
@@ -282,6 +284,9 @@ export class PlayerPipeline {
   private playReadyDrm = new PlayReadyDrm();
   private activeDrm = '';
   private luna: LunaMediaElement | null = null;
+  private desktop: DesktopMediaSession | null = null;
+  private desktopDisplay: DesktopDisplayRect | null = null;
+  private desktopAspect: AspectRatio = 'auto';
   // Bumped when a newer source takes the element, whose load() aborts the
   // pending play() of the one before.
   private nativePlaySeq = 0;
@@ -419,6 +424,48 @@ export class PlayerPipeline {
     this.luna?.setDisplay(display);
   }
 
+  isDesktopActive(): boolean {
+    return this.desktop !== null;
+  }
+
+  desktopAudioOptions(): AudioOption[] {
+    return this.desktop?.audioOptions() ?? [];
+  }
+
+  setDesktopAudioTrack(index: number): boolean {
+    return this.desktop?.setAudioTrack(index) ?? false;
+  }
+
+  desktopSubtitleOptions(): SubtitleOption[] {
+    return this.desktop?.subtitleOptions() ?? [];
+  }
+
+  setDesktopSubtitleTrack(index: number): boolean {
+    return this.desktop?.setSubtitleTrack(index) ?? false;
+  }
+
+  setDesktopSubtitleOffset(seconds: number): void {
+    this.desktop?.setSubtitleOffset(seconds);
+  }
+
+  addDesktopSubtitleUrl(url: string): void {
+    this.desktop?.addSubtitleUrl(url);
+  }
+
+  addDesktopSubtitleText(content: string, format: string): void {
+    this.desktop?.addSubtitleText(content, format);
+  }
+
+  setDesktopAspectRatio(mode: AspectRatio): void {
+    this.desktopAspect = mode;
+    this.desktop?.setAspectRatio(mode);
+  }
+
+  setDesktopDisplay(rect: DesktopDisplayRect | null): void {
+    this.desktopDisplay = rect;
+    this.desktop?.setDisplayRect(rect);
+  }
+
   streamInfo(): PipelineStreamInfo | null {
     return this.engine?.streamInfo() ?? null;
   }
@@ -492,6 +539,27 @@ export class PlayerPipeline {
   ): void {
     const videoEl = this.videoEl;
     if (!videoEl) return;
+    if (platform.capabilities.desktopPlayback && platform.desktop?.isAvailable()) {
+      const session = platform.desktop.createMediaElement(videoEl, {
+        url,
+        headers: opts?.headers,
+        onAudioTracksUpdated: () => {
+          if (token === this.loadToken) this.callbacks.onAudioTracksUpdated();
+        },
+        onSubtitleTracksUpdated: () => {
+          if (token === this.loadToken) this.callbacks.onSubtitleTracksUpdated();
+        },
+        onError: () => {
+          if (token === this.loadToken) this.callbacks.onError();
+        },
+      });
+      if (session) {
+        this.desktop = session;
+        if (this.desktopDisplay) session.setDisplayRect(this.desktopDisplay);
+        if (this.desktopAspect !== 'auto') session.setAspectRatio(this.desktopAspect);
+        return;
+      }
+    }
     const urlMime = streamUrlMime(url);
     const isTsUrl = urlMime === 'video/mp2t';
     const isFlvUrl = urlMime === 'video/x-flv';
@@ -1119,6 +1187,11 @@ export class PlayerPipeline {
 
   private destroyLoaders(): void {
     this.msePending = false;
+    if (this.desktop) {
+      const desktop = this.desktop;
+      this.desktop = null;
+      desktop.destroy();
+    }
     if (this.luna) {
       const luna = this.luna;
       this.luna = null;
@@ -1354,6 +1427,11 @@ export class PlayerPipeline {
   ): void {
     const videoEl = this.videoEl;
     if (!videoEl) return;
+    if (this.desktop) {
+      const desktop = this.desktop;
+      this.desktop = null;
+      desktop.destroy();
+    }
     if (this.luna) {
       const previous = this.luna;
       this.luna = null;

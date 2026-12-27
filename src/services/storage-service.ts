@@ -758,6 +758,14 @@ export const StorageService = {
     if (changed) set('playlists', list);
     return list;
   },
+  seedPackagedPlaylist(playlist: PlaylistEntry): boolean {
+    if (get('packaged_playlist_seeded', false)) return false;
+    const hasPlaylists = this.getPlaylists().length > 0;
+    if (!hasPlaylists && !this.setPlaylists([playlist])) return false;
+    set('packaged_playlist_seeded', true);
+    return !hasPlaylists;
+  },
+
   setPlaylists(playlists: PlaylistEntry[]): boolean {
     const previous = get<PlaylistEntry[]>('playlists', []);
     if (JSON.stringify(previous) === JSON.stringify(playlists)) return true;
@@ -1554,7 +1562,8 @@ export const StorageService = {
   },
 
   getOnlineSubtitleConfig(): OnlineSubtitleConfig {
-    const s = get<Partial<OnlineSubtitleConfig>>('online_subtitles', {});
+    const s = get<Partial<OnlineSubtitleConfig> & { tokenBuildId?: string }>('online_subtitles', {});
+    const tokenMatchesBuild = (s.tokenBuildId ?? '') === __TAURI_ENV_BUILD_ID__;
     return {
       preferredLanguage: s.preferredLanguage ?? '',
       onlyPreferredLanguage: s.onlyPreferredLanguage === true,
@@ -1562,10 +1571,10 @@ export const StorageService = {
       assrt: { apiKey: s.assrt?.apiKey ?? __ASSRT_API_KEY__ },
       opensubtitles: {
         apiKey: s.opensubtitles?.apiKey ?? __OPENSUBTITLES_API_KEY__,
-        username: s.opensubtitles?.username ?? '',
-        password: s.opensubtitles?.password ?? '',
-        token: s.opensubtitles?.token ?? '',
-        tokenTs: s.opensubtitles?.tokenTs ?? 0,
+        username: s.opensubtitles?.username ?? __OPENSUBTITLES_USERNAME__,
+        password: s.opensubtitles?.password ?? __OPENSUBTITLES_PASSWORD__,
+        token: tokenMatchesBuild ? (s.opensubtitles?.token ?? '') : '',
+        tokenTs: tokenMatchesBuild ? (s.opensubtitles?.tokenTs ?? 0) : 0,
       },
     };
   },
@@ -1575,11 +1584,14 @@ export const StorageService = {
       previous === undefined && key === buildDefault ? undefined : key;
     return set('online_subtitles', {
       ...cfg,
+      tokenBuildId: __TAURI_ENV_BUILD_ID__ || undefined,
       subdl: { apiKey: override(cfg.subdl.apiKey, saved.subdl?.apiKey, __SUBDL_API_KEY__) },
       assrt: { apiKey: override(cfg.assrt.apiKey, saved.assrt?.apiKey, __ASSRT_API_KEY__) },
       opensubtitles: {
         ...cfg.opensubtitles,
         apiKey: override(cfg.opensubtitles.apiKey, saved.opensubtitles?.apiKey, __OPENSUBTITLES_API_KEY__),
+        username: override(cfg.opensubtitles.username, saved.opensubtitles?.username, __OPENSUBTITLES_USERNAME__),
+        password: override(cfg.opensubtitles.password, saved.opensubtitles?.password, __OPENSUBTITLES_PASSWORD__),
       },
     });
   },

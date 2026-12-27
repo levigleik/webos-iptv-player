@@ -17,6 +17,7 @@ export const platform: Platform = {
     avplay: false,
     get systemAspectRatio() { return isWebOS(); },
     pointerRemote: true,
+    desktopPlayback: false,
   },
   keys: {
     register() {},

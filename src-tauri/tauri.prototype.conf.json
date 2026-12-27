@@ -1,0 +1,28 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "IPTV Player",
+        "create": false,
+        "width": 1280,
+        "height": 720,
+        "minWidth": 800,
+        "minHeight": 450,
+        "useHttpsScheme": true,
+        "dragDropEnabled": false,
+        "transparent": true
+      }
+    ]
+  },
+  "build": {
+    "beforeBuildCommand": "npm run build:desktop:prototype"
+  },
+  "bundle": {
+    "active": true,
+    "resources": {
+      "resources/mpv/libmpv-2.dll": "mpv/libmpv-2.dll",
+      "resources/mpv/LICENSE.LGPL": "mpv/LICENSE.LGPL"
+    }
+  }
+}

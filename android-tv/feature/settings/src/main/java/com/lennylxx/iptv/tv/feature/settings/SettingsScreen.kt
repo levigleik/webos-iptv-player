@@ -1493,7 +1493,6 @@ fun SettingsScreen(
                                 SettingsInput(
                                     value = draftPrefs.omdbApiKey,
                                     onValueChange = { draftPrefs = draftPrefs.copy(omdbApiKey = it) },
-                                    isPassword = true,
                                     modifier = Modifier.width(360.wdp),
                                     onFocused = { activeCategory = SettingsCategory.ADVANCED },
                                 )

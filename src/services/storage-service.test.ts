@@ -646,6 +646,16 @@ describe('StorageService', () => {
   });
 
   describe('online subtitle config', () => {
+    it('drops a token from another build while keeping the saved credentials', () => {
+      StorageService.set('online_subtitles', {
+        tokenBuildId: 'build-1',
+        opensubtitles: { username: 'u1', token: 'token-1', tokenTs: 10 },
+      });
+      expect(StorageService.getOnlineSubtitleConfig().opensubtitles).toMatchObject({
+        username: 'u1', token: '', tokenTs: 0,
+      });
+    });
+
     it('hides other languages only once turned on', () => {
       expect(StorageService.getOnlineSubtitleConfig().onlyPreferredLanguage).toBe(false);
       const config = StorageService.getOnlineSubtitleConfig();

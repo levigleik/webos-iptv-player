@@ -18,6 +18,7 @@ import { SearchIndexPrewarmer } from './services/search-index-store';
 import { CATALOG_STORE } from './services/idb-schema';
 import type { SearchPrewarmSource } from './workers/tasks';
 import { platform } from './platform';
+import { seedDesktopMetadataKeys, seedDesktopXtreamAccount } from './platform/tauri/xtream-seed';
 import { ChannelList } from './components/channel-list';
 import { Player } from './components/player';
 import { LivePreview } from './components/live-preview';
@@ -76,6 +77,7 @@ class App {
   private views!: Record<ViewName, HTMLElement>;
   private viewStack: ViewName[] = ['channels'];
   private backPressTime = 0;
+  private exiting = false;
   private viewBeforeSearch: ViewName | null = null;
   // The section Settings returns to once saved or canceled.
   private lastSection: Section = 'live';
@@ -128,9 +130,17 @@ class App {
     const done = log.time('init');
     log.info('Initializing app');
     await StorageService.init();
+    if (platform.id === 'tauri') {
+      seedDesktopMetadataKeys();
+      await seedDesktopXtreamAccount();
+    }
+    await platform.desktop?.initTransport();
     ParentalControlService.reload();
-    StorageService.setPlaylistsReplacedHandler((previous, next) =>
-      ParentalControlService.reviewChangedSources(previous, next));
+    StorageService.setPlaylistsReplacedHandler((previous, next) => {
+      ParentalControlService.reviewChangedSources(previous, next);
+      platform.desktop?.deleteRemovedLocalPlaylists(previous, next);
+      void platform.desktop?.syncTransportOrigins();
+    });
     ParentalControlService.setChallengeHandler(request =>
       this.parentalPinPrompt.showChallenge(request));
     StorageService.setWriteFailureHandler(() => showToast(t('app.saveFailed')));
@@ -475,6 +485,10 @@ class App {
     this.enterChannelsAfterUploadSync = StorageService.getPlaylists().length === 0;
     this.bindBundledServiceLifecycle();
     this.bindReminderLifecycle();
+    if (platform.lifecycle.onCloseRequested) {
+      await platform.lifecycle.onCloseRequested(() => this.exitApp())
+        .catch(() => log.error('Desktop close handler registration failed'));
+    }
     // Register a retail-safe callback immediately. If Developer Mode is
     // detected below, the same named activities are replaced with alerts.
     ReminderService.reschedulePending();
@@ -508,9 +522,10 @@ class App {
       lastVisibility = document.visibilityState;
       if (document.visibilityState === 'hidden') {
         void this.flushUserData('background');
+        if (!platform.capabilities.bundledService) return;
         log.info('App backgrounded — stopping bundled service');
         this.stopBundledService();
-      } else if (document.visibilityState === 'visible') {
+      } else if (document.visibilityState === 'visible' && platform.capabilities.bundledService) {
         if (platform.service.starting) {
           log.info('App foregrounded while bundled service start is pending');
           return;
@@ -563,13 +578,22 @@ class App {
   }
 
   private async exitApp(): Promise<void> {
-    if (!await this.flushUserData('exit')) {
+    if (this.exiting) return;
+    this.exiting = true;
+    try {
+      if (platform.id === 'tauri') this.player.stop();
+      if (!await this.flushUserData('exit')) {
+        showToast(t('app.saveFailed'));
+        return;
+      }
+      this.stopBundledService();
+      await platform.lifecycle.exit();
+    } catch {
+      log.error('App exit failed');
+    } finally {
       this.backPressTime = 0;
-      showToast(t('app.saveFailed'));
-      return;
+      this.exiting = false;
     }
-    this.stopBundledService();
-    platform.lifecycle.exit();
   }
 
   private stopBundledService(): void {
@@ -1741,6 +1765,7 @@ class App {
   }
 
   private handleKey(action: Action, event?: NumberEvent): void {
+    if (this.exiting) return;
     this.userActions++;
     const currentView = this.viewStack[this.viewStack.length - 1];
     const owner = Focus.owner();

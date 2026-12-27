@@ -28,6 +28,7 @@ import {
 import { xtreamCatchupSource } from '../utils/xtream-url';
 import { catchupYieldsToArchive, clearDerivedCatchup, revokeInheritedCatchup } from '../utils/catchup-url';
 import { CONFIG } from '../config';
+import { resolveFetchUrl } from '../utils/fetch-helper';
 import { holdBatches } from '../workers/held-values';
 import { holdWorkerValue } from '../services/worker-held-records';
 
@@ -319,7 +320,7 @@ export async function fetchAndParseM3UInWorker(
   let transport: M3UWorkerResponse['metrics']['transport'] = 'stream';
   let stage = 'fetch';
   try {
-    const response = await fetch(request.url, { signal: controller.signal });
+    const response = await fetch(resolveFetchUrl(request.url), { signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     if (catchup) {
       // The clock wait doesn't count against the playlist's own timeout.

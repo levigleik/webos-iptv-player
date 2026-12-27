@@ -14,6 +14,7 @@ export const platform: Platform = {
     avplay: false,
     systemAspectRatio: false,
     pointerRemote: true,
+    desktopPlayback: false,
   },
   keys,
   lifecycle,

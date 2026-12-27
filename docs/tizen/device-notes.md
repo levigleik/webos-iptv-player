@@ -70,6 +70,15 @@ Add one section per spike, headed with its task ID:
 - The log line for direct playback said "desktop direct VOD" on Tizen;
   it now says "direct VOD".
 
+### Install · Real TV (2022, Tizen 6.5) · 2026-12-18 · C
+
+- `sdb capability`: `platform_version:6.5`, `cpu_arch:armv7`.
+- With `required_version="7.0"` the install fails with
+  `install failed[118, -4] … Load archive info fail`; with `6.5` it gets
+  past that check (D-003 lowered the floor).
+- A distributor certificate that does not list the TV's DUID fails with
+  `install failed[118, -12] … Invalid format of certificate in signature`.
+
 ## Emulator (not a TV)
 
 Measured on the SDK's TV emulator, so it never replaces a TV result.

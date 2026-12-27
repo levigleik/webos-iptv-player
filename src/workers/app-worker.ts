@@ -1,4 +1,5 @@
 import '../polyfills';
+import { setDesktopTransport } from '../utils/fetch-helper';
 import { fetchAndParseM3UInWorker } from '../parsers/m3u-loader';
 import { fetchAndParseXMLTVInWorker } from '../parsers/xmltv-loader';
 import { loadLiveStreamsCatalog } from '../services/xtream-client';
@@ -48,6 +49,10 @@ const handlers: WorkerTaskHandlers<AppWorkerTasks> = {
   'mapping-search.index': request => scopedSearchIndex.indexMapping(request),
   'mapping-search.query': request => scopedSearchIndex.queryMapping(request),
   'mapping-search.release': request => scopedSearchIndex.releaseMapping(request),
+  'transport.configure': (request) => {
+    setDesktopTransport(request);
+    return Promise.resolve();
+  },
 };
 
 exposeWorkerTasks(

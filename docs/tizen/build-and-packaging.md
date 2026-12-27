@@ -16,7 +16,7 @@ dist-tizen/
   index.html              # $WEBAPIS script added, preview-libs marker removed
   icon.png                # Tizen icon (size: verify, see below)
   css/ resources/ assets/ # same as webOS
-  js/app.js               # target chrome94, @platform/impl -> tizen
+  js/app.js               # target chrome85, @platform/impl -> tizen
   js/app-worker.js
   js/mse-libs.js          # hls.js + mpegts.js, exposing __Hls / __mpegts
   js/shaka-player.dash.js # same copy and validation as webOS
@@ -24,7 +24,7 @@ dist-tizen/
 
 Differences from the webOS build in `esbuild.config.mjs`:
 
-- **Target:** `chrome94`, not `chrome53` ([D-004](decisions.md#d-004)).
+- **Target:** `chrome85`, not `chrome53` ([D-004](decisions.md#d-004)).
   Keep `LEGACY_JS_BANNER`; it is harmless.
 - **MSE libraries ship in production.** Today `src/preview-libs.ts` is
   built only with `--preview`. The Tizen build emits the same globals
@@ -51,7 +51,7 @@ A sketch. `TZ-201` settles the IDs and `TZ-002` validates the file on a TV.
 <widget xmlns="http://www.w3.org/ns/widgets"
         xmlns:tizen="http://tizen.org/ns/widgets"
         id="http://example.invalid/iptv" version="0.0.0" viewmodes="maximized">
-  <tizen:application id="IptvPlay01.Iptv" package="IptvPlay01" required_version="7.0"/>
+  <tizen:application id="IptvPlay01.Iptv" package="IptvPlay01" required_version="6.5"/>
   <tizen:profile name="tv-samsung"/>
   <content src="index.html"/>
   <icon src="icon.png"/>
@@ -211,6 +211,6 @@ waits for the fake `tizen`/`webapis` globals (`TZ-502`/`TZ-503`).
   `tz run` takes the package ID
 - 2026-11-30 · C · `build-tizen.sh` as built, with the `tz install` file-name quirk
 - 2026-11-30 · C · compat gate: Tizen platform code lints at `browserslist.tizen`
-  (chrome 94); the Tizen bundle scan is skipped
+  (chrome 85); the Tizen bundle scan is skipped
 - 2026-11-30 · C · icons: `assets/tizen/icon.png` at 117x117
 - 2026-11-30 · C · TizenBrew module format notes (research only)

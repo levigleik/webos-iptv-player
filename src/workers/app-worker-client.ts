@@ -2,6 +2,7 @@ import { WorkerRpcClient } from './worker-rpc';
 import type { AppWorkerTasks } from './tasks';
 import { createLogger } from '../utils/logger';
 import { CONFIG } from '../config';
+import { getDesktopTransport } from '../utils/fetch-helper';
 
 const log = createLogger('AppWorker');
 let client: WorkerRpcClient<AppWorkerTasks> | null = null;
@@ -35,6 +36,10 @@ function appWorkerClient(): WorkerRpcClient<AppWorkerTasks> {
     });
     client = nextClient;
     currentGeneration = generation;
+    const transport = getDesktopTransport();
+    if (transport) {
+      void nextClient.request('transport.configure', transport).catch(() => {});
+    }
     log.info(
       'App worker created',
       'event=worker.lifecycle.created',
