@@ -125,6 +125,23 @@ fun Modifier.webFocusRing(focused: Boolean, ring: Color, glow: Color, radius: Dp
         )
     }.border(borderWidth, if (focused) ring else Color.Transparent, RoundedCornerShape(radius))
 
+/**
+ * The ring of a focused `.detail-btn-primary`: the accent ring vanishes on an
+ * accent fill, so this one takes the text color, 4 px clear of the button.
+ */
+fun Modifier.webPrimaryFocusRing(focused: Boolean, ring: Color, gap: Color, radius: Dp, width: Dp): Modifier =
+    drawBehind {
+        if (!focused) return@drawBehind
+        for ((color, spread) in listOf(ring to width.toPx() * 2, gap to width.toPx())) {
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(-spread, -spread),
+                size = GeoSize(size.width + 2 * spread, size.height + 2 * spread),
+                cornerRadius = CornerRadius(radius.toPx() + spread),
+            )
+        }
+    }
+
 /** `.detail-btn` (and `.detail-btn-primary`): an action on a detail page. */
 @Composable
 fun WebDetailButton(
@@ -149,7 +166,13 @@ fun WebDetailButton(
             modifier = Modifier
                 .scale(if (focused) 1.03f else 1f)
                 .defaultMinSize(minHeight = 64.wdp)
-                .webFocusRing(focused, colors.accent, colors.accentGlow, WEB_RADIUS_PX.wdp, 3.wdp, 3.wdp)
+                .let {
+                    if (primary) {
+                        it.webPrimaryFocusRing(focused, colors.textPrimary, colors.bgPrimary, WEB_RADIUS_PX.wdp, 4.wdp)
+                    } else {
+                        it.webFocusRing(focused, colors.accent, colors.accentGlow, WEB_RADIUS_PX.wdp, 3.wdp, 3.wdp)
+                    }
+                }
                 .clip(shape)
                 .background(bg)
                 .padding(horizontal = if (primary) 32.wdp else 20.wdp),

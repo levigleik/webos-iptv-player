@@ -2960,20 +2960,6 @@ describe('Player VOD mode', () => {
       at(start({ kind: 'vod' }), 1790);
       expect(shown()).toBe(false);
     });
-
-    it('stays off other platforms, which keep their finish point', () => {
-      const id = platform.id;
-      platform.id = 'tizen';
-      try {
-        const video = start({ watchlistOwner: { kind: 'series', itemId: 's1' } });
-        at(video, 1800 - lead + 1);
-        expect(shown()).toBe(false);
-        player.handleAction('back');
-        expect(StorageService.setCatalogMark).not.toHaveBeenCalled();
-      } finally {
-        platform.id = id;
-      }
-    });
   });
 
   it('keeps Right from opening the menu during the up-next countdown', () => {

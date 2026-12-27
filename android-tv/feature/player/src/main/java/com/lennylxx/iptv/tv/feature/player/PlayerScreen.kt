@@ -54,6 +54,7 @@ import com.lennylxx.iptv.tv.core.designsystem.theme.LocalOverlayColors
 import com.lennylxx.iptv.tv.core.designsystem.theme.wdp
 import com.lennylxx.iptv.tv.core.domain.ChannelIdentity
 import com.lennylxx.iptv.tv.core.domain.EpgTimeIndex
+import com.lennylxx.iptv.tv.core.domain.EpisodeCredits
 import com.lennylxx.iptv.tv.core.domain.SeekPreviewResolver
 import com.lennylxx.iptv.tv.core.domain.SeekScrub
 import com.lennylxx.iptv.tv.core.domain.SubtitleSearchDomain
@@ -96,6 +97,7 @@ fun PlayerScreen(
     osdTimeoutMs: Long,
     skipIntroSeconds: Int = AppConfig.Player.SKIP_INTRO_DEFAULT_SECS,
     upNextItem: VodQueueItem? = null,
+    nextEpisode: VodQueueItem? = null,
     onlineSubResults: List<OnlineSubtitleResult> = emptyList(),
     isSearchingOnlineSubs: Boolean = false,
     onlineSubError: String? = null,
@@ -136,6 +138,9 @@ fun PlayerScreen(
     var scrub by remember { mutableStateOf<Scrub?>(null) }
     var scrubNonce by remember { mutableIntStateOf(0) }
     var upNextLeft by remember(upNextItem?.itemId) { mutableIntStateOf(AppConfig.Player.UP_NEXT_COUNTDOWN_SECS) }
+    var nextCardPeek by remember { mutableStateOf(false) }
+    var nextCardFocused by remember { mutableStateOf(false) }
+    var nextCardNonce by remember { mutableIntStateOf(0) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(Unit) {
@@ -161,6 +166,13 @@ fun PlayerScreen(
     val canSeek = osdVisible && (seeksOnArrows || dvr != null)
     val isEpisode = vod?.kind == ResumeKind.EPISODE && vod.watchlistOwner != null
     val skipAvailable = isEpisode && durationSecs > 0 && upNextItem == null
+    // The next episode, offered over the credits: by itself for a moment, then
+    // only with the OSD. An open subtitle panel belongs to this episode.
+    val offeredNext = nextEpisode?.takeIf {
+        vod != null && upNextItem == null && subtitlePanel == SubtitlePanel.NONE &&
+            EpisodeCredits.offersNext(vod.kind, positionSecs, durationSecs)
+    }
+    val nextCardVisible = offeredNext != null && (nextCardPeek || osdVisible)
     val activeChannel = playerState.activeChannel
     val playingKey = activeChannel?.let { ChannelIdentity.channelExactStreamKey(it) }
     val channelNumber = remember(activeChannel, channels) {
@@ -203,6 +215,15 @@ fun PlayerScreen(
             osdVisible = false
             osdFocus = OsdFocus.NONE
         }
+    }
+    LaunchedEffect(offeredNext?.itemId, nextCardNonce) {
+        nextCardPeek = offeredNext != null
+        if (offeredNext == null) return@LaunchedEffect
+        delay(AppConfig.Player.NEXT_EPISODE_PEEK_MS)
+        nextCardPeek = false
+    }
+    LaunchedEffect(nextCardVisible) {
+        if (!nextCardVisible) nextCardFocused = false
     }
     LaunchedEffect(menuVisible, menuNonce) {
         if (menuVisible) {
@@ -252,6 +273,7 @@ fun PlayerScreen(
     fun openMenu(mode: PlayerMenuMode = PlayerMenuMode.MAIN) {
         sidebar.hide()
         osdFocus = OsdFocus.NONE
+        nextCardFocused = false
         menuMode = mode
         menuFocus = PlayerMenuModel.initialFocus(mode, menuCtx)
         menuVisible = true
@@ -458,6 +480,47 @@ fun PlayerScreen(
         }
     }
 
+    // A seek still waiting to land belongs to the episode left.
+    fun stepEpisode(step: Int) {
+        scrub = null
+        onStepEpisode(step)
+    }
+
+    // Down's way into the card, which never takes the keys by itself.
+    fun focusNextCard() {
+        if (nextCardVisible) {
+            nextCardFocused = true
+            nextCardNonce += 1
+            osdNonce += 1
+        } else if (offeredNext != null) {
+            showOsd()
+        }
+    }
+
+    // `NextEpisodeCard.handleAction`: true when the focused card took the key.
+    fun nextCardKey(key: Key): Boolean {
+        if (!nextCardFocused || !nextCardVisible) return false
+        return when (key) {
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                nextCardFocused = false
+                stepEpisode(1)
+                true
+            }
+            Key.DirectionDown -> {
+                focusNextCard()
+                true
+            }
+            Key.DirectionUp -> {
+                nextCardFocused = false
+                true
+            }
+            else -> {
+                nextCardFocused = false
+                false
+            }
+        }
+    }
+
     fun focusOsdMenu(): Boolean {
         if (!osdVisible || upNextItem != null) return false
         osdFocus = OsdFocus.MENU
@@ -475,6 +538,10 @@ fun PlayerScreen(
                 sidebar.hide()
             }
             menuVisible -> if (menuMode != PlayerMenuMode.MAIN) openMenuPage(PlayerMenuMode.MAIN) else menuVisible = false
+            nextCardFocused && nextCardVisible -> {
+                nextCardFocused = false
+                nextCardPeek = false
+            }
             scrub != null -> {
                 scrub = null
                 if (osdVisible) osdNonce += 1
@@ -572,6 +639,7 @@ fun PlayerScreen(
             return true
         }
         if (osdButtonsKey(key)) return true
+        if (nextCardKey(key)) return true
 
         if (isVod) {
             when {
@@ -582,8 +650,9 @@ fun PlayerScreen(
                 key == Key.DirectionRight -> scrubBy(1)
                 // No channels to step through: Up shows the OSD, then reaches its settings button.
                 key == Key.DirectionUp -> if (!osdVisible || !focusOsdMenu()) showOsd()
-                key == Key.ChannelUp -> onStepEpisode(1)
-                key == Key.ChannelDown -> onStepEpisode(-1)
+                key == Key.DirectionDown -> focusNextCard()
+                key == Key.ChannelUp -> stepEpisode(1)
+                key == Key.ChannelDown -> stepEpisode(-1)
             }
             return true
         }
@@ -739,6 +808,16 @@ fun PlayerScreen(
                     }
                 }
             }
+        }
+
+        if (offeredNext != null && nextCardVisible) {
+            val heading = vodHeading(offeredNext)
+            NextEpisodeCard(
+                title = heading.second.ifBlank { heading.first },
+                image = offeredNext.poster,
+                focused = nextCardFocused,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
         }
 
         // --- Channel list (left) ---

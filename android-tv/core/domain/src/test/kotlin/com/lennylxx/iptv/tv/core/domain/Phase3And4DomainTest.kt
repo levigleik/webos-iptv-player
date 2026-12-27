@@ -1,9 +1,11 @@
 package com.lennylxx.iptv.tv.core.domain
 
 import com.lennylxx.iptv.tv.core.model.Episode
+import com.lennylxx.iptv.tv.core.model.ResumeKind
 import com.lennylxx.iptv.tv.core.model.SeriesInfo
 import com.lennylxx.iptv.tv.core.model.SeriesItem
 import com.lennylxx.iptv.tv.core.model.VodItem
+import com.lennylxx.iptv.tv.core.model.VodQueueItem
 import com.lennylxx.iptv.tv.core.model.XtreamCredentials
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -121,6 +123,36 @@ class Phase3And4DomainTest {
         assertEquals(1, item.searchMeta?.season)
         assertEquals(2, item.searchMeta?.episode)
         assertEquals("Show Alpha", item.watchlistOwner?.name)
+    }
+
+    @Test
+    fun `an episode's credits finish it and place the series on the next one`() {
+        fun ep(id: String) = VodQueueItem(url = "http://host/$id.mkv", title = "Show Alpha", poster = "", accountId = "acc1", itemId = id, kind = ResumeKind.EPISODE)
+        val (e1, e2, e3) = listOf(ep("e1"), ep("e2"), ep("e3"))
+
+        assertEquals(false, EpisodeCredits.offersNext(ResumeKind.EPISODE, 1754.0, 1800.0))
+        assertEquals(true, EpisodeCredits.offersNext(ResumeKind.EPISODE, 1755.0, 1800.0))
+        assertEquals(true, EpisodeCredits.isFinished(ResumeKind.EPISODE, 1755.0, 1800.0))
+        // A movie keeps its own finish point, and a short or unknown length offers nothing.
+        assertEquals(false, EpisodeCredits.offersNext(ResumeKind.VOD, 1790.0, 1800.0))
+        assertEquals(false, EpisodeCredits.isFinished(ResumeKind.VOD, 1755.0, 1800.0))
+        assertEquals(true, EpisodeCredits.isFinished(ResumeKind.VOD, 1770.0, 1800.0))
+        assertEquals(false, EpisodeCredits.offersNext(ResumeKind.EPISODE, 80.0, 90.0))
+        assertEquals(false, EpisodeCredits.isFinished(ResumeKind.EPISODE, 0.0, 0.0))
+
+        // A save while the credits play on, or CH-, must not finish the episode.
+        assertEquals(EpisodeCredits.Outcome.KEEP, EpisodeCredits.outcome(ResumeKind.EPISODE, 1760.0, 1800.0, leaving = false))
+        assertEquals(EpisodeCredits.Outcome.FINISH, EpisodeCredits.outcome(ResumeKind.EPISODE, 1760.0, 1800.0, leaving = true))
+        assertEquals(EpisodeCredits.Outcome.SAVE, EpisodeCredits.outcome(ResumeKind.EPISODE, 600.0, 1800.0, leaving = true))
+
+        assertEquals("e2", EpisodeCredits.nextAfter(e1, emptyList(), listOf(e2, e3))?.itemId)
+        // The queues already moved to e2 while the player still reports e1.
+        assertEquals(null, EpisodeCredits.nextAfter(e1, listOf(e1), listOf(e3)))
+        assertEquals(null, EpisodeCredits.nextAfter(e3, listOf(e1, e2), emptyList()))
+
+        val fresh = EpisodeCredits.nextPlace(e2, null, 5L)
+        assertEquals(listOf("e2", "mkv", 0.0, 5L), listOf(fresh.itemId, fresh.ext, fresh.positionSecs, fresh.updatedAt))
+        assertEquals(300.0, EpisodeCredits.nextPlace(e2, fresh.copy(positionSecs = 300.0), 6L).positionSecs, 0.0)
     }
 
     @Test

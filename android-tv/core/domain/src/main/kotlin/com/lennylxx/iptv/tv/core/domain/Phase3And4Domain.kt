@@ -1,8 +1,10 @@
 package com.lennylxx.iptv.tv.core.domain
 
+import com.lennylxx.iptv.tv.core.model.AppConfig
 import com.lennylxx.iptv.tv.core.model.CatalogSortField
 import com.lennylxx.iptv.tv.core.model.CatalogSortPreference
 import com.lennylxx.iptv.tv.core.model.Episode
+import com.lennylxx.iptv.tv.core.model.ResumeEntry
 import com.lennylxx.iptv.tv.core.model.ResumeKind
 import com.lennylxx.iptv.tv.core.model.SearchMeta
 import com.lennylxx.iptv.tv.core.model.SeriesInfo
@@ -552,4 +554,62 @@ object VodQueueBuilder {
             EpisodeStep(target, previous.dropLast(1), listOf(current) + upcoming)
         }
     }
+}
+
+/** An episode's closing credits (`nextEpisodeLead` in `player.ts`): the next one is offered, and leaving finishes it. */
+object EpisodeCredits {
+    // A duration this short can't tell an end.
+    private fun leadSecs(kind: ResumeKind, durationSecs: Double): Double {
+        val lead = AppConfig.Player.NEXT_EPISODE_LEAD_SECS
+        return if (kind == ResumeKind.EPISODE && durationSecs > 2 * lead) lead else 0.0
+    }
+
+    fun offersNext(kind: ResumeKind, positionSecs: Double, durationSecs: Double): Boolean {
+        val lead = leadSecs(kind, durationSecs)
+        return lead > 0.0 && positionSecs >= durationSecs - lead
+    }
+
+    fun isFinished(kind: ResumeKind, positionSecs: Double, durationSecs: Double): Boolean =
+        durationSecs > 0.0 &&
+            durationSecs - positionSecs <= maxOf(leadSecs(kind, durationSecs), AppConfig.Xtream.RESUME_FINISH_PAD_SECS)
+
+    enum class Outcome { SAVE, FINISH, KEEP }
+
+    /**
+     * What a progress save does. Only [leaving] a title near its end finishes
+     * it; a save while it plays on, or a step back, keeps the last point.
+     */
+    fun outcome(kind: ResumeKind, positionSecs: Double, durationSecs: Double, leaving: Boolean): Outcome = when {
+        !isFinished(kind, positionSecs, durationSecs) -> Outcome.SAVE
+        leaving -> Outcome.FINISH
+        else -> Outcome.KEEP
+    }
+
+    /**
+     * The episode after [current]. The queues move on before the player does,
+     * so a queue already past [current] has no answer for it.
+     */
+    fun nextAfter(current: VodQueueItem?, previous: List<VodQueueItem>, upcoming: List<VodQueueItem>): VodQueueItem? =
+        if (current?.kind != ResumeKind.EPISODE || previous.any { it.itemId == current.itemId }) {
+            null
+        } else {
+            upcoming.firstOrNull()?.takeIf { it.itemId != current.itemId }
+        }
+
+    /** Where the series stands once its episode is finished (`advanceSeriesResume`): [next], at its own saved point. */
+    fun nextPlace(next: VodQueueItem, saved: ResumeEntry?, nowMs: Long): ResumeEntry = ResumeEntry(
+        accountId = next.accountId,
+        kind = next.kind,
+        itemId = next.itemId,
+        name = next.title,
+        poster = next.poster,
+        ext = next.url.substringAfterLast('.', "mp4").substringBefore('?'),
+        positionSecs = saved?.positionSecs ?: 0.0,
+        durationSecs = saved?.durationSecs ?: 0.0,
+        updatedAt = nowMs,
+        categoryId = next.categoryId,
+        watchlistOwner = next.watchlistOwner,
+        season = next.searchMeta?.season,
+        episode = next.searchMeta?.episode,
+    )
 }

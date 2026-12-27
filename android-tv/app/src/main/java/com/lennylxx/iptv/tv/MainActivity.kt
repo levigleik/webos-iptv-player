@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lennylxx.iptv.tv.core.designsystem.components.focusBlocked
 import com.lennylxx.iptv.tv.core.designsystem.components.ToastBanner
 import com.lennylxx.iptv.tv.core.designsystem.theme.IptvTheme
+import com.lennylxx.iptv.tv.core.domain.EpisodeCredits
 import com.lennylxx.iptv.tv.core.domain.ParentalControlEngine
 import com.lennylxx.iptv.tv.core.model.AppSection
 import com.lennylxx.iptv.tv.core.model.AutoFrameRateMode
@@ -219,6 +220,7 @@ class MainActivity : AppCompatActivity() {
                             osdTimeoutMs = prefs.playerOsdTimeoutMs,
                             skipIntroSeconds = shell.activeSkipIntroSecs,
                             upNextItem = shell.upNextItem,
+                            nextEpisode = EpisodeCredits.nextAfter(playerState.activeVod, shell.vodPrevious, shell.vodQueue),
                             onlineSubResults = shell.onlineSubResults,
                             isSearchingOnlineSubs = shell.isSearchingOnlineSubs,
                             onlineSubError = shell.onlineSubError,

@@ -2757,10 +2757,10 @@ function sameParentalScope(a: Channel, b: Channel): boolean {
 }
 
 // How long before its end an episode offers the next one, 0 when it never does.
-// webOS only for now. A duration this short can't tell an end.
+// A duration this short can't tell an end.
 function nextEpisodeLead(v: VodPlayback, duration: number): number {
   const lead = CONFIG.PLAYER.NEXT_EPISODE_LEAD;
-  return platform.id === 'webos' && v.kind === 'episode'
+  return v.kind === 'episode'
     && Number.isFinite(duration) && duration > 2 * lead ? lead : 0;
 }
 

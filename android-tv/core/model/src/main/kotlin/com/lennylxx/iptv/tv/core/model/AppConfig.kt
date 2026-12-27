@@ -57,6 +57,9 @@ object AppConfig {
         const val SUBTITLE_OFFSET_MAX_SECS = 60.0
         const val SUBTITLE_SEARCH_TIMEOUT_MS = 8000L
         const val UP_NEXT_COUNTDOWN_SECS = 10
+        // Before its end an episode offers the next one; leaving then finishes it.
+        const val NEXT_EPISODE_LEAD_SECS = 45.0
+        const val NEXT_EPISODE_PEEK_MS = 7000L
         const val EPISODE_SKIP_SETTLE_MS = 600L
 
         val PLAYBACK_RATES: List<Float> = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)

@@ -39,8 +39,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -365,6 +368,50 @@ internal fun UpNextOsd(
                 ) {
                     Text(stringResource(I18nR.string.common_cancel), color = Color.White, fontSize = 22.wsp, fontWeight = FontWeight.SemiBold)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * `.next-episode`: the next episode, offered over the credits. It sits clear of
+ * the seek bar, so opening the info bar doesn't move it.
+ */
+@Composable
+internal fun NextEpisodeCard(title: String, image: String, focused: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val colors = LocalIptvColors.current
+    val shape = RoundedCornerShape(WEB_RADIUS_PX.wdp)
+    Column(
+        modifier = modifier
+            .padding(end = 80.wdp, bottom = 152.wdp)
+            .width(384.wdp)
+            .webFocusRing(focused, colors.accent, colors.accentGlow, WEB_RADIUS_PX.wdp, 3.wdp, 3.wdp)
+            .background(OsdPalette.panelBgSecondary.copy(alpha = 0.9f), shape)
+            .padding(3.wdp)
+            .clip(RoundedCornerShape(5.wdp))
+            .background(if (focused) OsdPalette.chip else Color.Transparent)
+            .semantics { selected = focused }
+            .testTag("next-episode"),
+    ) {
+        if (image.isNotBlank()) {
+            val request = remember(image, context) { ImageRequest.Builder(context).data(image).build() }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(213.wdp).background(OsdPalette.chip),
+            )
+        }
+        Row(
+            modifier = Modifier.padding(horizontal = 16.wdp, vertical = 14.wdp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.wdp),
+        ) {
+            Icon(WebIcons.Play, contentDescription = null, tint = OsdPalette.panelText, modifier = Modifier.size(36.wdp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(I18nR.string.player_up_next), color = OsdPalette.panelTextSecondary, fontSize = 20.wsp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = OsdPalette.panelText, fontSize = 24.wsp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

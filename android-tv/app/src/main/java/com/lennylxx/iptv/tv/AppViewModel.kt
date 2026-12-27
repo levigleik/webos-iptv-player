@@ -13,6 +13,7 @@ import com.lennylxx.iptv.tv.core.database.prefs.PreferencesStore
 import com.lennylxx.iptv.tv.core.domain.CatchupUrlBuilder
 import com.lennylxx.iptv.tv.core.domain.ChannelCustomizationEngine
 import com.lennylxx.iptv.tv.core.domain.ChannelIdentity
+import com.lennylxx.iptv.tv.core.domain.EpisodeCredits
 import com.lennylxx.iptv.tv.core.domain.MovieVersions
 import com.lennylxx.iptv.tv.core.domain.StartSection
 import com.lennylxx.iptv.tv.core.domain.ParentalControlEngine
@@ -412,6 +413,8 @@ class AppViewModel @Inject constructor(
             ) {
                 lockParentalNow()
             }
+            // The app may never come back: Home or power-off keeps the place too.
+            if (_shell.value.isPlayerFullscreen) viewModelScope.launch { flushPlaybackProgress(forceFinished = false) }
         }
     }
 
@@ -895,13 +898,13 @@ class AppViewModel @Inject constructor(
             while (isActive) {
                 delay(AppConfig.Player.VOD_PROGRESS_SAVE_MS)
                 if (_shell.value.isPlayerFullscreen) {
-                    flushPlaybackProgress(forceFinished = false)
+                    flushPlaybackProgress(forceFinished = false, leaving = false)
                 }
             }
         }
     }
 
-    private suspend fun flushPlaybackProgress(forceFinished: Boolean) {
+    private suspend fun flushPlaybackProgress(forceFinished: Boolean, leaving: Boolean = true) {
         val ps = playerState.value
         if (ps.isLive) return
         val durSecs = ps.durationMs / 1000.0
@@ -913,8 +916,9 @@ class AppViewModel @Inject constructor(
         val ch = ps.activeChannel
 
         if (vod != null) {
-            val finished = forceFinished || (durSecs > 0.0 && durSecs - posSecs <= AppConfig.Xtream.RESUME_FINISH_PAD_SECS)
-            if (finished) {
+            val outcome = if (forceFinished) EpisodeCredits.Outcome.FINISH else EpisodeCredits.outcome(vod.kind, posSecs, durSecs, leaving)
+            if (outcome == EpisodeCredits.Outcome.FINISH) {
+                val next = _shell.value.let { EpisodeCredits.nextAfter(vod, it.vodPrevious, it.vodQueue) }
                 repository.deleteResume(vod.accountId, vod.kind, vod.itemId)
                 val markKind = if (vod.kind == ResumeKind.VOD) CatalogMarkKind.VOD else CatalogMarkKind.EPISODE
                 repository.saveCatalogMark(
@@ -923,7 +927,11 @@ class AppViewModel @Inject constructor(
                 if (vod.kind == ResumeKind.VOD) {
                     repository.removeWatchlist(vod.accountId, WatchlistKind.VOD, vod.itemId)
                 }
-            } else if (posSecs >= AppConfig.Xtream.RESUME_MIN_SECS) {
+                if (next?.watchlistOwner != null) {
+                    val saved = repository.getResume(next.accountId, next.kind, next.itemId)
+                    repository.saveResume(EpisodeCredits.nextPlace(next, saved, System.currentTimeMillis()))
+                }
+            } else if (outcome == EpisodeCredits.Outcome.SAVE && posSecs >= AppConfig.Xtream.RESUME_MIN_SECS) {
                 repository.saveResume(
                     ResumeEntry(
                         accountId = vod.accountId,
@@ -987,7 +995,7 @@ class AppViewModel @Inject constructor(
         val current = playerState.value.activeVod ?: return
         val move = VodQueueBuilder.stepEpisode(current, _shell.value.vodPrevious, _shell.value.vodQueue, step) ?: return
         viewModelScope.launch {
-            flushPlaybackProgress(forceFinished = false)
+            flushPlaybackProgress(forceFinished = false, leaving = step > 0)
             val saved = repository.getResume(move.target.accountId, ResumeKind.EPISODE, move.target.itemId)?.positionSecs ?: 0.0
             playVodQueueItem(move.target, saved, upcoming = move.upcoming, previous = move.previous)
         }
