@@ -216,6 +216,7 @@
 .subs-overlay,
 .subs-offset-card,
 .number-entry,
+.next-episode,
 .live-preview-message {
   --text-primary: #e8e8e8;
   --text-secondary: #a0a0b0;
@@ -244,6 +245,7 @@
 [data-overlay="frosted"] .subs-overlay,
 [data-overlay="frosted"] .subs-offset-card,
 [data-overlay="frosted"] .number-entry,
+[data-overlay="frosted"] .next-episode,
 [data-overlay="frosted"] .live-preview-message {
   background: rgba(244, 246, 249, 0.85);
   border-color: rgba(0, 0, 0, 0.1);
@@ -629,6 +631,89 @@
   color: var(--warning);
   text-align: center;
   padding: 20px;
+}
+
+/* The next episode, offered over the credits: it sits clear of the seek bar, so
+   opening the info bar doesn't move it. */
+.next-episode {
+  position: absolute;
+  right: 80px;
+  bottom: 152px;
+  width: 384px;
+  z-index: 60;
+  border-radius: var(--radius);
+  background: rgba(18, 18, 26, 0.9);
+}
+
+.next-episode-btn {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0;
+  border: 3px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-primary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.next-episode-btn.focused {
+  border-color: var(--focus-ring);
+  background: var(--overlay-chip);
+  box-shadow: 0 0 0 3px var(--accent-glow), 0 0 20px var(--accent-glow);
+}
+
+.next-episode-still {
+  display: block;
+  width: 100%;
+  height: 213px;
+  object-fit: cover;
+  border-radius: 5px 5px 0 0;
+  background: var(--overlay-chip);
+}
+
+.next-episode-text {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+}
+
+.next-episode-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+}
+
+.next-episode-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.next-episode-lines {
+  flex: 1;
+  min-width: 0;
+}
+
+.next-episode-label,
+.next-episode-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.next-episode-label {
+  color: var(--text-secondary);
+  font-size: 20px;
+}
+
+.next-episode-title {
+  font-size: 24px;
+  font-weight: 600;
 }
 
 .osd-next-episode {

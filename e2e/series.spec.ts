@@ -585,3 +585,67 @@ test('Right from an episode reaches its watched mark, and OK toggles it', async 
   await page.keyboard.press('ArrowLeft');
   await expect(row).toHaveClass(/focused/);
 });
+
+// The credits offer the next episode: Down focuses it, OK plays it, and until
+// then OK still pauses.
+test('the credits offer the next episode, which Down focuses and OK plays', async ({ page }) => {
+  await seedSeries(page);
+  await neuterVideo(page);
+  await routeThreeEpisodes(page, true);
+  await page.goto('/');
+  await playSecondEpisode(page);
+  const detail = page.locator('#player-osd .osd-vod-detail');
+  await expect(detail).toContainText('S1 E2');
+  const card = page.locator('#next-episode');
+  await expect(card).toBeHidden();
+
+  await page.locator('#video-player').evaluate((video) => {
+    Object.defineProperty(video, 'duration', { value: 1500, configurable: true });
+    Object.defineProperty(video, 'currentTime', { value: 1470, writable: true, configurable: true });
+    video.dispatchEvent(new Event('timeupdate'));
+  });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('S1 E3');
+  await expect(card.locator('.focused')).toHaveCount(0);
+  await expect(detail).toBeVisible();
+  const box = await card.evaluate(rect);
+  const bar = await page.locator('#player-osd .osd-progress-row').evaluate(rect);
+  expect(box.right).toBe(1840);
+  expect(box.bottom).toBeLessThan(bar.top);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(card.locator('.next-episode-btn')).toHaveClass(/(^|\s)focused(\s|$)/);
+  await page.keyboard.press('Enter');
+  await expect(card).toBeHidden();
+  await expect(detail).toContainText('S1 E3');
+});
+
+// The shared ring is the accent, so on the accent-filled button it needs one
+// that reads against the page instead.
+test('the focused Play button is ringed in the text color', async ({ page }) => {
+  await seedSeries(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('iptv_resume', JSON.stringify({ 'x1|episode|10': {
+      accountId: 'x1', kind: 'episode', itemId: '10', name: 'Series One — S1E1', poster: '', ext: 'mp4',
+      position: 100, duration: 1500, updatedAt: 1, season: 1, episode: 1,
+      watchlistOwner: { kind: 'series', itemId: '1', name: 'Series One', poster: '' },
+    } }));
+  });
+  await page.goto('/');
+  await enterTab(page, 'series');
+  await page.locator('.catalog-tile[data-item-id="1"]').first()
+    .evaluate((el) => el.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true })));
+  await page.keyboard.press('Enter');
+  const play = page.locator('#view-series .detail-btn-primary');
+  await expect(play).toHaveClass(/(^|\s)focused(\s|$)/);
+  const themes = ['midnight', 'daylight', 'ocean-dark', 'paper-light'];
+  for (const theme of themes) {
+    const [shadow, text] = await play.evaluate(async (el, name) => {
+      document.documentElement.setAttribute('data-theme', name);
+      (el as HTMLElement).style.transition = 'none';
+      const style = getComputedStyle(el);
+      return [style.boxShadow, style.color && getComputedStyle(document.querySelector('.detail-title')!).color];
+    }, theme);
+    expect(shadow, theme).toContain(`${text} 0px 0px 0px 8px`);
+  }
+});

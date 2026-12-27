@@ -2811,6 +2811,171 @@ describe('Player VOD mode', () => {
     expect(r.onBack).toHaveBeenCalled();
   });
 
+  describe('next episode card', () => {
+    const lead = CONFIG.PLAYER.NEXT_EPISODE_LEAD;
+    const next = {
+      url: 'http://host:8080/series/u/p/e2.mp4', title: 'Series One — S1E2',
+      poster: '', accountId: 'x1', itemId: 'e2', kind: 'episode' as const, subtitles: [],
+    };
+    const card = () => container.querySelector('#next-episode')!;
+    const shown = () => !card().classList.contains('hidden');
+
+    function start(over = {}): HTMLVideoElement {
+      HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined);
+      HTMLMediaElement.prototype.pause = vi.fn();
+      HTMLMediaElement.prototype.load = vi.fn();
+      container.innerHTML = '<div id="player-osd"></div><div id="next-episode" class="hidden"></div>';
+      player = new Player(container, () => {});
+      const video = document.createElement('video');
+      Object.defineProperty(video, 'duration', { value: 1800, configurable: true });
+      Object.defineProperty(video, 'paused', { value: false, configurable: true });
+      container.appendChild(video);
+      player.init(video);
+      player.playVod(req({ itemId: 'e1', kind: 'episode', episodeQueue: [next], ...over }));
+      return video;
+    }
+    function at(video: HTMLVideoElement, position: number): void {
+      Object.defineProperty(video, 'currentTime', { value: position, writable: true, configurable: true });
+      video.dispatchEvent(new Event('timeupdate'));
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.mocked(StorageService.setCatalogMark).mockClear();
+      vi.mocked(StorageService.setResume).mockClear();
+    });
+    afterEach(() => { player.stop(); vi.useRealTimers(); });
+
+    it('shows by itself for a moment, then only with the OSD', () => {
+      const video = start();
+      at(video, 1800 - lead - 1);
+      expect(shown()).toBe(false);
+      player.hideOSD();
+      at(video, 1800 - lead);
+      expect(shown()).toBe(true);
+      vi.advanceTimersByTime(CONFIG.PLAYER.NEXT_EPISODE_PEEK_MS);
+      expect(shown()).toBe(false);
+      at(video, 1800 - lead + 8);
+      expect(shown()).toBe(false);
+      player.showOSD();
+      expect(shown()).toBe(true);
+      player.hideOSD();
+      expect(shown()).toBe(false);
+    });
+
+    it('takes OK only after Down, and Up gives the keys back', () => {
+      const video = start();
+      at(video, 1790);
+      player.handleAction('select');
+      expect(StorageService.setCatalogMark).not.toHaveBeenCalled();
+      player.handleAction('down');
+      player.handleAction('up');
+      player.handleAction('select');
+      expect(StorageService.setCatalogMark).not.toHaveBeenCalled();
+    });
+
+    it('gives the keys back when it leaves the screen', () => {
+      const video = start();
+      player.hideOSD();
+      at(video, 1790);
+      player.handleAction('down');
+      vi.advanceTimersByTime(CONFIG.PLAYER.NEXT_EPISODE_PEEK_MS);
+      expect(shown()).toBe(false);
+      player.handleAction('select');
+      expect(StorageService.setCatalogMark).not.toHaveBeenCalled();
+      player.handleAction('down'); // offered but hidden: brings it back first
+      expect(shown()).toBe(true);
+    });
+
+    it('puts the focused card away on Back, and the next Back leaves', () => {
+      const onBack = vi.fn();
+      const video = start({ onBack });
+      player.hideOSD();
+      at(video, 1790);
+      player.handleAction('down');
+      player.handleAction('back');
+      expect(shown()).toBe(false);
+      expect(onBack).not.toHaveBeenCalled();
+      player.handleAction('back');
+      expect(onBack).toHaveBeenCalled();
+    });
+
+    it('puts the focused card away before the OSD of a paused episode', () => {
+      const video = start();
+      at(video, 1790);
+      player.handleAction('down');
+      expect(player.hideOsdForBack()).toBe(true);
+      player.handleAction('select');
+      expect(StorageService.setCatalogMark).not.toHaveBeenCalled();
+    });
+
+    it('finishes an episode sent to the background in the credits', () => {
+      const video = start({ itemId: 'off', watchlistOwner: { kind: 'series', itemId: 's1' } });
+      at(video, 1800 - lead + 1);
+      expect(StorageService.setResume).not.toHaveBeenCalled(); // no point this close to the end
+      player.suspend();
+      expect(StorageService.setCatalogMark).toHaveBeenCalledWith('x1', 'episode', 'off', { watched: true });
+    });
+
+    it('stays away while a subtitle panel is open', () => {
+      const panel = document.createElement('div');
+      panel.innerHTML = '<div id="subtitle-offset" class="hidden"></div>';
+      document.body.appendChild(panel);
+      const video = start();
+      at(video, 1790);
+      expect(shown()).toBe(true);
+      player.openSubtitleOffset();
+      expect(shown()).toBe(false);
+      at(video, 1791);
+      expect(shown()).toBe(false);
+      player.closeSubtitleOffset();
+      at(video, 1792);
+      expect(shown()).toBe(true);
+      panel.remove();
+    });
+
+    it('marks the episode watched and starts the next one on OK', () => {
+      const video = start();
+      at(video, 1800 - lead + 1);
+      player.handleAction('down');
+      player.handleAction('select');
+      expect(StorageService.setCatalogMark).toHaveBeenCalledWith('x1', 'episode', 'e1', { watched: true });
+      expect(StorageService.clearResume).toHaveBeenLastCalledWith('x1', 'episode', 'e1');
+      expect(shown()).toBe(false);
+      vi.advanceTimersByTime(CONFIG.PLAYER.EPISODE_SKIP_SETTLE_MS);
+      expect(container.querySelector('video')!.src).toBe(next.url);
+    });
+
+    it('marks an episode left in the credits watched', () => {
+      const video = start({ watchlistOwner: { kind: 'series', itemId: 's1' } });
+      at(video, 1800 - lead + 1);
+      player.handleAction('back');
+      expect(StorageService.setCatalogMark).toHaveBeenCalledWith('x1', 'episode', 'e1', { watched: true });
+    });
+
+    it('offers nothing after the last episode or for a movie', () => {
+      at(start({ episodeQueue: [] }), 1790);
+      expect(shown()).toBe(false);
+      player.stop();
+      at(start({ kind: 'vod' }), 1790);
+      expect(shown()).toBe(false);
+    });
+
+    it('stays off other platforms, which keep their finish point', () => {
+      const id = platform.id;
+      platform.id = 'tizen';
+      try {
+        const video = start({ watchlistOwner: { kind: 'series', itemId: 's1' } });
+        at(video, 1800 - lead + 1);
+        expect(shown()).toBe(false);
+        player.handleAction('back');
+        expect(StorageService.setCatalogMark).not.toHaveBeenCalled();
+      } finally {
+        platform.id = id;
+      }
+    });
+  });
+
   it('keeps Right from opening the menu during the up-next countdown', () => {
     HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined);
     HTMLMediaElement.prototype.pause = vi.fn();

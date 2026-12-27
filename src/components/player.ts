@@ -71,6 +71,7 @@ import {
   type PlayerOsdSnapshot,
   type PlayerOsdStreamInfo,
 } from './player-osd';
+import { NextEpisodeCard } from './next-episode-card';
 import { PlayerTracks } from './player-tracks';
 
 const log = createLogger('Player');
@@ -100,6 +101,7 @@ export class Player {
   private tracks: PlayerTracks;
   private playbackRate: PlaybackRateController;
   private osd: PlayerOsd;
+  private nextCard: NextEpisodeCard;
   private currentChannel: Channel | null = null;
   private currentIndex = -1;
   private currentIndexAnchor = -1;
@@ -299,6 +301,11 @@ export class Player {
       onCancelNext: () => this.cancelNextItem(),
       onOpenMenu: () => this.onOpenMenu(),
       onSkipIntro: () => this.onOpenSkipIntro(),
+      onVisibilityChange: () => this.updateNextCard(),
+    });
+    this.nextCard = new NextEpisodeCard(container, {
+      isOsdVisible: () => this.osd.isVisible(),
+      onPlay: () => this.skipEpisode(1),
     });
     this.stallWatchdog = new StallWatchdog({
       probe: (): StallProbe => {
@@ -377,7 +384,7 @@ export class Player {
       else onVisible('webkitvisibilitychange');
     });
     // The app closing outright never reaches stop().
-    window.addEventListener('pagehide', () => this.saveVodPlace());
+    window.addEventListener('pagehide', () => this.saveVodInBackground());
   }
 
   private bindVideoEvents(el: HTMLVideoElement): void {
@@ -511,6 +518,7 @@ export class Player {
       this.reconcileLiveDvrPosition(el);
       this.reconcilePendingSeek(el);
       this.saveVodProgressTick(el);
+      this.updateNextCard();
       this.refreshProgress();
       if (this.catchupUnbounded && this.playbackActive && el === this.videoEl
           && this.playbackPosition() >= this.catchupDuration()) {
@@ -595,7 +603,7 @@ export class Player {
   suspend(): void {
     this.hidden = true;
     platform.system.setScreenSaverAllowed(true);
-    this.saveVodPlace();
+    this.saveVodInBackground();
     this.startupWatchdog.stop();
     // A pending skip waits for resume(); skipOrigin marks it.
     if (this.skipTimer) {
@@ -1030,6 +1038,7 @@ export class Player {
   // error message would only re-show, and a cursor still on screen re-reveals
   // it, so Back stops right away then.
   hideOsdForBack(): boolean {
+    if (this.nextCard.handleAction('back')) return true;
     if (!this.userPaused || !this.videoEl?.paused || !this.osd.isVisible()
         || this.osd.showsMessage() || this.tracks.isSubtitleSearchOpen()
         || this.upNextTimer !== null || InputMode.keyAfterPointer) return false;
@@ -1109,10 +1118,17 @@ export class Player {
     if (dur <= 0) return; // metadata not loaded yet — currentTime is 0/unknown; don't clobber the stored point
     const position = this.pendingSeekTarget ?? (el.currentTime || 0);
     // Leaving in the credits finishes the episode as `ended` would.
-    if (advance && v.kind === 'episode' && v.watchlistOwner
-        && position >= dur - CONFIG.XTREAM.RESUME_FINISH_PAD) {
-      this.advanceSeriesResume(v);
-      return;
+    const lead = nextEpisodeLead(v, dur);
+    if (advance && v.kind === 'episode'
+        && position >= dur - Math.max(lead, CONFIG.XTREAM.RESUME_FINISH_PAD)) {
+      if (v.watchlistOwner) {
+        this.advanceSeriesResume(v);
+        return;
+      }
+      if (lead > 0) {
+        this.finishVod(v);
+        return;
+      }
     }
     StorageService.setResume({
       accountId: v.accountId, kind: v.kind, itemId: v.itemId,
@@ -1143,9 +1159,17 @@ export class Player {
     const el = this.videoEl;
     if (!this.vod || !el || this.pendingResumeSecs > 0) return;
     const dur = Number.isFinite(el.duration) ? el.duration : 0;
-    if (dur <= 0 || (this.pendingSeekTarget ?? el.currentTime) >= dur - CONFIG.XTREAM.RESUME_FINISH_PAD) return;
+    const pad = Math.max(nextEpisodeLead(this.vod, dur), CONFIG.XTREAM.RESUME_FINISH_PAD);
+    if (dur <= 0 || (this.pendingSeekTarget ?? el.currentTime) >= dur - pad) return;
     this.lastVodSaveAt = Date.now();
     this.saveVodResume({ advance: false });
+  }
+
+  // The app may never come back from the background, so an episode sent there
+  // in its credits finishes as Back would finish it.
+  private saveVodInBackground(): void {
+    if (this.inCredits()) this.saveVodResume();
+    else this.saveVodPlace();
   }
 
   private saveCatchupProgress(opts?: { completed?: boolean }): void {
@@ -1232,8 +1256,14 @@ export class Player {
         // No channels to step through: Up brings up the OSD, then reaches its settings button.
         if (!this.osd.isVisible() || !this.osd.focusMenu()) this.showOSD();
         break;
+      case 'down':
+        // No channels to step through: Down only reaches the next episode's card.
+        if (!this.nextCard.focus()) {
+          if (this.nextCard.isOffered()) this.showOSD();
+        } else if (this.osd.isVisible()) this.osd.resetTimer();
+        break;
       default:
-        break; // Down is a no-op (no channels in VOD)
+        break;
     }
   }
 
@@ -1246,11 +1276,14 @@ export class Player {
   }
 
   openSubtitleSearch(): void {
+    this.nextCard.release(); // the panel ranks below the card's scope
     void this.tracks.openSubtitleSearch();
+    this.updateNextCard();
   }
 
   openSubtitleOffset(): void {
     this.tracks.openSubtitleOffset();
+    this.updateNextCard();
   }
 
   closeSubtitleOffset(): void {
@@ -1297,9 +1330,7 @@ export class Player {
       if (v.kind === 'episode' && v.watchlistOwner) {
         this.advanceSeriesResume(v);
       } else {
-        StorageService.setCatalogMark(v.accountId, v.kind, v.itemId, { watched: true });
-        StorageService.clearResume(v.accountId, v.kind, v.itemId);
-        if (v.kind === 'vod') StorageService.removeWatchlist(v.accountId, 'vod', v.itemId);
+        this.finishVod(v);
       }
       this.stop();
       const queue = v.kind === 'episode' ? v.episodeQueue : v.watchlistQueue;
@@ -1380,6 +1411,27 @@ export class Player {
     this.tracks.stop();
     this.playbackRate.reset();
     this.pipeline.destroy();
+  }
+
+  private finishVod(v: VodPlayback): void {
+    StorageService.setCatalogMark(v.accountId, v.kind, v.itemId, { watched: true });
+    StorageService.clearResume(v.accountId, v.kind, v.itemId);
+    if (v.kind === 'vod') StorageService.removeWatchlist(v.accountId, 'vod', v.itemId);
+  }
+
+  // Playing within the stretch where an episode offers the next one.
+  private inCredits(): boolean {
+    const v = this.vod;
+    const el = this.videoEl;
+    if (!v || !el || !this.playbackActive || this.upNextTimer || this.skipTimer || this.pendingResumeSecs > 0) return false;
+    const lead = nextEpisodeLead(v, el.duration);
+    return lead > 0 && (this.pendingSeekTarget ?? el.currentTime) >= el.duration - lead;
+  }
+
+  // An open subtitle panel belongs to this episode, so nothing leaves it meanwhile.
+  private updateNextCard(): void {
+    const offered = this.inCredits() && !this.tracks.isSubtitlePanelOpen();
+    this.nextCard.update(offered ? this.vod?.episodeQueue?.[0] ?? null : null);
   }
 
   // A finished episode moves its series' place on: its point and the series'
@@ -2610,6 +2662,7 @@ export class Player {
     // is stale — drop it so OK toggles the OSD rather than seeking.
     if (action !== 'select') this.osd.clearPointer();
     if (this.osd.handleMenuAction(action)) return;
+    if (this.nextCard.handleAction(action)) return;
     if (this.vod) { this.handleVodAction(action); return; }
     switch (action) {
       case 'back':
@@ -2701,6 +2754,14 @@ function sameParentalScope(a: Channel, b: Channel): boolean {
     return [request.target, ...request.parents].map(parentalTargetKey).sort().join('\n');
   };
   return scope(a) === scope(b);
+}
+
+// How long before its end an episode offers the next one, 0 when it never does.
+// webOS only for now. A duration this short can't tell an end.
+function nextEpisodeLead(v: VodPlayback, duration: number): number {
+  const lead = CONFIG.PLAYER.NEXT_EPISODE_LEAD;
+  return platform.id === 'webos' && v.kind === 'episode'
+    && Number.isFinite(duration) && duration > 2 * lead ? lead : 0;
 }
 
 function queueItem(v: VodPlayback): VodQueueItem {

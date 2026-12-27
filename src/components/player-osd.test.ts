@@ -91,6 +91,7 @@ describe('PlayerOsd', () => {
       onCancelNext: vi.fn(),
       onOpenMenu: vi.fn(),
       onSkipIntro: vi.fn(),
+      onVisibilityChange: vi.fn(),
     };
     osd = new PlayerOsd(container, callbacks);
   });
@@ -592,7 +593,7 @@ describe('PlayerOsd movie transport', () => {
     const osd = new PlayerOsd(container, {
       getSnapshot: () => state, canAutoReveal: () => true, canSeek: () => true,
       onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
-      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onOpenMenu: vi.fn(), onSkipIntro: vi.fn(),
+      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onOpenMenu: vi.fn(), onSkipIntro: vi.fn(), onVisibilityChange: vi.fn(),
     });
     osd.show();
     const transport = Array.from(container.querySelectorAll('.osd-transport > button'));
@@ -611,7 +612,7 @@ describe('PlayerOsd settings button', () => {
     const osd = new PlayerOsd(container, {
       getSnapshot: () => state, canAutoReveal: () => true, canSeek: () => true,
       onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
-      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onOpenMenu, onSkipIntro: vi.fn(),
+      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onOpenMenu, onSkipIntro: vi.fn(), onVisibilityChange: vi.fn(),
     });
     osd.show();
     const button = () => container.querySelector<HTMLElement>('[data-open-menu]')!;
@@ -641,7 +642,7 @@ describe('PlayerOsd VOD heading', () => {
       onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
       onPlayNext: vi.fn(), onCancelNext: vi.fn(),
       onOpenMenu: vi.fn(),
-      onSkipIntro: vi.fn(),
+      onSkipIntro: vi.fn(), onVisibilityChange: vi.fn(),
     });
     osd.show();
     expect(container.querySelector('.osd-channel-name')?.textContent).toBe('Series One');

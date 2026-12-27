@@ -126,6 +126,8 @@ export const CONFIG = {
     SUBTITLE_OFFSET_MAX: 60,    // max |offset| the adjuster allows (seconds)
     SUBTITLE_SEARCH_TIMEOUT: 8000, // ms one online provider may take before the merged search gives up on it
     UP_NEXT_COUNTDOWN: 10,      // seconds before the queued episode/movie starts automatically
+    NEXT_EPISODE_LEAD: 45,      // seconds before the end the next episode is offered; leaving then finishes the episode
+    NEXT_EPISODE_PEEK_MS: 7000, // the offer shows this long by itself, then only with the OSD
     EPISODE_SKIP_SETTLE_MS: 600, // CH presses within this land on one episode before its stream starts
     LUNA_MEDIA_PLACEHOLDER: 'resources/black.mp4',
     LUNA_MEDIA_WINDOW_TIMEOUT_MS: 3000, // placeholder clip load + getForegroundAppInfo budget

@@ -108,6 +108,7 @@ export interface PlayerOsdOptions {
   onCancelNext: () => void;
   onOpenMenu: () => void;
   onSkipIntro: () => void;
+  onVisibilityChange: () => void;
 }
 
 function audioTrackText(name: string): string {
@@ -200,6 +201,7 @@ export class PlayerOsd {
     // Rendered while hidden, the bubble measured nothing.
     this.placeBubble();
     this.resetTimer();
+    this.callbacks.onVisibilityChange();
   }
 
   /** Up from the transport: the settings button takes the ring and the keys. */
@@ -279,6 +281,7 @@ export class PlayerOsd {
     if (osd) hide(osd);
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.callbacks.onVisibilityChange();
   }
 
   private cancelHoverFrame(): void {
@@ -422,6 +425,7 @@ export class PlayerOsd {
     this.visible = true;
     show(osd);
     this.resetTimer();
+    this.callbacks.onVisibilityChange();
   }
 
   refreshProgress(): void {

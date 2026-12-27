@@ -205,6 +205,11 @@ export class PlayerTracks {
     return !!this.subsOverlay?.visible;
   }
 
+  // Either subtitle panel, both of which belong to the title that opened them.
+  isSubtitlePanelOpen(): boolean {
+    return this.isSubtitleSearchOpen() || !!this.offsetOverlay?.visible;
+  }
+
   // Whether one of the app's own subtitle renderers created this track.
   ownsTextTrack(track: TextTrack): boolean {
     return this.subs.owns(track) || this.dashSubs.owns(track) || this.vodSubs.owns(track);
