@@ -418,9 +418,8 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<TransportState>) {
         req_body.truncate(content_length);
     }
 
-    #[cfg(windows)]
     {
-        match winhttp_proxy::fetch_stream(
+        match upstream::fetch_stream(
             method.to_owned(),
             target_raw,
             headers,
@@ -462,7 +461,7 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<TransportState>) {
                 }
                 while let Some(item) = upstream.rx.recv().await {
                     match item {
-                        winhttp_proxy::StreamItem::Chunk(chunk) => {
+                        upstream::StreamItem::Chunk(chunk) => {
                             if chunk.is_empty() {
                                 continue;
                             }
@@ -474,12 +473,12 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<TransportState>) {
                                 return;
                             }
                         }
-                        winhttp_proxy::StreamItem::Eof => {
+                        upstream::StreamItem::Eof => {
                             let _ = stream.write_all(b"0\r\n\r\n").await;
                             let _ = stream.shutdown().await;
                             return;
                         }
-                        winhttp_proxy::StreamItem::Error => {
+                        upstream::StreamItem::Error => {
                             // Close without terminating chunk so fetch() rejects instead of treating truncation as 200 OK.
                             let _ = stream.shutdown().await;
                             return;
@@ -500,20 +499,12 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<TransportState>) {
             }
         }
     }
-
-    #[cfg(not(windows))]
-    {
-        let _ = (method, target_raw, headers, req_body, max_bytes, timeout_ms);
-        write_simple_response(
-            &mut stream,
-            &state.app_origin,
-            501,
-            "text/plain",
-            b"unsupported-platform",
-        )
-        .await;
-    }
 }
+
+#[cfg(windows)]
+use winhttp_proxy as upstream;
+#[cfg(not(windows))]
+use ureq_proxy as upstream;
 
 #[cfg(windows)]
 mod winhttp_proxy {
@@ -904,6 +895,221 @@ mod winhttp_proxy {
                     return;
                 }
                 buf.truncate(read as usize);
+                if tx.blocking_send(StreamItem::Chunk(buf)).is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod ureq_proxy {
+    use super::*;
+    use std::{io::Read, time::Duration};
+    use tokio::sync::oneshot;
+
+    pub(super) struct ProxyError {
+        pub(super) status: u16,
+        pub(super) code: &'static str,
+    }
+
+    pub(super) enum StreamItem {
+        Chunk(Vec<u8>),
+        Eof,
+        Error,
+    }
+
+    pub(super) struct UpstreamStream {
+        pub(super) status: u16,
+        pub(super) content_type: Option<String>,
+        pub(super) content_length: Option<u64>,
+        pub(super) rx: mpsc::Receiver<StreamItem>,
+    }
+
+    pub(super) async fn fetch_stream(
+        method: String,
+        initial_url: String,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+        max_bytes: usize,
+        timeout_ms: u32,
+    ) -> Result<UpstreamStream, ProxyError> {
+        let (head_tx, head_rx) = oneshot::channel();
+        tokio::task::spawn_blocking(move || {
+            run_blocking(
+                method,
+                initial_url,
+                headers,
+                body,
+                max_bytes,
+                timeout_ms,
+                head_tx,
+            );
+        });
+        head_rx.await.unwrap_or(Err(ProxyError {
+            status: 502,
+            code: "upstream-closed",
+        }))
+    }
+
+    fn transport_error(err: &ureq::Transport) -> ProxyError {
+        let timed_out = err.kind() == ureq::ErrorKind::Io
+            && std::error::Error::source(err)
+                .and_then(|e| e.downcast_ref::<std::io::Error>())
+                .is_some_and(|e| {
+                    matches!(
+                        e.kind(),
+                        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                    )
+                });
+        match err.kind() {
+            _ if timed_out => ProxyError {
+                status: 504,
+                code: "upstream-timeout",
+            },
+            ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed => ProxyError {
+                status: 502,
+                code: "upstream-connect",
+            },
+            ureq::ErrorKind::InvalidUrl | ureq::ErrorKind::UnknownScheme => ProxyError {
+                status: 400,
+                code: "invalid-url",
+            },
+            _ => ProxyError {
+                status: 502,
+                code: "upstream-response",
+            },
+        }
+    }
+
+    fn run_blocking(
+        mut method: String,
+        initial_url: String,
+        mut headers: Vec<(String, String)>,
+        mut body: Vec<u8>,
+        max_bytes: usize,
+        timeout_ms: u32,
+        head_tx: oneshot::Sender<Result<UpstreamStream, ProxyError>>,
+    ) {
+        let timeout = Duration::from_millis(timeout_ms as u64);
+        let agent = ureq::AgentBuilder::new()
+            .redirects(0)
+            .timeout_connect(timeout)
+            .timeout_read(timeout)
+            .timeout_write(timeout)
+            .user_agent("IPTVPlayerDesktop/1.0")
+            .build();
+
+        let mut current_url = match Url::parse(&initial_url) {
+            Ok(u) if u.scheme() == "http" || u.scheme() == "https" => u,
+            _ => {
+                let _ = head_tx.send(Err(ProxyError {
+                    status: 400,
+                    code: "invalid-url",
+                }));
+                return;
+            }
+        };
+
+        for hop in 0..=MAX_REDIRECTS {
+            let mut request = agent.request_url(&method, &current_url);
+            for (name, value) in &headers {
+                request = request.set(name, value);
+            }
+            let result = if body.is_empty() {
+                request.call()
+            } else {
+                request.send_bytes(&body)
+            };
+            let response = match result {
+                Ok(r) | Err(ureq::Error::Status(_, r)) => r,
+                Err(ureq::Error::Transport(t)) => {
+                    let _ = head_tx.send(Err(transport_error(&t)));
+                    return;
+                }
+            };
+
+            let status = response.status();
+            if matches!(status, 301 | 302 | 303 | 307 | 308) {
+                if hop == MAX_REDIRECTS {
+                    let _ = head_tx.send(Err(ProxyError {
+                        status: 502,
+                        code: "too-many-redirects",
+                    }));
+                    return;
+                }
+                let next_url = response
+                    .header("location")
+                    .and_then(|location| current_url.join(location.trim()).ok())
+                    .filter(|u| u.scheme() == "http" || u.scheme() == "https");
+                let Some(next_url) = next_url else {
+                    let _ = head_tx.send(Err(ProxyError {
+                        status: 502,
+                        code: "invalid-redirect",
+                    }));
+                    return;
+                };
+                if normalize_origin(next_url.as_str()) != normalize_origin(current_url.as_str()) {
+                    strip_sensitive_headers(&mut headers);
+                }
+                if status == 303 || ((status == 301 || status == 302) && method == "POST") {
+                    method = "GET".into();
+                    body.clear();
+                }
+                current_url = next_url;
+                continue;
+            }
+
+            let content_type = response.header("content-type").map(str::to_owned);
+            let content_length = response
+                .header("content-length")
+                .and_then(|s| s.trim().parse::<u64>().ok());
+            if content_length.is_some_and(|declared| declared > max_bytes as u64) {
+                let _ = head_tx.send(Err(ProxyError {
+                    status: 413,
+                    code: "too-large",
+                }));
+                return;
+            }
+
+            let (tx, rx) = mpsc::channel::<StreamItem>(8);
+            if head_tx
+                .send(Ok(UpstreamStream {
+                    status,
+                    content_type,
+                    content_length,
+                    rx,
+                }))
+                .is_err()
+            {
+                return;
+            }
+            if method == "HEAD" {
+                return;
+            }
+
+            let mut reader = response.into_reader();
+            let mut total: usize = 0;
+            loop {
+                let mut buf = vec![0u8; 65_536];
+                let read = match reader.read(&mut buf) {
+                    Ok(0) => {
+                        let _ = tx.blocking_send(StreamItem::Eof);
+                        return;
+                    }
+                    Ok(n) => n,
+                    Err(_) => {
+                        let _ = tx.blocking_send(StreamItem::Error);
+                        return;
+                    }
+                };
+                total = total.saturating_add(read);
+                if total > max_bytes {
+                    let _ = tx.blocking_send(StreamItem::Error);
+                    return;
+                }
+                buf.truncate(read);
                 if tx.blocking_send(StreamItem::Chunk(buf)).is_err() {
                     return;
                 }

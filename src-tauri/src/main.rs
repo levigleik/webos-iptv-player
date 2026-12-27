@@ -23,6 +23,16 @@ fn origin_header(url: &Url) -> String {
     }
 }
 
+// useHttpsScheme only applies on Windows and Android; WebKitGTK and
+// WKWebView serve the bundled frontend from tauri://localhost.
+fn packaged_origin() -> &'static str {
+    if cfg!(any(windows, target_os = "android")) {
+        "https://tauri.localhost"
+    } else {
+        "tauri://localhost"
+    }
+}
+
 fn main() {
     let builder = tauri::Builder::default();
     #[cfg(any(windows, target_os = "linux"))]
@@ -51,7 +61,7 @@ fn main() {
             let config = app.config();
             let window = &config.app.windows[0];
             let allowed = if !cfg!(dev) {
-                Url::parse("https://tauri.localhost")?
+                Url::parse(packaged_origin())?
             } else {
                 config
                     .build
@@ -76,6 +86,17 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn packaged_origin_matches_the_webview_scheme() {
+        let expected = if cfg!(windows) {
+            "https://tauri.localhost/index.html"
+        } else {
+            "tauri://localhost/index.html"
+        };
+        let allowed = Url::parse(packaged_origin()).unwrap();
+        assert!(allowed_origin(&Url::parse(expected).unwrap(), &allowed));
+    }
 
     #[test]
     fn navigation_stays_inside_the_selected_origin() {
